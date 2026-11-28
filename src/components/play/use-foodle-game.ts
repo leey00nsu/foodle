@@ -57,9 +57,15 @@ function draftKey(puzzle: DailyPuzzle) {
 }
 
 class RequestError extends Error {
-  constructor(readonly code?: string, readonly reloadToday = false) {
+  constructor(readonly code?: string, readonly reloadToday = false, readonly retryAfter?: number) {
     super(code);
   }
+}
+
+function generationLimitMessage(seconds?: number) {
+  const wait = !seconds ? "잠시" : seconds < 60 ? seconds + "초"
+    : seconds < 3600 ? Math.ceil(seconds / 60) + "분" : Math.ceil(seconds / 3600) + "시간";
+  return "새 요리 이미지 생성 한도에 도달했어요. 기회는 그대로예요. " + wait + " 뒤에 다시 요리해 주세요.";
 }
 
 async function requestJson<T>(path: string, { signal, ...options }: RequestInit): Promise<T> {
@@ -72,7 +78,14 @@ async function requestJson<T>(path: string, { signal, ...options }: RequestInit)
   try {
     const response = await fetch(path, { cache: "no-store", ...options, signal: controller.signal });
     const payload = await response.json();
-    if (!response.ok) throw new RequestError(payload?.error?.code, payload?.error?.reloadToday === true);
+    if (!response.ok) {
+      const retryAfter = Number(response.headers.get("Retry-After"));
+      throw new RequestError(
+        payload?.error?.code,
+        payload?.error?.reloadToday === true,
+        Number.isSafeInteger(retryAfter) && retryAfter > 0 ? retryAfter : undefined,
+      );
+    }
     return payload;
   } finally {
     clearTimeout(timeout);
@@ -266,7 +279,8 @@ export function usePlaySession(
           const resend = code === "SUBMISSION_NOT_FOUND" ? retryMissingSubmission(current) : undefined;
           if (resend) return resend;
 
-          const message = code ? FINAL_COOK_ERRORS[code] : undefined;
+          const message = code === "GENERATION_RATE_LIMITED" ? generationLimitMessage(error.retryAfter)
+            : code ? FINAL_COOK_ERRORS[code] : undefined;
           return message ? {
             ...current,
             recovery: undefined,

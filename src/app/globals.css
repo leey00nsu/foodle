@@ -656,6 +656,32 @@ body {
   margin-top: 0.3rem;
 }
 
+.foodle-result-share,
+.foodle-result-share [role="status"] {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.foodle-share-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.foodle-share-actions button {
+  flex: 1;
+  min-height: 2.75rem;
+}
+
+.foodle-result-share textarea {
+  width: 100%;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--lm-color-border-strong);
+  border-radius: 0.5rem;
+  background: var(--lm-color-surface-muted);
+  resize: vertical;
+}
+
 .foodle-stars {
   display: flex;
   gap: 0.35rem;

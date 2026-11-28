@@ -49,13 +49,15 @@ export async function getOrCreateImageCache(
     .digest("hex");
   const filter = and(eq(imageCache.puzzleId, puzzleId), eq(imageCache.comboKey, comboKey));
 
-  await tx.insert(imageCache)
+  const [inserted] = await tx.insert(imageCache)
     .values({ puzzleId, comboKey, ...generationFields() })
-    .onConflictDoNothing({ target: [imageCache.puzzleId, imageCache.comboKey] });
+    .onConflictDoNothing({ target: [imageCache.puzzleId, imageCache.comboKey] })
+    .returning();
+  if (inserted) return { cache: inserted, isNewGeneration: true };
 
   const [cache] = await tx.select().from(imageCache).where(filter).for("update");
   const expired = cache.status === "pending" && cache.deadlineAt.getTime() <= Date.now();
-  if (cache.status !== "failed" && !expired) return cache;
+  if (cache.status !== "failed" && !expired) return { cache, isNewGeneration: false };
 
   // 만료된 세대의 제출은 실패로 남기고 새 제출만 새 세대에 연결한다.
   if (expired) await failPendingCooks(tx, cache);
@@ -64,7 +66,7 @@ export async function getOrCreateImageCache(
     .set(generationFields())
     .where(eq(imageCache.id, cache.id))
     .returning();
-  return next;
+  return { cache: next, isNewGeneration: true };
 }
 
 function generationFilter(generation: Generation) {

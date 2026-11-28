@@ -20,7 +20,13 @@ function errorResponse(error: GameError) {
         ...(error.reloadToday ? { reloadToday: true } : {}),
       },
     },
-    { status: error.status, headers },
+    {
+      status: error.status,
+      headers: error.retryAfterSeconds === undefined ? headers : {
+        ...headers,
+        "Retry-After": String(error.retryAfterSeconds),
+      },
+    },
   );
 }
 
@@ -68,7 +74,7 @@ export function handleCookRequest(
 
     const parsed = cookInputSchema.safeParse(body);
     if (!parsed.success) throw new GameError("INVALID_REQUEST", "제출 형식이 올바르지 않습니다.");
-    return submitCook(database, sessionToken, parsed.data, now);
+    return submitCook(database, sessionToken, parsed.data, now, request.headers);
   });
 }
 

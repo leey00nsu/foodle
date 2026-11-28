@@ -32,6 +32,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { CookResult, DailyPuzzle, PuzzleProgress } from "@/lib/contracts";
 import { correctSelections } from "@/lib/play-state";
 
+import { ResultShareActions } from "./result-share-actions";
 import { LOAD_ERROR, useFoodleGame, usePlaySession } from "./use-foodle-game";
 
 const dateFormatter = new Intl.DateTimeFormat("ko-KR", {
@@ -76,7 +77,7 @@ function HelpDialog() {
   );
 }
 
-function ResultDialog({ progress }: { progress: PuzzleProgress }) {
+function ResultDialog({ puzzle, progress }: { puzzle: DailyPuzzle; progress: PuzzleProgress }) {
   if (!progress.completed) return null;
 
   const { success, stars, recipe } = progress;
@@ -110,6 +111,7 @@ function ResultDialog({ progress }: { progress: PuzzleProgress }) {
             </dl>
           </section>
         )}
+        <ResultShareActions puzzle={puzzle} progress={progress} />
         <DialogClose render={<Button className="foodle-dialog-button" />}>닫기</DialogClose>
       </DialogContent>
     </Dialog>
@@ -311,7 +313,7 @@ function PlayBoard({ screen, game }: {
                 <p className="foodle-selection-count" role="status">
                   {progress.success ? "오늘의 요리를 맞혔어요." : "오늘의 도전을 마쳤어요."}
                 </p>
-                <ResultDialog progress={progress} />
+                <ResultDialog puzzle={puzzle} progress={progress} />
               </>
             ) : recovery && !request ? (
               <Button className="foodle-submit" size="lg" onClick={recheck}>

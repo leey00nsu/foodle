@@ -21,22 +21,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: foodle
 - **브랜치**: `feat/VJ7XRH3BSZNM-sharing-and-generation-limits`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: docs/features/VJ7XRH3BSZNM-sharing-and-generation-limits/artifacts/feature-review.json
+- **Feature 리뷰 Decision**: 결정: changes_requested
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: 8d698b869959da920ba0645f1f45eda0cfb3aa8b
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: 9e9ed6d11306c363513dae6ee091bbee095532a4
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -75,6 +75,24 @@
 
 ---
 
+- [DONE][PRD-FR-003][PRD-FR-005][PRD-FR-007][PRD-FR-009] T-VJ7XRH3BSZNM-sharing-and-generation-limits-01 결과 공유와 신규 이미지 한도 적용
+  - Date: 2026-11-28
+  - Acceptance:
+    - 종료 결과의 이모지 복사와 비교 PNG 생성, 과거 결과와 권한·원본 오류 처리를 확인했다.
+    - PostgreSQL 경합·한도·롤백과 정답·캐시·같은 작업의 한도 제외를 검증했다.
+  - Checklist:
+    - [x] Leement 결과 창과 상태 메시지, 종료 세션의 원본 조회를 구현했다.
+    - [x] DB 한도와 API·오류 상태의 일관성을 검증했다.
+    - [x] 운영 계약과 디자인 문서를 갱신하고 전체 검사와 브라우저 확인을 완료했다.
+  - Docs:
+    - docs:prd/runtime-contract.md
+    - docs:designs/design-system.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Repository Knowledge (완료 비차단)
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -87,9 +105,9 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 검증 결과를 공유했으며 자동 진행 설정에 따른 사용자 체크포인트를 확인함 <!-- lee-spec-kit:completion:final-outcome -->
 
 ### 테스트 실행 기록
 
@@ -98,6 +116,12 @@
 
 | 명령어                   | 마지막 실행(로컬, YYYY-MM-DD) | 결과               |
 | ------------------------ | ----------------------------- | ------------------ |
-| `{실행한 테스트 명령어}` | `-`                           | `{PASS/FAIL 요약}` |
+| `pnpm test` | 2026-11-28 | PASS, 59개 |
+| `pnpm test:integration` | 2026-11-28 | PASS, 42개. 만료·실패 세대의 교체 차감과 한도 초과 롤백 포함 |
+| `pnpm build` | 2026-11-28 | PASS, 프로덕션 빌드와 TypeScript |
+| Compose DB `pnpm db:migrate` | 2026-11-28 | PASS, 일회용 DB와 로컬 Foodle DB에 한도 테이블과 제약 적용 |
+| Chromium 1440px·390px | 2026-11-28 | PASS, 복사 상태와 1200×624 PNG 및 오류 복원. [증거](decisions.md#로컬-확인) |
+
+<!-- lee-spec-kit:workflow-sync sha256:0bd20235928e2dbe110836f460ac2f52f364c9320aed1ee830ac23fd280be430 -->
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.

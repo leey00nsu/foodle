@@ -1,90 +1,33 @@
-# Feature Spec: sharing-and-generation-limits
-
-> 기술 스택은 plan.md에서 다룹니다.
-
----
-
-## 개요
+# 결과 공유와 이미지 생성량 제한
 
 - **기능 ID**: VJ7XRH3BSZNM
-- **기능명**: sharing-and-generation-limits
 - **대상 레포**: foodle
 - **작성일**: 2026-11-28
-- **상태**: -
-  - 값: Draft | Review | Approved
-
----
+- **상태**: Approved
 
 ## 목적
 
-결과 텍스트·비교 이미지 공유와 신규 Leesfield 생성의 IP별·전체 한도를 적용한다.
-
-(이 기능이 왜 필요한지, 어떤 문제를 해결하는지)
-
----
+게임 결과를 이모지 텍스트나 목표와 내 요리 비교 이미지로 공유한다. 신규 Leesfield 작업에 적용되는 용량 제한으로 운영 비용을 통제한다.
 
 ## Spec 결정 확인
 
-- **Clarification Status**: Pending
-- **Clarification Summary**: -
+- **Clarification Status**: Complete
+- **Clarification Summary**: PRD가 결과 텍스트와 비교 이미지, IP별 분당 5회·일일 20회, 전체 상한을 지정한다. 기존 세션·캐시·음식 태그 규칙을 적용하며 추가 제품 결정은 없다.
 
-상태 값은 Pending | Complete이며 필드명과 값은 영문 그대로 유지합니다. Complete 전에는 조사와 기존 답변으로 추가 질문이 불필요한 이유 또는 기록된 결정을 범위·인수 조건에 어떻게 반영했는지 요약합니다. 자리표시자 요약으로 완료하지 않습니다.
+## 인수 조건
 
-질문은 [decisions.md](decisions.md)에 실제 `## SC-01: 제목`으로 기록합니다(`###`도 허용). D001 ADR과 번호를 분리하며 OPEN 질문은 완료를 막습니다. RESOLVED·DELEGATED·DEFERRED 기록마다 구체적인 Answer, Decision, Spec Refs가 필요합니다. 각각 실제 사용자 답변, 명시적 사용자 위임과 에이전트의 선택·범위, 명시적 사용자 보류 합의와 제외 범위·후속 조치를 기록합니다. 침묵이나 시간 초과는 동의가 아닙니다.
-
-먼저 사실을 조사하고 제품·범위·인수 조건·호환성에 관한 독립적인 선택을 한 번에 clarificationPolicy.maxQuestionsPerRound개까지(설정 workflow.specClarification.maxQuestionsPerRound, 기본 3) 선택지·권고안·장단점과 함께 질문합니다. 필요한 답변을 기다린 뒤 종속 질문을 이어가며 기존 답변을 재사용하고 일상적인 구현 세부사항은 묻지 않습니다. 답변과 인수 조건은 같은 턴에 반영합니다. 새 범위·동작의 중대한 변경은 관련 선택을 다시 열고 Pending으로 되돌립니다. 질문 중 HTML 보고서는 초안이며 기존 Spec 승인 전에 갱신합니다. 리뷰 maxRounds로 질문을 자동 완료하지 않습니다.
-
----
+- **AC-01** 게임 종료 후 결과 창에서 시도별 슬롯 피드백과 날짜·시도·별점이 담긴 이모지 텍스트를 복사할 수 있다. 결과에는 정답 태그나 메뉴명을 넣지 않는다. 복사 권한 오류는 사용자에게 전달한다.
+- **AC-02** 종료 후 최신 요리와 목표를 한 이미지로 저장할 수 있다. 두 요리의 원본 비율과 역할을 알아볼 수 있으며, 생성 이미지가 없는 과거 결과와 일시적인 이미지 오류를 처리한다. 사용자별 원본은 해당 세션에서만 조회한다.
+- **AC-03** 신규 생성 작업을 예약할 때 신뢰하는 프록시의 클라이언트 IP별 분당 5회, KST 하루 20회, 전체 KST 일일 상한을 적용한다. 정답과 캐시 적중, 이미 진행 중인 작업, 같은 UUID 재시도는 추가 한도를 사용하지 않는다.
+- **AC-04** 한도에 도달한 요청은 HTTP 429와 대기 시간을 받으며 시도·이력·생성 작업을 추가하지 않는다. 서로 다른 프로세스에서 동시에 제출해도 DB의 한도를 지키고, 프록시 IP 설정이 없으면 공용 제한을 적용한다.
+- **AC-05** Foodle은 기존 Leesfield URL을 재사용하며 영구 이미지 저장소를 추가하지 않는다. 운영 체크리스트에서 로컬 통합, 예약 설정, 공급자와 실제 검수 상태를 확인할 수 있다.
 
 ## 변경 전후 비교
 
-- **비교 보고서**: [As-Is / To-Be](artifacts/change-report.html)
-- Spec 검토 전에 보고서를 작성하고 함께 제시합니다. 작성 기준은 `npx lee-spec-kit docs get create-feature --json`을 따릅니다.
-- 같은 사용자 시나리오를 기준으로 현재 상태와 변경 후 동작을 비교합니다. 신규 기능이면 현재의 부재 또는 수동 대체 절차를 설명합니다.
-
-| 비교 항목 | As-Is: 현재 상태와 근거 | To-Be: 제안 동작 | 관련 요구사항 / 확인 방법 |
-| --- | --- | --- | --- |
-| {핵심 시나리오} | {현재 코드·화면·관찰 근거 또는 미확인} | {변경 후 기대 동작} | {US/FR/AC 및 검증 방법} |
-
----
-
-## 사용자 스토리
-
-### US-1: {스토리 제목}
-
-**As a** {사용자 유형}
-**I want** {원하는 것}
-**So that** {이유/가치}
-
-**Acceptance Criteria:**
-
-- [ ] (검증 조건)
-
----
-
-## 기능 요구사항
-
-### FR-1: {요구사항 제목}
-
-(상세 설명)
-
----
-
-## 비기능 요구사항
-
-- **성능**:
-- **보안**:
-
----
+- [결과와 생성 제한 비교](artifacts/change-report.html)
 
 ## 관련 문서
 
-- PRD: `../../prd/`
-- PRD Refs: - (예: `PRD-FR-001`, `PRD-US-002`, `PRD-SCOPE-V1-DESKTOP-EDITOR`)
-  - 이미 원문 요구사항 문서에 정의된 ID만 적으세요. `spec.md`나 `tasks.md`에서 임의로 PRD ID를 만들지 않습니다.
-  - 레거시 요구사항 문서에 아직 PRD ID가 없다면, 먼저 원문에 ID를 backfill한 뒤 이 필드와 `tasks.md` 태스크 태그를 함께 갱신하세요.
-  - 요구사항/스코프 변경 시 PRD 문서 + 이 필드 + `tasks.md` 태스크 태그를 함께 갱신하세요.
-  - 구현 중 더 나은 사용자 동작이 발견되어 최종 요구사항이 바뀌었다면, 이를 영구적인 `[NON-PRD]` 예외로 두지 말고 PRD 업데이트로 취급하세요.
-- Design Refs: - (선택 사항, 명시적인 UI/UX 디자인 작업에만 프로젝트 루트 기준 경로 사용)
-  - Design System: - (예: `docs/designs/design-system.md`)
-  - Visual Brief: - (예: `docs/designs/<feature-visual-brief>.md`)
+- [Foodle PRD](../../prd/foodle-prd.md)
+- PRD Refs: `PRD-FR-003`, `PRD-FR-005`, `PRD-FR-007`, `PRD-FR-009`
+- Design Refs: `docs/designs/design-system.md`

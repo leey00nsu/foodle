@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import { spawn, type ChildProcess } from "node:child_process";
 import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import net from "node:net";
@@ -9,7 +9,7 @@ import type { FoodleDatabase } from "../../src/db/client";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 
 import { Pool } from "pg";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   fixtureGenerationOutput,
@@ -21,6 +21,7 @@ import {
 import type { CookResult, CookSelection } from "../../src/lib/contracts";
 import { DEFAULT_LEESFIELD_MODEL } from "../../src/lib/image-profile";
 import { toKstDate } from "../../src/lib/kst-date";
+import { shareImagePath } from "../../src/lib/result-share";
 import { hashSessionToken } from "../../src/lib/session";
 import { viggleModelId } from "../fixtures/viggle-schema";
 import { fakeApiKey, fakeAssetHost, imageUrlFor, startFakeLeesfield } from "./fake-leesfield";
@@ -326,6 +327,9 @@ beforeAll(async () => {
         ...process.env,
         DATABASE_URL: testDatabaseUrl,
         FOODLE_AUTHORING_SECRET: authoringSecret,
+        FOODLE_TRUSTED_IP_HEADER: "",
+        FOODLE_GENERATION_LIMIT_SECRET: "",
+        FOODLE_DAILY_GENERATION_LIMIT: "100",
         OPENAI_API_KEY: "",
         LEESFIELD_BASE_URL: provider.url,
         LEESFIELD_ASSET_HOST: fakeAssetHost,
@@ -362,6 +366,11 @@ afterAll(async () => {
 });
 
 describe("Foodle HTTP and PostgreSQL contract", () => {
+  beforeEach(async () => {
+    // The app uses the shared bucket. Each HTTP scenario starts with fresh capacity.
+    await databasePool.query("delete from generation_limit_buckets");
+  });
+
   it("serves the same safe public puzzle to isolated anonymous sessions", async () => {
     const first = await startSession();
     const second = await startSession();
@@ -1210,5 +1219,364 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
       await databasePool.query("delete from daily_puzzles where puzzle_date = $1 and id <> $2", [today, puzzleId]);
       await databasePool.query("update daily_puzzles set puzzle_date = $1 where id = $2", [today, puzzleId]);
     }
+  });
+
+  it("serves the share fixture only to the completed session and refuses selecting a previous attempt", async () => {
+    const { cookie } = await startSession();
+    const outsider = await startSession();
+    const target = baseUrl + shareImagePath(puzzleId, "target");
+    const cook = baseUrl + shareImagePath(puzzleId, "cook");
+    const get = (url: string, sessionCookie = cookie) => fetch(url, { headers: { cookie: sessionCookie } });
+    expect((await get(target)).status).toBe(404);
+    const previous = await submit(cookie, wrongSelections);
+    expect(previous.response.status).toBe(200);
+    expect((await get(cook)).status).toBe(404);
+    const last = await submit(cookie, correctSelections);
+    expect(last.response.status).toBe(200);
+    expect((await get(target, outsider.cookie)).status).toBe(404);
+    expect((await get(cook, "")).status).toBe(404);
+    expect((await get(cook + "&submissionId=" + previous.submissionId)).status).toBe(400);
+    expect((await get(cook + "&role=target")).status).toBe(400);
+
+    for (const url of [target, cook]) {
+      const response = await get(url);
+      expect(response.status).toBe(200);
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
+      expect(response.headers.get("content-type")).toBe("image/svg+xml");
+      expect(await response.text()).toEqual(await readFile("public/fixture-target.svg", "utf8"));
+    }
+
+    await databasePool.query(
+      "update cook_attempts set result = result - 'imageUrl' where client_submission_id = $1", [last.submissionId],
+    );
+    expect((await get(cook)).status).toBe(404);
+    expect((await get(target)).status).toBe(200);
+  });
+
+  it("returns the generation limit from the real cook route without starting a provider job", async () => {
+    const { cookie } = await startSession();
+    await databasePool.query(`
+      insert into generation_limit_buckets (scope, bucket_key, window_start, count)
+      values ('global-day', 'all', date_trunc('day', now(), 'Asia/Seoul'), 100)
+    `);
+    const before = provider.starts.length;
+    const freshSelections = correctSelections.map((selection, index) => index < 2
+      ? { ...selection, optionId: fixturePublicData.slots[index].options[4].id } : selection);
+    const { response, body, submissionId } = await submit(cookie, freshSelections);
+    expect(response.status).toBe(429);
+    expect(Number(response.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(body.error.code).toBe("GENERATION_RATE_LIMITED");
+    expect((await cookStatus(cookie, submissionId)).response.status).toBe(404);
+    expect((await getToday(cookie)).body.progress).toMatchObject({ attemptsUsed: 0, attempts: [], remainingAttempts: 3 });
+    expect(provider.starts).toHaveLength(before);
+    const buckets = await databasePool.query("select scope, count from generation_limit_buckets");
+    expect(buckets.rows).toEqual([{ scope: "global-day", count: 100 }]);
+  });
+
+  it("fetches only the stored Leesfield image and rejects invalid media and oversized bodies", async () => {
+    const { cookie } = await startSession();
+    const { submissionId, response } = await submit(cookie, correctSelections);
+    expect(response.status).toBe(200);
+    const { db, pool } = (await import("../../src/db/client")).createDatabase(testDatabaseUrl);
+    const { handleShareImageRequest } = await import("../../src/services/share-image-http");
+    const request = new Request(baseUrl + shareImagePath(puzzleId, "cook"), { headers: { cookie } });
+    const asset = `https://${fakeAssetHost}/generated/exact-url.png`;
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aGZkAAAAASUVORK5CYII=", "base64");
+    const setImage = (url: string) => databasePool.query(
+      "update cook_attempts set result = jsonb_set(result, '{imageUrl}', to_jsonb($1::text)) where client_submission_id = $2",
+      [url, submissionId],
+    );
+    vi.stubEnv("LEESFIELD_ASSET_HOST", fakeAssetHost);
+    const upstream = vi.spyOn(globalThis, "fetch");
+    try {
+      await setImage(asset);
+      upstream.mockResolvedValueOnce(new Response(png, { headers: { "content-type": "image/png" } }));
+      const image = await handleShareImageRequest(request, db);
+      expect(image.status).toBe(200);
+      expect(Buffer.from(await image.arrayBuffer())).toEqual(png);
+      expect(upstream).toHaveBeenCalledExactlyOnceWith(asset, {
+        cache: "no-store", credentials: "omit", redirect: "error",
+        headers: { Accept: "image/png, image/jpeg, image/webp" }, signal: expect.any(AbortSignal),
+      });
+
+      const oversized = 8 * 1024 * 1024 + 1;
+      const cancel = vi.fn();
+      const stream = new ReadableStream({
+        start(controller) { controller.enqueue(new Uint8Array(oversized)); },
+        cancel,
+      });
+      for (const fake of [
+        new Response(png, { headers: { "content-type": "image/svg+xml" } }),
+        new Response("<html/>", { headers: { "content-type": "image/png" } }),
+        new Response(png, { headers: { "content-type": "image/png", "content-length": String(oversized) } }),
+        new Response(stream, { headers: { "content-type": "image/png" } }),
+        Response.redirect("https://other.example/redirected.png"),
+      ]) {
+        upstream.mockResolvedValueOnce(fake);
+        expect((await handleShareImageRequest(request, db)).status).toBe(502);
+      }
+      expect(cancel).toHaveBeenCalledOnce();
+      upstream.mockClear();
+      for (const prohibited of [
+        "https://other.example/image.png", `https://${fakeAssetHost}:443/image.png`,
+        `https://${fakeAssetHost}/image.png?token=1`, "http://127.0.0.1/fixture-target.svg",
+        "/private.svg",
+      ]) {
+        await setImage(prohibited);
+        expect((await handleShareImageRequest(request, db)).status).toBe(404);
+      }
+      expect(upstream).not.toHaveBeenCalled();
+    } finally {
+      upstream.mockRestore();
+      vi.unstubAllEnvs();
+      await pool.end();
+    }
+  });
+});
+
+describe("transactional generation limits", () => {
+  let primary: ReturnType<typeof import("../../src/db/client").createDatabase>;
+  let peer: typeof primary;
+  let handleCookRequest: typeof import("../../src/services/cook-http").handleCookRequest;
+  const header = "x-foodle-test-client";
+  const secret = "local-generation-limit-fixture-secret";
+  const ip = "192.0.2.1";
+
+  beforeAll(async () => {
+    const { createDatabase } = await import("../../src/db/client");
+    primary = createDatabase(testDatabaseUrl);
+    peer = createDatabase(testDatabaseUrl);
+    ({ handleCookRequest } = await import("../../src/services/cook-http"));
+  });
+
+  beforeEach(() => {
+    vi.stubEnv("FOODLE_TRUSTED_IP_HEADER", header);
+    vi.stubEnv("FOODLE_GENERATION_LIMIT_SECRET", secret);
+    vi.stubEnv("FOODLE_DAILY_GENERATION_LIMIT", undefined);
+  });
+
+  afterEach(() => vi.unstubAllEnvs());
+  afterAll(async () => {
+    await Promise.all([primary?.pool.end(), peer?.pool.end()]);
+  });
+
+  function combinations(index: number) {
+    return fixturePublicData.slots.map(({ id, options }, slot) => ({
+      slotId: id,
+      optionId: options[slot === 0 ? 1 : Math.floor(index / 5 ** (slot - 1)) % 5].id,
+    }));
+  }
+
+  function post(
+    puzzle: string, now: Date, selections: CookSelection[], clientIp?: string,
+    connection = primary, cookie = `foodle_session=${randomUUID()}`, submissionId = randomUUID(),
+  ) {
+    const request = cookRequest(cookie, selections, submissionId, puzzle);
+    if (clientIp !== undefined) request.headers.set(header, clientIp);
+    return handleCookRequest(request, connection.db, now);
+  }
+
+  async function snapshot(puzzle: string) {
+    const { rows } = await databasePool.query(`
+      select
+        (select count(*) from game_sessions where puzzle_id = $1) as sessions,
+        (select count(*) from cook_attempts a join game_sessions s on a.session_id = s.id where s.puzzle_id = $1) as attempts,
+        (select count(*) from pending_cooks p join game_sessions s on p.session_id = s.id where s.puzzle_id = $1) as pending,
+        (select count(*) from image_cache where puzzle_id = $1) as generations,
+        (select jsonb_agg(to_jsonb(b) order by scope, bucket_key, window_start) from generation_limit_buckets b) as buckets
+    `, [puzzle]);
+    return rows[0];
+  }
+
+  async function expectLimited(response: Response, seconds: number) {
+    expect(response.status).toBe(429);
+    expect(response.headers.get("retry-after")).toBe(String(seconds));
+    expect(await response.json()).toMatchObject({ error: { code: "GENERATION_RATE_LIMITED" } });
+  }
+
+  it("serializes the fifth per-IP minute reservation and keeps replay, pending sharing, cache and answer exempt", async () => {
+    const now = new Date("2031-01-01T10:00:25.500Z");
+    const { id } = await seedDailyPuzzle(primary.db, toKstDate(now));
+    const cookie = `foodle_session=${randomUUID()}`;
+    const submissionId = randomUUID();
+    expect((await post(id, now, combinations(0), ip, primary, cookie, submissionId)).status).toBe(202);
+    for (const index of [1, 2, 3]) {
+      expect((await post(id, now, combinations(index), ip)).status).toBe(202);
+    }
+    const starts = provider.starts.length;
+    const concurrent = await Promise.all([
+      post(id, now, combinations(4), ip, primary),
+      post(id, now, combinations(5), ip, peer),
+    ]);
+    expect(concurrent.map((response) => response.status).sort()).toEqual([202, 429]);
+    await expectLimited(concurrent.find((response) => response.status === 429)!, 35);
+    const saturated = await snapshot(id);
+    expect(saturated).toMatchObject({ sessions: "5", attempts: "0", pending: "5", generations: "5" });
+    await expectLimited(await post(id, now, combinations(6), ip), 35);
+    expect(await snapshot(id)).toEqual(saturated);
+    expect((await post(id, now, combinations(0), ip, primary, cookie, submissionId)).status).toBe(202);
+    expect((await post(id, now, combinations(0), ip, peer)).status).toBe(202);
+    const storedImageUrl = `https://${fakeAssetHost}/generated/rate-cache.png`;
+    await databasePool.query(`
+      update image_cache set status = 'ready', provider_request_id = 'fixture-ready', image_url = $2
+      where id = (select cache_id from pending_cooks where client_submission_id = $1)
+    `, [submissionId, storedImageUrl]);
+    for (const response of [
+      await post(id, now, combinations(0), ip),
+      await post(id, now, combinations(0), ip, primary, cookie, submissionId),
+    ]) {
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ imageUrl: storedImageUrl });
+    }
+    expect((await post(id, now, correctSelections, ip)).status).toBe(200);
+    expect(await snapshot(id)).toMatchObject({ buckets: saturated.buckets, generations: "5", attempts: "3" });
+    expect(provider.starts).toHaveLength(starts);
+  });
+
+  it("uses one shared bucket for missing, untrusted or invalid header values and hashes valid IPs", async () => {
+    const now = new Date("2031-01-02T10:00:00Z");
+    const { id } = await seedDailyPuzzle(primary.db, toKstDate(now));
+    vi.stubEnv("FOODLE_TRUSTED_IP_HEADER", undefined);
+    for (const [index, value] of [ip, "192.0.2.2", undefined, "2001:db8::1", "192.0.2.3"].entries()) {
+      expect((await post(id, now, combinations(index), value)).status).toBe(202);
+    }
+    vi.stubEnv("FOODLE_TRUSTED_IP_HEADER", header);
+    const full = await snapshot(id);
+    for (const value of [undefined, "192.0.2.2, 192.0.2.3", "192.0.2.1:99", "fe80::1%en0", "spoofed"]) {
+      await expectLimited(await post(id, now, combinations(5), value), 60);
+    }
+    expect(await snapshot(id)).toEqual(full);
+    expect((await post(id, now, combinations(5), ip)).status).toBe(202);
+    expect((await post(id, now, combinations(6), "::ffff:192.0.2.1")).status).toBe(202);
+    expect((await post(id, now, combinations(7), "192.0.2.2")).status).toBe(202);
+    const { rows } = await databasePool.query(`
+      select bucket_key, count from generation_limit_buckets
+      where scope = 'ip-minute' and window_start = $1
+    `, [now]);
+    const hash = (value: string) => createHmac("sha256", secret).update(value).digest("hex");
+    expect(rows).toHaveLength(3);
+    expect(rows).toEqual(expect.arrayContaining([
+      { bucket_key: "shared", count: 5 }, { bucket_key: hash(ip), count: 2 },
+      { bucket_key: hash("192.0.2.2"), count: 1 },
+    ]));
+  });
+
+  it("rejects the 21st per-IP daily reservation and resets at KST midnight", async () => {
+    const start = new Date("2031-01-03T14:55:00Z");
+    const midnight = new Date("2031-01-03T15:00:00Z");
+    const { id } = await seedDailyPuzzle(primary.db, toKstDate(start));
+    const { id: nextPuzzle } = await seedDailyPuzzle(primary.db, toKstDate(midnight));
+    for (let index = 0; index < 20; index++) {
+      const now = new Date(start.getTime() + 60_000 * Math.floor(index / 5));
+      expect((await post(id, now, combinations(index), ip)).status).toBe(202);
+    }
+    const before = await snapshot(id);
+    const lastSecond = new Date(midnight.getTime() - 1);
+    await expectLimited(await post(id, lastSecond, combinations(20), ip), 1);
+    expect(await snapshot(id)).toEqual(before);
+    expect((await post(nextPuzzle, midnight, combinations(20), ip)).status).toBe(202);
+    const { rows } = await databasePool.query(`
+      select count from generation_limit_buckets
+      where scope = 'ip-day' and window_start in ($1, $2) order by window_start
+    `, [new Date(midnight.getTime() - 86_400_000), midnight]);
+    expect(rows).toEqual([{ count: 20 }, { count: 1 }]);
+  });
+
+  it("serializes the final global reservation across different IPs without using their spare buckets", async () => {
+    vi.stubEnv("FOODLE_DAILY_GENERATION_LIMIT", "2");
+    const now = new Date("2031-01-05T14:59:21Z");
+    const { id } = await seedDailyPuzzle(primary.db, toKstDate(now));
+    expect((await post(id, now, combinations(0), ip)).status).toBe(202);
+    const starts = provider.starts.length;
+    const addresses = ["192.0.2.2", "192.0.2.3"];
+    const responses = await Promise.all(addresses.map((address, index) =>
+      post(id, now, combinations(index + 1), address, index ? peer : primary)));
+    expect(responses.map((response) => response.status).sort()).toEqual([202, 429]);
+    const loser = responses.findIndex((response) => response.status === 429);
+    await expectLimited(responses[loser], 39);
+    const after = await snapshot(id);
+    expect(after).toMatchObject({ sessions: "2", attempts: "0", pending: "2", generations: "2" });
+    const rejectedKey = createHmac("sha256", secret).update(addresses[loser]).digest("hex");
+    const currentBuckets = after.buckets.filter((bucket: { window_start: string }) =>
+      bucket.window_start === "2031-01-04T15:00:00+00:00" || bucket.window_start === "2031-01-05T14:59:00+00:00",
+    );
+    expect(currentBuckets.map((bucket: { bucket_key: string }) => bucket.bucket_key)).not.toContain(rejectedKey);
+    expect(after.buckets).toEqual(expect.arrayContaining([
+      expect.objectContaining({ scope: "global-day", window_start: "2031-01-04T15:00:00+00:00", count: 2 }),
+    ]));
+    expect(provider.starts).toHaveLength(starts);
+  });
+
+  it.each([
+    { state: "expired", now: "2031-01-07T14:59:20Z", start: "2031-01-06T15:00:00+00:00" },
+    { state: "failed", now: "2031-01-08T14:59:20Z", start: "2031-01-07T15:00:00+00:00" },
+  ])("charges once to replace a $state generation and preserves it when full", async ({ state, now: currentTime, start }) => {
+    const now = new Date(currentTime);
+    vi.stubEnv("FOODLE_DAILY_GENERATION_LIMIT", "1");
+    const { id } = await seedDailyPuzzle(primary.db, toKstDate(now));
+    const selection = combinations(0);
+    const originalSubmissionId = randomUUID();
+    const cookie = `foodle_session=${randomUUID()}`;
+    const starts = provider.starts.length;
+    expect((await post(id, now, selection, ip, primary, cookie, originalSubmissionId)).status).toBe(202);
+    const existing = await pendingCache(originalSubmissionId);
+    if (state === "expired") {
+      await databasePool.query("update image_cache set deadline_at = now() - interval '1 second' where id = $1", [existing.id]);
+    } else {
+      await databasePool.query("update image_cache set status = 'failed' where id = $1", [existing.id]);
+      await databasePool.query("update pending_cooks set failed = true where client_submission_id = $1", [originalSubmissionId]);
+    }
+    const prior = await pendingCache(originalSubmissionId);
+    const before = await snapshot(id);
+    await expectLimited(await post(id, now, selection, ip, peer), 40);
+    expect(await pendingCache(originalSubmissionId)).toEqual(prior);
+    expect(await snapshot(id)).toEqual(before);
+
+    vi.stubEnv("FOODLE_DAILY_GENERATION_LIMIT", "2");
+    const replacementId = randomUUID();
+    expect((await post(id, now, selection, ip, peer, `foodle_session=${randomUUID()}`, replacementId)).status).toBe(202);
+    const replacement = await pendingCache(replacementId);
+    expect(replacement).toMatchObject({ id: prior.id, status: "pending", failed: false });
+    expect(replacement.generation_id).not.toBe(prior.generation_id);
+    expect((await pendingCache(originalSubmissionId)).failed).toBe(true);
+
+    const after = await snapshot(id);
+    const minuteStart = currentTime.slice(0, 16) + ":00+00:00";
+    const reserved = before.buckets.filter((bucket: { window_start: string }) =>
+      bucket.window_start === start || bucket.window_start === minuteStart,
+    );
+    expect(reserved.map(({ scope, count }: { scope: string; count: number }) => [scope, count]))
+      .toEqual([["global-day", 1], ["ip-day", 1], ["ip-minute", 1]]);
+    expect(after.buckets).toEqual(before.buckets.map((bucket: object) =>
+      reserved.includes(bucket) ? { ...bucket, count: 2 } : bucket));
+    expect((await post(id, now, selection, ip, primary)).status).toBe(202);
+    expect((await snapshot(id)).buckets).toEqual(after.buckets);
+    expect(provider.starts).toHaveLength(starts);
+  });
+
+  it("rolls back the session, new generation and all counters when writing the pending submission fails", async () => {
+    const now = new Date("2031-01-06T10:00:00Z");
+    const { id } = await seedDailyPuzzle(primary.db, toKstDate(now));
+    const before = await snapshot(id);
+    const starts = provider.starts.length;
+    await databasePool.query(`
+      create function reject_test_pending_cook() returns trigger as $$
+      begin raise exception 'forced reservation rollback'; end;
+      $$ language plpgsql;
+      create trigger reject_test_pending_cook before insert on pending_cooks
+      for each row execute function reject_test_pending_cook();
+    `);
+    try {
+      const response = await post(id, now, combinations(0), ip);
+      expect(response.status).toBe(500);
+      expect(await response.json()).toMatchObject({ error: { code: "INTERNAL_ERROR" } });
+      expect(await snapshot(id)).toEqual(before);
+      expect(provider.starts).toHaveLength(starts);
+    } finally {
+      await databasePool.query("drop trigger reject_test_pending_cook on pending_cooks");
+      await databasePool.query("drop function reject_test_pending_cook()");
+    }
+    expect((await post(id, now, combinations(0), ip)).status).toBe(202);
   });
 });

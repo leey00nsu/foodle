@@ -6,6 +6,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -147,6 +148,20 @@ export const imageCache = pgTable(
     check("image_cache_status_check", sql`${table.status} in ('pending', 'ready', 'failed')`),
     check("image_cache_ready_check", sql`(${table.status} = 'ready') = (${table.imageUrl} is not null)
       and (${table.status} <> 'ready' or ${table.providerRequestId} is not null)`),
+  ],
+);
+
+export const generationLimitBuckets = pgTable(
+  "generation_limit_buckets",
+  {
+    scope: text("scope").$type<"ip-minute" | "ip-day" | "global-day">().notNull(),
+    bucketKey: text("bucket_key").notNull(),
+    windowStart: timestamp("window_start", { withTimezone: true }).notNull(),
+    count: integer("count").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.scope, table.bucketKey, table.windowStart] }),
+    check("generation_limit_bucket_count_check", sql`${table.count} > 0`),
   ],
 );
 

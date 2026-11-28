@@ -43,6 +43,13 @@
       "when": 1795862727007,
       "tag": "0005_rejected_authoring_drafts",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795863207774,
+      "tag": "0006_generation_limits",
+      "breakpoints": true
     }
   ]
 }

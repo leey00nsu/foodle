@@ -27,6 +27,7 @@ import { toKstDate } from "@/lib/kst-date";
 import { scoreSelections, starsForSuccess } from "@/lib/scoring";
 import { hashSessionToken } from "@/lib/session";
 
+import { reserveGeneration } from "@/services/generation-limit";
 import { advanceGeneration, countImageUse, getOrCreateImageCache } from "@/services/image-cache";
 
 const MAX_ATTEMPTS = 3;
@@ -255,6 +256,7 @@ export async function submitCook(
   sessionToken: string,
   input: CookInput,
   now = new Date(),
+  headers = new Headers(),
 ): Promise<CookResponse> {
   const tokenHash = hashSessionToken(sessionToken);
 
@@ -313,13 +315,14 @@ export async function submitCook(
       throw imageGenerationFailed();
     }
 
-    const cache = await getOrCreateImageCache(tx, puzzle.id, orderedSelections);
+    const { cache, isNewGeneration } = await getOrCreateImageCache(tx, puzzle.id, orderedSelections);
     if (cache.imageUrl !== null) {
       const result = await recordAttempt(tx, submission, orderedSelections, slots, cache.imageUrl);
       await countImageUse(tx, cache.id);
       return result;
     }
 
+    if (isNewGeneration) await reserveGeneration(tx, headers, now);
     await tx.insert(pendingCooks).values({
       sessionId: session.id,
       clientSubmissionId: input.submissionId,
