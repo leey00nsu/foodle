@@ -1,0 +1,31 @@
+import { NextResponse } from "next/server";
+
+import type { FoodleDatabase } from "@/server/db/client";
+import {
+  createSessionToken,
+  readSessionToken,
+  SESSION_COOKIE_NAME,
+} from "@/server/session";
+
+import { getTodayPuzzle } from "./game-service";
+
+export async function handleTodayPuzzleRequest(request: Request, database: FoodleDatabase) {
+  const existingToken = readSessionToken(request);
+  const sessionToken = existingToken || createSessionToken();
+  const payload = await getTodayPuzzle(database, sessionToken);
+  const response = NextResponse.json(payload, {
+    headers: { "Cache-Control": "private, no-store" },
+  });
+
+  if (!existingToken) {
+    response.cookies.set(SESSION_COOKIE_NAME, sessionToken, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      path: "/",
+      maxAge: 60 * 60 * 24 * 400,
+    });
+  }
+
+  return response;
+}

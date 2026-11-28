@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Foodle 소스 구조 비교</title>
+<style>
+  body { max-width: 900px; margin: auto; padding: 1.5rem; background: #f5f5ed; color: #293329; font: 16px/1.6 system-ui; }
+  main { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+  section { border: 1px solid #a0aa9b; border-radius: 12px; padding: 1rem; background: white; }
+  h2 { margin-top: 0; font-size: 1.12rem; }
+  pre { overflow-x: auto; padding: .75rem; background: #f5f5ed; line-height: 1.5; }
+  @media (max-width: 650px) { main { grid-template-columns: 1fr; } }
+</style>
+<h1>Foodle 소스 구조</h1>
+<main>
+  <section>
+    <h2>변경 전 · 로컬 기준 e157508</h2>
+    <pre>src/app/               Next.js 라우트와 전역 스타일
+src/components/play/   게임 화면과 상태
+src/components/ui/     Leement 컴포넌트
+src/lib/               게임 계약, UI, 서버 도구
+src/services/          채점, 출제, 공유, 저장소 연동
+src/db/                DB와 스키마</pre>
+    <p>페이지와 상태, 공유 기능의 구현이 역할별 디렉터리에 분산되어 있다. 브라우저와 서버가 공통 <code>lib</code> 경로에서 파일을 가져온다.</p>
+  </section>
+  <section>
+    <h2>변경 후 · 구현 확인</h2>
+    <pre>src/app/               Next.js 진입점
+src/_app/              앱 전역 스타일
+src/_pages/play/       플레이 화면 조립
+src/features/          플레이와 결과 공유
+src/entities/puzzle/   퍼즐·채점 데이터 계약
+src/shared/            Leement와 공통 브라우저 도구
+src/server/            DB, 공급자와 서버 업무</pre>
+    <p>브라우저 의존성은 페이지에서 기능, 엔터티, 공통 코드로 내려간다. 서버 업무는 서버 진입점에서 불러온다.</p>
+  </section>
+</main>
+<p>단위·통합 검사와 프로덕션 빌드에서 플레이, 자동 출제, 결과 공유와 생성량 제한의 공개 계약을 확인했다. <a href="../spec.md">인수 조건</a></p>
+</html>

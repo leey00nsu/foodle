@@ -1,6 +1,6 @@
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 
-import { createDatabase } from "../src/db/client";
+import { createDatabase } from "@/server/db/client";
 import { loadLocalEnvironment } from "./load-env";
 
 export async function migrateDatabase(connectionString?: string) {

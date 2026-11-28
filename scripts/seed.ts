@@ -1,5 +1,5 @@
-import { createDatabase } from "../src/db/client";
-import { toKstDate } from "../src/lib/kst-date";
+import { createDatabase } from "@/server/db/client";
+import { toKstDate } from "@/shared/lib/kst-date";
 import { loadLocalEnvironment } from "./load-env";
 import { seedDailyPuzzle } from "./seed-data";
 

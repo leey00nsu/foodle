@@ -1,0 +1,28 @@
+import { ImageOff } from "lucide-react";
+import Image from "next/image";
+import { useState } from "react";
+
+export function DishImage({ src, alt, priority }: { src?: string; alt: string; priority?: boolean }) {
+  const [broken, setBroken] = useState(false);
+
+  return (
+    <div className="foodle-dish-frame">
+      {src && !broken ? (
+        <Image
+          src={src}
+          alt={alt}
+          fill
+          unoptimized
+          loading={priority ? "eager" : "lazy"}
+          sizes={priority ? "(max-width: 760px) 100vw, 540px" : "240px"}
+          onError={() => setBroken(true)}
+        />
+      ) : (
+        <p className="foodle-image-empty">
+          <ImageOff size={20} aria-hidden="true" />
+          {broken ? "이미지를 불러오지 못했어요" : "저장된 이미지가 없어요"}
+        </p>
+      )}
+    </div>
+  );
+}

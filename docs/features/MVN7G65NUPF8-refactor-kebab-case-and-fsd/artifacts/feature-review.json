@@ -1,0 +1,10 @@
+{
+  "executor": "subagent",
+  "reviewer": "01a221de-61fb-7eb2-bea4-62821161cb80",
+  "targetSha": "9b57a5a0b6c4caa5bcc06c9e00cd50cfab27b43a",
+  "targetTree": "e6a68fbf460df57f47cc5d6729b17c95e52dcfc5",
+  "baseSha": "e157508d92e94726dca4820f2a51a209cf50e175",
+  "reviewRound": 1,
+  "decision": "changes_requested",
+  "review": "**Round 1 decision `changes_requested`.** One pre-existing discrepancy in the curated runtime contract needs correction or a tracked follow-up. I found no behavioral regression in the FSD move.\n\n- **[P3] Correct the image-cache key documentation.** The runtime contract says the key includes the food-tag combination. The implementation hashes the prompt version and normalized `(slotId, optionId)` pairs, then scopes the lookup by puzzle ID. Changing tag text alone leaves the key unchanged. Document the actual inputs, or record a linked follow-up and its deferral reason in the Feature decisions. [Runtime contract](/Volumes/sn850x/programming-2/foodle/.worktrees/feat-MVN7G65NUPF8-refactor-kebab-case-and-fsd/docs/prd/runtime-contract.md:63) · [Cache implementation](/Volumes/sn850x/programming-2/foodle/.worktrees/feat-MVN7G65NUPF8-refactor-kebab-case-and-fsd/src/server/play/image-cache.ts:47)\n\nThe route handlers and extracted UI preserve their behavior, and the browser import graph stays separate from server modules. My read-only checks produced byte-identical Tailwind CSS from the pinned sources and confirmed that the daily CLI help loads in a clean environment. The recorded HTTP, Chromium, Drizzle, and CLI checks cover the affected runtime paths. I did not rerun those suites.\n\nReviewed base `e157508d92e94726dca4820f2a51a209cf50e175`, head `9b57a5a0b6c4caa5bcc06c9e00cd50cfab27b43a`, and verified tree `e6a68fbf460df57f47cc5d6729b17c95e52dcfc5`."
+}

@@ -8,12 +8,11 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { runDailyPuzzleCommand } from "../../scripts/daily-puzzle";
 import { migrateDatabase } from "../../scripts/migrate";
 import { seedDailyPuzzle } from "../../scripts/seed-data";
-import { DEFAULT_IMAGE_OUTPUT, DEFAULT_LEESFIELD_MODEL } from "@/lib/image-profile";
-import { createDatabase } from "@/db/client";
-import { handlePuzzleAuthoringRequest } from "@/services/authoring-http";
-import { getTodayPuzzle } from "@/services/game-service";
-import { OpenAIRecipeClient } from "@/services/openai-recipe";
-import { advancePuzzleAuthoring } from "@/services/puzzle-authoring";
+import { DEFAULT_IMAGE_OUTPUT, DEFAULT_LEESFIELD_MODEL } from "@/server/generation/image-profile";
+import { createDatabase } from "@/server/db/client";
+import { advancePuzzleAuthoring, handlePuzzleAuthoringRequest } from "@/server/authoring";
+import { getTodayPuzzle } from "@/server/play/game-service";
+import { OpenAIRecipeClient } from "@/server/authoring/openai-recipe";
 import { authoredAnswerPrompt, authoredPayload, completedRecipe } from "../fixtures/authored-puzzle";
 import { viggleModelId } from "../fixtures/viggle-schema";
 import { fakeApiKey, fakeAssetHost, imageUrlFor, startFakeLeesfield } from "./fake-leesfield";
@@ -78,7 +77,8 @@ afterAll(async () => {
   await testDb?.pool.end();
   if (admin) {
     try {
-      await admin.query(`drop database if exists "${databaseName}" with (force)`);
+      // Let PostgreSQL wait for the pool's idle sockets to finish closing.
+      await admin.query(`drop database if exists "${databaseName}"`);
     } finally {
       await admin.end();
     }

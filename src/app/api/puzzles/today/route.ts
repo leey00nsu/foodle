@@ -1,32 +1,8 @@
-import { NextResponse } from "next/server";
-
-import { db } from "@/db/client";
-import {
-  createSessionToken,
-  readSessionToken,
-  SESSION_COOKIE_NAME,
-} from "@/lib/session";
-import { getTodayPuzzle } from "@/services/game-service";
+import { db } from "@/server/db/client";
+import { handleTodayPuzzleRequest } from "@/server/play";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(request: Request) {
-  const existingToken = readSessionToken(request);
-  const sessionToken = existingToken || createSessionToken();
-  const payload = await getTodayPuzzle(db, sessionToken);
-  const response = NextResponse.json(payload, {
-    headers: { "Cache-Control": "private, no-store" },
-  });
-
-  if (!existingToken) {
-    response.cookies.set(SESSION_COOKIE_NAME, sessionToken, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-      path: "/",
-      maxAge: 60 * 60 * 24 * 400,
-    });
-  }
-
-  return response;
+export function GET(request: Request) {
+  return handleTodayPuzzleRequest(request, db);
 }

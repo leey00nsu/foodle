@@ -5,8 +5,8 @@ import {
   DEFAULT_LEESFIELD_MODEL,
   isLeesfieldAssetUrl,
   type LeesfieldImageInput,
-} from "@/lib/image-profile";
-import { Leesfield, LeesfieldError } from "@/services/leesfield";
+} from "@/server/generation/image-profile";
+import { Leesfield, LeesfieldError } from "@/server/generation/leesfield";
 import { viggleModelId, viggleSchema } from "../fixtures/viggle-schema";
 
 const params: LeesfieldImageInput["dynamicParams"] = {

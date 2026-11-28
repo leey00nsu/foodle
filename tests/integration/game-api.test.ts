@@ -5,7 +5,7 @@ import net from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { FoodleDatabase } from "../../src/db/client";
+import type { FoodleDatabase } from "@/server/db/client";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 
 import { Pool } from "pg";
@@ -18,11 +18,11 @@ import {
   fixtureRecipe,
   seedDailyPuzzle,
 } from "../../scripts/seed-data";
-import type { CookResult, CookSelection } from "../../src/lib/contracts";
-import { DEFAULT_LEESFIELD_MODEL } from "../../src/lib/image-profile";
-import { toKstDate } from "../../src/lib/kst-date";
-import { shareImagePath } from "../../src/lib/result-share";
-import { hashSessionToken } from "../../src/lib/session";
+import type { CookResult, CookSelection } from "@/entities/puzzle";
+import { DEFAULT_LEESFIELD_MODEL } from "@/server/generation/image-profile";
+import { toKstDate } from "@/shared/lib/kst-date";
+import { shareImagePath } from "@/features/share-result/lib/result-share";
+import { hashSessionToken } from "@/server/session";
 import { viggleModelId } from "../fixtures/viggle-schema";
 import { fakeApiKey, fakeAssetHost, imageUrlFor, startFakeLeesfield } from "./fake-leesfield";
 
@@ -251,7 +251,7 @@ beforeAll(async () => {
   process.env.DATABASE_URL = testDatabaseUrl;
   process.env.LEESFIELD_MODEL = DEFAULT_LEESFIELD_MODEL;
   const { migrateDatabase } = await import("../../scripts/migrate");
-  const { createDatabase } = await import("../../src/db/client");
+  const { createDatabase } = await import("@/server/db/client");
   const seededDatabase = createDatabase(testDatabaseUrl);
   const fixtureDate = toKstDate(new Date());
   try {
@@ -655,9 +655,9 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
     expect(first.body.recipe.title).toBe(fixtureRecipe.title);
     expect(replay.body).toEqual(first.body);
 
-    const { createDatabase } = await import("../../src/db/client");
-    const { handleCookRequest } = await import("../../src/services/cook-http");
-    const { getTodayPuzzle } = await import("../../src/services/game-service");
+    const { createDatabase } = await import("@/server/db/client");
+    const { handleCookRequest } = await import("@/server/play");
+    const { getTodayPuzzle } = await import("@/server/play/game-service");
     const directDatabase = createDatabase(testDatabaseUrl);
     const afterMidnight = new Date(`${toKstDate(new Date())}T15:00:00.000Z`);
     try {
@@ -1029,9 +1029,9 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
   it("fences a legacy worker at migration and preserves completed results and the target image", async () => {
     const cutoverName = `${databaseName}_cutover`;
     const admin = new Pool({ connectionString: adminDatabaseUrl });
-    const { createDatabase } = await import("../../src/db/client");
-    const { handleCookRequest, handleCookStatus } = await import("../../src/services/cook-http");
-    const { getTodayPuzzle } = await import("../../src/services/game-service");
+    const { createDatabase } = await import("@/server/db/client");
+    const { handleCookRequest, handleCookStatus } = await import("@/server/play");
+    const { getTodayPuzzle } = await import("@/server/play/game-service");
     const { migrateDatabase } = await import("../../scripts/migrate");
     const cutoverUrl = databaseUrlFor(cutoverName);
     const { db, pool } = createDatabase(cutoverUrl);
@@ -1203,7 +1203,7 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
       expect(result.body).toMatchObject({ puzzleId, imageUrl: imageUrlFor(job), attemptNumber: 1 });
       expect((await submit(cookie, selections, accepted.submissionId)).body).toEqual(result.body);
 
-      const { createDatabase } = await import("../../src/db/client");
+      const { createDatabase } = await import("@/server/db/client");
       const seeded = createDatabase(testDatabaseUrl);
       try {
         const { id: nextPuzzleId } = await seedDailyPuzzle(seeded.db, today);
@@ -1278,8 +1278,8 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
     const { cookie } = await startSession();
     const { submissionId, response } = await submit(cookie, correctSelections);
     expect(response.status).toBe(200);
-    const { db, pool } = (await import("../../src/db/client")).createDatabase(testDatabaseUrl);
-    const { handleShareImageRequest } = await import("../../src/services/share-image-http");
+    const { db, pool } = (await import("@/server/db/client")).createDatabase(testDatabaseUrl);
+    const { handleShareImageRequest } = await import("@/server/share-image-http");
     const request = new Request(baseUrl + shareImagePath(puzzleId, "cook"), { headers: { cookie } });
     const asset = `https://${fakeAssetHost}/generated/exact-url.png`;
     const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aGZkAAAAASUVORK5CYII=", "base64");
@@ -1336,18 +1336,18 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
 });
 
 describe("transactional generation limits", () => {
-  let primary: ReturnType<typeof import("../../src/db/client").createDatabase>;
+  let primary: ReturnType<typeof import("@/server/db/client").createDatabase>;
   let peer: typeof primary;
-  let handleCookRequest: typeof import("../../src/services/cook-http").handleCookRequest;
+  let handleCookRequest: typeof import("@/server/play").handleCookRequest;
   const header = "x-foodle-test-client";
   const secret = "local-generation-limit-fixture-secret";
   const ip = "192.0.2.1";
 
   beforeAll(async () => {
-    const { createDatabase } = await import("../../src/db/client");
+    const { createDatabase } = await import("@/server/db/client");
     primary = createDatabase(testDatabaseUrl);
     peer = createDatabase(testDatabaseUrl);
-    ({ handleCookRequest } = await import("../../src/services/cook-http"));
+    ({ handleCookRequest } = await import("@/server/play"));
   });
 
   beforeEach(() => {

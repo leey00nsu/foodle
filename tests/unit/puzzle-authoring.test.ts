@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { authoringDateSchema, defaultAuthoringDate, parseAuthoredRecipe } from "@/lib/puzzle-authoring";
-import { OpenAIRecipeClient, readOpenAIRecipe } from "@/services/openai-recipe";
+import { authoringDateSchema, defaultAuthoringDate, parseAuthoredRecipe } from "@/server/authoring/recipe-contract";
+import { OpenAIRecipeClient, readOpenAIRecipe } from "@/server/authoring/openai-recipe";
 import { authoredAnswerPrompt, authoredPayload, completedRecipe } from "../fixtures/authored-puzzle";
 
 describe("authored daily puzzle", () => {

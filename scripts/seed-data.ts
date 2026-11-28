@@ -1,13 +1,13 @@
 import { eq } from "drizzle-orm";
 
-import type { FoodleDatabase } from "../src/db/client";
-import { dailyPuzzles } from "../src/db/schema";
-import { composeFoodTagPrompt } from "../src/lib/food-tag-prompt";
+import type { FoodleDatabase } from "@/server/db/client";
+import { dailyPuzzles } from "@/server/db/schema";
+import { composeFoodTagPrompt } from "@/server/generation/food-tag-prompt";
 import {
   DEFAULT_IMAGE_OUTPUT,
   DEFAULT_LEESFIELD_MODEL,
   type OptionPrompts,
-} from "../src/lib/image-profile";
+} from "@/server/generation/image-profile";
 
 export const fixtureGenerationOutput = DEFAULT_IMAGE_OUTPUT;
 export const fixtureOptionPrompts: OptionPrompts = {

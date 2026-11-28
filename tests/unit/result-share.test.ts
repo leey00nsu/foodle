@@ -1,8 +1,8 @@
 import { expect, it } from "vitest";
 
 import { fixturePublicData, fixtureRecipe } from "../../scripts/seed-data";
-import type { CookResult, PuzzleProgress } from "../../src/lib/contracts";
-import { resultShareText } from "../../src/lib/result-share";
+import type { CookResult, PuzzleProgress } from "@/entities/puzzle";
+import { resultShareText } from "@/features/share-result/lib/result-share";
 
 it("shares the public date, result, stars and slot order, with no recipe or selected options", () => {
   const puzzle = { date: "2026-11-28", slots: fixturePublicData.slots };

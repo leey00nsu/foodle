@@ -1,0 +1,770 @@
+@import "tailwindcss" source("../..");
+@import "@leement/theme";
+
+:root {
+  color-scheme: light;
+  --lm-color-background-default: #f3f3e9;
+  --lm-color-background-subtle: #efefe3;
+  --lm-color-surface-default: #fdfcf7;
+  --lm-color-surface-raised: #fffdf6;
+  --lm-color-surface-muted: #ebeee3;
+  --lm-color-foreground-default: #232d24;
+  --lm-color-foreground-muted: #536051;
+  --lm-color-border-default: #d9ded0;
+  --lm-color-border-strong: #7f8f7c;
+  --lm-color-action-primary: #2d4e39;
+  --lm-color-action-primary-hover: #213e2b;
+  --lm-color-action-primary-text: #31553d;
+  --lm-color-action-primary-gradient-middle: #426b4e;
+  --lm-color-action-secondary: #e4ecde;
+  --lm-color-action-secondary-hover: #dbe6d5;
+  --lm-color-focus-ring: #2d6949;
+  --lm-color-status-success: #dcebd8;
+  --lm-color-status-success-foreground: #254b33;
+  --lm-color-status-warning: #f4e6d8;
+  --lm-color-status-warning-foreground: #754126;
+  --foodle-paper: var(--lm-color-background-default);
+  --foodle-card: var(--lm-color-surface-default);
+  --foodle-ink: var(--lm-color-foreground-default);
+  --foodle-subtle: var(--lm-color-foreground-muted);
+  --foodle-line: var(--lm-color-border-default);
+  --foodle-sage: var(--lm-color-action-primary);
+  --foodle-gold: #8a5420;
+  --foodle-photo-matte: #f4dfb8;
+}
+
+body {
+  min-width: 18rem;
+  margin: 0;
+  background: var(--foodle-paper);
+  color: var(--foodle-ink);
+  font-family: var(--lm-typography-family-sans);
+  word-break: keep-all;
+}
+
+.foodle-shell {
+  min-height: 100vh;
+  background: radial-gradient(ellipse at 91% 1%, #e6ecde, transparent 49rem);
+}
+
+.foodle-container {
+  width: min(100% - 3rem, 69rem);
+  margin-inline: auto;
+}
+
+.foodle-header {
+  border-bottom: 1px solid var(--foodle-line);
+  background: color-mix(in srgb, var(--foodle-card) 78%, transparent);
+}
+
+.foodle-header-inner {
+  display: flex;
+  min-height: 4.5rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.foodle-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  color: var(--foodle-sage);
+  font-family: Georgia, serif;
+  font-size: 2rem;
+  font-weight: 700;
+  letter-spacing: -0.07em;
+  line-height: 1;
+}
+
+.foodle-brand-icon {
+  display: grid;
+  width: 2.35rem;
+  aspect-ratio: 1;
+  place-items: center;
+  border-radius: 0.72rem;
+  background: var(--foodle-sage);
+  color: var(--lm-color-action-primary-foreground);
+}
+
+.foodle-help {
+  min-height: 2.75rem;
+  border-radius: 999px;
+  background: var(--foodle-card);
+}
+
+.foodle-main {
+  padding-block: clamp(1.25rem, 4.4vw, 3.2rem) 3rem;
+}
+
+.foodle-intro {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: clamp(1rem, 3vw, 1.9rem);
+  padding-inline: 0.15rem;
+}
+
+.foodle-date {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-bottom: 0.5rem;
+  color: var(--foodle-sage);
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.foodle-intro h1 {
+  font-size: clamp(2rem, 5.1vw, 3.8rem);
+  font-weight: 780;
+  letter-spacing: -0.065em;
+  line-height: 1.08;
+  text-wrap: balance;
+}
+
+.foodle-intro-copy p {
+  margin-top: 0.7rem;
+  color: var(--foodle-subtle);
+  font-size: clamp(0.93rem, 2vw, 1.12rem);
+}
+
+.foodle-mascot {
+  display: grid;
+  flex: none;
+  justify-items: center;
+  gap: 0.35rem;
+}
+
+.foodle-mascot-portrait {
+  display: grid;
+  width: clamp(4.25rem, 10vw, 7.1rem);
+  aspect-ratio: 1.12;
+  place-items: end center;
+  border: 1px solid #cbd7c6;
+  border-radius: 50% 50% 40% 40%;
+  background: #e1ebdc;
+}
+
+.foodle-mascot-portrait .foodle-chef {
+  width: 100%;
+  margin-bottom: -0.13rem;
+  filter: drop-shadow(0 0.16rem 0.24rem #2536252b);
+}
+
+.foodle-streak {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.27rem;
+  border: 1px solid var(--foodle-line);
+  border-radius: 999px;
+  padding: 0.25rem 0.58rem;
+  background: var(--foodle-card);
+  color: var(--foodle-subtle);
+  font-size: 0.76rem;
+  white-space: nowrap;
+}
+
+.foodle-streak svg {
+  color: var(--foodle-gold);
+}
+
+.foodle-streak strong {
+  color: var(--foodle-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.foodle-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.02fr) minmax(0, 1fr);
+  grid-template-areas: "target recipe" "history recipe";
+  grid-template-rows: auto 1fr;
+  align-items: start;
+  gap: 1.15rem 1.35rem;
+}
+
+.foodle-target,
+.foodle-recipe,
+.foodle-unavailable {
+  border-radius: 1.18rem;
+  box-shadow: 0 1px 2px #20291f0b, 0 10px 26px #20291f08;
+}
+
+.foodle-target {
+  grid-area: target;
+  padding: 0.65rem;
+}
+
+.foodle-dish-frame {
+  position: relative;
+  display: grid;
+  overflow: hidden;
+  aspect-ratio: 1.55;
+  place-items: center;
+  border-radius: 0.7rem;
+  background: var(--foodle-photo-matte);
+}
+
+.foodle-dish-frame img {
+  object-fit: contain;
+}
+
+.foodle-target figcaption {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.8rem 0.45rem 0.2rem;
+  color: var(--foodle-sage);
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+
+.foodle-recipe {
+  grid-area: recipe;
+  padding: clamp(1rem, 2.35vw, 1.65rem);
+}
+
+.foodle-recipe-head {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1.15rem;
+}
+
+.foodle-recipe h2,
+.foodle-history h2 {
+  font-size: clamp(1.32rem, 2.7vw, 1.76rem);
+  font-weight: 750;
+  letter-spacing: -0.045em;
+  line-height: 1.18;
+}
+
+.foodle-recipe-head p {
+  margin-top: 0.45rem;
+  color: var(--foodle-subtle);
+  font-size: 0.9rem;
+}
+
+.foodle-meter {
+  display: grid;
+  flex: none;
+  justify-items: end;
+  gap: 0.28rem;
+  color: var(--foodle-subtle);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.foodle-meter-dots {
+  display: flex;
+  justify-content: end;
+  gap: 0.27rem;
+}
+
+.foodle-meter-dots > span {
+  display: grid;
+  width: 1.34rem;
+  aspect-ratio: 1;
+  place-items: center;
+  border: 1px solid #cbd7c6;
+  border-radius: 50%;
+  background: var(--lm-color-surface-muted);
+  color: var(--foodle-sage);
+}
+
+.foodle-meter-dots > span[data-state="open"] > span {
+  width: 0.27rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.foodle-meter-dots > span[data-state="used"] {
+  border-color: #e2c9b2;
+  background: var(--lm-color-status-warning);
+  color: var(--lm-color-status-warning-foreground);
+}
+
+.foodle-meter-dots > span[data-state="success"] {
+  border-color: #b7ccb2;
+  background: var(--lm-color-status-success);
+}
+
+.foodle-meter-dots svg {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+
+.foodle-meter-text strong {
+  color: var(--foodle-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.foodle-slots {
+  display: grid;
+}
+
+.foodle-slot {
+  padding-block: 0.78rem;
+  border-top: 1px solid var(--foodle-line);
+}
+
+.foodle-slot-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin-bottom: 0.5rem;
+}
+
+.foodle-slot h3 {
+  font-size: 0.88rem;
+  font-weight: 730;
+}
+
+.foodle-locked {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  color: var(--lm-color-status-success-foreground);
+  font-size: 0.73rem;
+  font-weight: 650;
+}
+
+.foodle-locked svg {
+  width: 0.78rem;
+  height: 0.78rem;
+}
+
+.foodle-tags {
+  gap: 0.36rem;
+}
+
+.foodle-tag {
+  gap: 0.3rem;
+  min-width: 3.55rem;
+  min-height: 2.65rem;
+  border-radius: 0.6rem;
+  padding-inline: 0.62rem;
+  background: var(--foodle-card);
+  font-size: 0.86rem;
+  white-space: nowrap;
+}
+
+.foodle-tag:hover:not(:disabled) {
+  border-color: var(--lm-color-border-strong);
+  background: var(--lm-color-background-subtle);
+}
+
+.foodle-tag[data-pressed] {
+  border-color: var(--foodle-sage);
+  background: var(--lm-color-action-secondary);
+  color: var(--foodle-sage);
+  font-weight: 700;
+}
+
+.foodle-tag[data-fixed="true"] {
+  border-color: #809780;
+  background: var(--lm-color-status-success);
+  color: var(--lm-color-status-success-foreground);
+  opacity: 1;
+}
+
+.foodle-tag[data-missed="true"] {
+  border-color: #a97651;
+  background: var(--lm-color-status-warning);
+  color: var(--lm-color-status-warning-foreground);
+  --tw-ring-color: #a97651;
+}
+
+.foodle-tag svg {
+  inline-size: 0.85rem;
+  block-size: 0.85rem;
+}
+
+.foodle-actions {
+  display: grid;
+  gap: 0.65rem;
+  margin-top: 0.2rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--foodle-line);
+}
+
+.foodle-selection-count {
+  color: var(--foodle-subtle);
+  font-size: 0.82rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.foodle-submit {
+  width: 100%;
+  min-height: 3.1rem;
+  border-radius: 0.65rem;
+  font-size: 0.97rem;
+  font-weight: 730;
+}
+
+.foodle-submit:disabled {
+  background: #e3e8de;
+  color: #4f5b50;
+  opacity: 1;
+}
+
+.foodle-shell button:focus-visible,
+.foodle-dialog button:focus-visible {
+  outline: 2px solid var(--lm-color-focus-ring);
+  outline-offset: 2px;
+}
+
+.foodle-cooking,
+.foodle-error {
+  border-radius: 0.7rem;
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+
+.foodle-cooking {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.4rem 0.7rem;
+  background: var(--lm-color-action-secondary);
+  color: var(--foodle-sage);
+}
+
+.foodle-chef--cooking {
+  width: 3.9rem;
+  flex: none;
+  animation: foodle-cooking 1.7s ease-in-out infinite;
+}
+
+.foodle-cooking p {
+  color: var(--foodle-subtle);
+  font-size: 0.82rem;
+}
+
+@keyframes foodle-cooking {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-0.2rem) rotate(3deg); }
+}
+
+.foodle-error {
+  padding: 0.7rem 0.83rem;
+  background: var(--lm-color-status-warning);
+  color: var(--lm-color-status-warning-foreground);
+}
+
+.foodle-history {
+  grid-area: history;
+  min-width: 0;
+  padding-inline: 0.2rem;
+}
+
+.foodle-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem;
+  margin-bottom: 0.7rem;
+}
+
+.foodle-history h2 {
+  font-size: 1.25rem;
+}
+
+.foodle-history-empty {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  border: 1px dashed #b7c3b1;
+  border-radius: 0.7rem;
+  padding: 0.9rem 0.8rem;
+  color: var(--foodle-subtle);
+  font-size: 0.85rem;
+}
+
+.foodle-history-empty svg {
+  flex: none;
+  color: var(--foodle-sage);
+}
+
+.foodle-attempts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.33rem;
+}
+
+.foodle-attempts button {
+  min-height: 2.3rem;
+  border-color: var(--foodle-line);
+  border-radius: 0.55rem;
+  background: var(--foodle-card);
+  font-size: 0.78rem;
+}
+
+.foodle-attempts button[aria-pressed="true"] {
+  border-color: #95ab93;
+  background: var(--lm-color-action-secondary);
+  color: var(--foodle-sage);
+  font-weight: 700;
+}
+
+.foodle-comparison {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+
+.foodle-comparison figcaption {
+  padding-top: 0.35rem;
+  color: var(--foodle-subtle);
+  font-size: 0.78rem;
+}
+
+.foodle-image-empty {
+  display: grid;
+  justify-items: center;
+  gap: 0.2rem;
+  padding: 0.25rem;
+  color: #5e4931;
+  font-size: 0.8rem;
+  text-align: center;
+}
+
+.foodle-feedback {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(4.65rem, 1fr));
+  gap: 0.35rem;
+  margin-top: 0.72rem;
+}
+
+.foodle-feedback > div {
+  display: grid;
+  align-content: start;
+  gap: 0.2rem;
+  border-radius: 0.55rem;
+  padding: 0.5rem;
+  background: var(--lm-color-status-warning);
+  color: var(--lm-color-status-warning-foreground);
+}
+
+.foodle-feedback > div[data-correct="true"] {
+  background: var(--lm-color-status-success);
+  color: var(--lm-color-status-success-foreground);
+}
+
+.foodle-feedback dt {
+  font-size: 0.72rem;
+}
+
+.foodle-feedback dd {
+  display: grid;
+  gap: 0.15rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.foodle-feedback small {
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+
+.foodle-feedback svg {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+
+.foodle-loading-photo,
+.foodle-loading-recipe {
+  width: 100%;
+  border-radius: 1.18rem;
+}
+
+.foodle-loading-photo {
+  grid-area: target;
+  aspect-ratio: 1.55;
+}
+
+.foodle-loading-recipe {
+  grid-area: recipe;
+  min-height: 25rem;
+}
+
+.foodle-unavailable {
+  align-items: center;
+  gap: 0.7rem;
+  padding: 2.5rem 1rem;
+  text-align: center;
+}
+
+.foodle-unavailable h2 {
+  font-size: clamp(1.18rem, 4vw, 1.66rem);
+  font-weight: 750;
+  letter-spacing: -0.025em;
+}
+
+.foodle-unavailable p {
+  color: var(--foodle-subtle);
+  font-size: 0.92rem;
+}
+
+.foodle-unavailable button {
+  min-height: 2.75rem;
+  margin-top: 0.32rem;
+}
+
+.foodle-unavailable-icon {
+  display: grid;
+  width: 3.25rem;
+  aspect-ratio: 1;
+  place-items: center;
+  border-radius: 0.8rem;
+  background: var(--lm-color-action-secondary);
+  color: var(--foodle-sage);
+}
+
+.foodle-dialog {
+  gap: 0.9rem;
+  border-radius: 1rem;
+  padding: 1.5rem;
+}
+
+.foodle-dialog-title {
+  font-size: 1.45rem;
+  font-weight: 750;
+  letter-spacing: -0.035em;
+}
+
+.foodle-help-steps {
+  display: grid;
+  gap: 0.55rem;
+  list-style: decimal;
+  padding-inline-start: 1.35rem;
+  line-height: 1.6;
+}
+
+.foodle-dialog-button {
+  min-height: 2.75rem;
+  justify-self: end;
+  margin-top: 0.3rem;
+}
+
+.foodle-result-share,
+.foodle-result-share [role="status"] {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.foodle-share-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.foodle-share-actions button {
+  flex: 1;
+  min-height: 2.75rem;
+}
+
+.foodle-result-share textarea {
+  width: 100%;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--lm-color-border-strong);
+  border-radius: 0.5rem;
+  background: var(--lm-color-surface-muted);
+  resize: vertical;
+}
+
+.foodle-stars {
+  display: flex;
+  gap: 0.35rem;
+  color: var(--lm-color-border-strong);
+}
+
+.foodle-stars [data-earned="true"] {
+  fill: #e8b456;
+  stroke: var(--foodle-gold);
+}
+
+.foodle-answer {
+  border-radius: 0.7rem;
+  padding: 0.85rem;
+  background: var(--lm-color-surface-muted);
+}
+
+.foodle-answer h3 {
+  margin-bottom: 0.45rem;
+  font-size: 1.05rem;
+  font-weight: 750;
+}
+
+.foodle-answer dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding-block: 0.3rem;
+}
+
+.foodle-answer dt {
+  color: var(--foodle-subtle);
+}
+
+.foodle-answer dd {
+  font-weight: 650;
+  text-align: end;
+}
+
+@media (max-width: 760px) {
+  .foodle-container {
+    width: calc(100% - 2rem);
+  }
+
+  .foodle-header-inner {
+    min-height: 3.75rem;
+  }
+
+  .foodle-brand {
+    font-size: 1.75rem;
+  }
+
+  .foodle-brand-icon {
+    width: 2rem;
+  }
+
+  .foodle-intro {
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .foodle-intro h1 {
+    text-wrap: pretty;
+  }
+
+  .foodle-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "target" "recipe" "history";
+    grid-template-rows: auto auto auto;
+    gap: 0.9rem;
+  }
+}
+
+@media (max-width: 405px) {
+  .foodle-tag {
+    min-width: 3.1rem;
+    min-height: 2.75rem;
+    padding-inline: 0.43rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .foodle-chef--cooking {
+    animation: none;
+  }
+}

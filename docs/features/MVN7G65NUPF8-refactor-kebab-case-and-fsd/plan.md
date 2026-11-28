@@ -1,141 +1,67 @@
-# Implementation Plan: refactor-kebab-case-and-fsd
-
-> 스펙이 승인된 후 작성합니다.
-> canonical docs surface 밖의 unmanaged docs 산출물(예: `docs/plans/*`, `docs/superpowers/*`)이 있더라도, 아키텍처/파일/테스트 내용은 이 파일로 흡수하고 최종 SSOT는 여기로 유지합니다.
-
----
-
-## 개요
+# kebab-case와 FSD 리팩터링 구현 계획
 
 - **기능 ID**: MVN7G65NUPF8
 - **대상 레포**: foodle
-- **작성일**: 2026-11-28
-- **상태**: -
-  - 값: Draft | Review | Approved
-- **Plan 검수**: Pending
-  - 값: Pending | Running | Done
-- **Plan 검수 Evidence**: -
-  - 예: `docs/features/F001-foo/decisions.md` 또는 docs 루트 아래의 실제 리뷰 산출물
-- **Plan 검수 Decision**: -
-  - 형식: `결정: approve|changes_requested|blocked ...` 또는 `decision: ...`
-- **Plan 검수 Round**: -
-  - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Plan 검수 Spec Hash**: -
-  - `workflow-stage --json`이 반환한 정확한 `specHash`
-- **Plan 검수 Plan Hash**: -
-  - `workflow-stage --json`이 반환한 정확한 `planHash`
+- **상태**: Approved
+- **Plan 검수**: Done
+- **Plan 검수 Evidence**: docs/features/MVN7G65NUPF8-refactor-kebab-case-and-fsd/artifacts/plan-review.json
+- **Plan 검수 Decision**: 결정: changes_requested
+- **Plan 검수 Round**: 1
+- **Plan 검수 Spec Hash**: f9de1f59606331e3fa9e70302e68bad6ac8038068dd3eae5abe62044203211a0
+- **Plan 검수 Plan Hash**: 365fff4fdeeea4531f8cd2d6ee84ff3620835ccf9386d58f97f43e42c9873dd0
 
----
+## 코드 배치
 
-## 기술 스택
+| 경로 | 책임 |
+| --- | --- |
+| `src/app` | Next.js가 읽는 진입점. 기존 페이지·API URL과 라우트 설정을 보존한다. 제출 동적 매개변수 이름을 `submission-id`로 옮긴다. |
+| `src/_app/styles` | 앱 전체 테마와 스타일. 기존 CSS 순서를 유지하고 Tailwind 소스 경로를 조정해 계속 `src`를 스캔한다. |
+| `src/_pages/play` | 플레이 화면 조립, Leement 대화상자와 음식 비교 화면. |
+| `src/features/play-puzzle` | 선택, 시도 복원, 저장, 요청 상태. |
+| `src/features/share-result` | 이모지 결과, 클립보드, 브라우저 PNG 생성과 버튼. |
+| `src/entities/puzzle` | 공개 퍼즐·채점 데이터 계약과 공유 이미지 역할. |
+| `src/shared` | Leement 공용 UI와 애니메이션, 클래스 유틸리티, KST 날짜 계산. |
+| `src/server` | PostgreSQL, 세션, Leesfield·OpenAI 어댑터, 플레이·출제·공유 라우트의 서버 업무. 음식 프롬프트와 출제·채점 규칙은 서버 전용 업무 또는 공용 퍼즐 코드 아래에 둔다. |
 
-| 구분 | 선택 | 이유 |
-| ---- | ---- | ---- |
-
----
-
-## 아키텍처
-
-(컴포넌트 구조, 데이터 흐름)
-
----
-
-## 파일 구조
-
-```
-src/
-├── ...
-```
-
----
+- 브라우저의 페이지는 두 기능과 엔터티, 공용 UI를 사용한다. 브라우저 기능은 엔터티와 공용 코드만 외부에서 가져온다. 공용 UI 내부 참조와 슬라이스 내부 참조는 상대 경로를 사용한다. 슬라이스 외부에는 필요한 값·타입을 public API에서 이름으로 export한다.
+- 브라우저에서 서버로 이어지는 import가 생기지 않도록 서버 경로를 별도로 둔다. 브라우저가 사용하는 엔터티 public API는 공개 타입과 브라우저에 필요한 순수 값으로 좁힌다. API 핸들러로 이어지는 서버 public API는 Next.js 라우트와 로컬 명령에서 사용한다. 실제 배치에 필요한 슬라이스만 만든다.
+- `components.json`의 Leement 별칭과 CSS 경로, `drizzle.config.ts`의 스키마 경로, 관리 스크립트와 테스트 import를 옮긴 파일에 맞춘다. 공개 API URL, HTTP 본문·상태·헤더, Postgres 스키마와 적용된 마이그레이션 파일, `pnpm puzzle:daily`와 환경변수 계약을 유지한다.
+- `src`, `tests`, `scripts`, `public`의 관리 경로를 검사한다. `_app`·`_pages`는 App Router 충돌을 피하는 레이어 별칭이고 `[submission-id]`의 대괄호는 동적 라우트 문법이다. `*.test.ts`의 타입·역할 확장자를 허용한다. `node_modules`, 숨은 도구 경로, 적용된 마이그레이션과 도구 예약 파일은 경로 명명 검사에서 제외한다.
 
 ## Curated Documentation Impact
 
-README 보호와 보조 산출물 위치는 `agents` 문서의 해당 규칙을 우선합니다. README 불일치는 수정 요청이 없으면 `decisions.md`의 경로·근거·보류 사유를 참조하는 `NONE`으로 기록할 수 있으며, 이 예외에 별도 후속 항목이나 수정 승인을 요구하지 않습니다. 보존할 Feature 보조 산출물은 활성 Feature의 `artifacts/`에 저장하고 상대경로로 연결합니다.
-
-발견한 문서 불일치는 `decisions.md`에만 남기고 종료하지 않습니다. 현재 사실의 명백한 오류가 승인 범위 안에 있으면 `UPDATE`/`ADD`와 task `Docs`로 연결합니다. 제품 의도 확인이나 범위 확장이 필요하면 충돌한 문서 경로·근거, 확인할 질문, 보류 이유와 실제 후속 task/Feature/issue 참조를 기록합니다. 없는 번호나 승인을 만들지 않습니다. 추적 항목 생성에 승인이 필요하면 사용자 확인 전 해결된 것으로 기록하지 않습니다. `NONE`의 근거에는 알려진 불일치가 없거나, 남은 불일치가 해당 후속 항목으로 추적되고 있음을 설명합니다. 코드나 OpenWiki에 맞추기 위해 미구현 PRD 요구를 삭제하지 않습니다.
-
-> 모든 결정이 `NONE`이어도 영향 판정을 완료합니다. `NONE`은 사람이 관리하는 상위 문서를 검토했지만 변경할 필요가 없다는 뜻입니다. 생성형 OpenWiki 동기화는 별도로 판정합니다.
-
 - **Schema**: 2
-- **Assessment**: Pending
-  - 값: Pending | Complete
-- **Product requirements**: -
-  - 값: NONE | UPDATE | ADD
-- **System architecture**: -
-  - 값: NONE | UPDATE | ADD
-- **Onboarding entrypoint**: -
-  - 값: NONE | UPDATE | ADD
-- **Operational/runtime contract**: -
-  - 값: NONE | UPDATE | ADD
-- **Reason**: -
-- **Targets**: -
-  - UPDATE 또는 ADD가 하나라도 있으면 쉼표로 구분한 `docs:<path>`와 `project:<path>` 대상을 기록합니다.
-  - `docs:<path>`는 설정된 docs 디렉터리 기준이고 `project:<path>`는 프로젝트 저장소 루트 기준입니다. 루트 이름을 반복하지 마세요(예: `docs:docs/agents/constitution.md`가 아니라 `docs:agents/constitution.md`).
-  - 모든 대상은 task `Docs` 목록에 연결하고 Feature 리뷰 전에 활성 Feature scope로 커밋합니다.
-
----
+- **Assessment**: Complete
+- **Product requirements**: NONE
+- **System architecture**: UPDATE
+- **Onboarding entrypoint**: NONE
+- **Operational/runtime contract**: NONE
+- **Reason**: 런타임 계약 문서에 소스 진입점과 의존성 규칙을 추가한다. 기존 실행 명령, 디자인 UI 계약과 제품 요구가 동일하다.
+- **Targets**: docs:prd/runtime-contract.md
 
 ## Additional Curated Impacts
 
-> constitution/custom, 디자인 시스템, API·데이터, 보안, 배포, 관측성처럼 조건부로 존재하는 상위 문서를 판정합니다. 해당 영향이 없으면 `Decision: NONE`을 명시하고 표는 비워 둡니다.
-
-- **Assessment**: Pending
-- **Decision**: -
-  - 값: NONE | DECLARED
-
-| Kind | Decision | Target | Reason |
-| ---- | -------- | ------ | ------ |
-| -    | -        | -      | -      |
-
-허용 Kind: `engineering-agent-policy`, `design-system-ux`, `api-data-contract`, `security-privacy`, `release-deployment`, `observability`, `other-curated`
-
-`DECLARED` 행의 Decision은 `UPDATE` 또는 `ADD`이고, Target은 `docs:<path>` 또는 `project:<path>`여야 합니다. 모든 Target은 task `Docs` 목록에 연결합니다.
-`docs:<path>`는 설정된 docs 디렉터리에서, `project:<path>`는 프로젝트 저장소 루트에서 해석합니다.
-
----
+- **Assessment**: Complete
+- **Decision**: NONE
 
 ## Verification Contract
 
-Feature 완료 전 검사는 실제 `workflow.featureChecks`(컴포넌트 override 포함)를 기준으로 작성합니다. 추가 자동 검사는 실행 설정에도 등록하세요. build 포함 여부와 중복 생략 근거, 수동 검증 증거를 명시하세요.
+- **유형**: REFACTOR
+- **위험도**: MEDIUM
 
+| 계약 | 결정 | 수준 | 확인 조건 |
+| --- | --- | --- | --- |
+| AC-01 | NONE | 작업 트리 검사 | 프로젝트 경로, 동적 라우트 및 예외를 계획 규칙과 대조한다. |
+| AC-02·03 | NONE | 코드 및 빌드 정적 검사 | 슬라이스 간 private 경로와 같은 레이어 간 의존, 클라이언트↔서버 진입점 혼합을 검사한다. 브라우저 정적 번들에서 서버 환경변수 이름과 Postgres 드라이버가 없는지 점검한다. |
+| AC-04 | UPDATE | 단위·HTTP 통합 | 이동한 경로로 기존 59개 단위와 42개 통합 테스트를 실행한다. 다중 연결 경합과 세션 접근 제어, API 복원·공유·출제 테스트로 현재 동작을 확인한다. |
+| AC-02·04 | NONE | 프로덕션 빌드 및 로컬 확인 | App Router 목록의 공개 URL 형태를 이전 빌드와 대조한다. 이동한 Leement UI에서 쓰는 유틸리티가 빌드 CSS에 있는지 확인한다. 브라우저의 완료 게임에서 복사 문구와 비교 PNG를 확인한다. |
+| AC-04 | NONE | CLI 및 Drizzle 로컬 확인 | 일회용 PostgreSQL에 검수용 문제를 넣어 `pnpm puzzle:daily hints <fixture-date>`를 호출한다. 커밋된 스냅샷을 임시 작업 경로에 복사한 후 `drizzle-kit generate`가 변경 없음으로 끝나고, 이전 `drizzle-kit export`의 SQL과 일치하는지 확인한다. |
 
-### 변경 분류
+변경 범위의 단위·통합 테스트를 먼저 실행하고 `pnpm test`, `pnpm test:integration`, `pnpm build`로 마무리한다. 동작 검증은 일회용 PostgreSQL과 모의 공급자를 사용한다. UI 확인에 모의 데이터를 쓰는 경우 실제 브라우저에서 확인한 경계와 모의 부분을 기록한다.
 
-- **유형**: COPY | REFACTOR | BUG_FIX | NEW_BEHAVIOR | HIGH_RISK
-- **위험도**: LOW | MEDIUM | HIGH
-
-### 관찰 가능한 계약
-
-- **지원해야 하는 동작**:
-- **전제조건**:
-- **성공 후 보장**:
-- **중요한 실패 후 보장**:
-- **의도적으로 지원하지 않는 사례**:
-
-### 테스트 결정
-
-| 계약 / 요구사항 | 결정                  | 테스트 수준                     | 보호할 현실적인 회귀 | 독립적인 Oracle            |
-| --------------- | --------------------- | ------------------------------- | -------------------- | -------------------------- |
-| (AC/FR 참조)    | NONE \| UPDATE \| ADD | 단위 \| 통합 \| E2E \| 비테스트 | (방지할 실패)        | (스펙/출시 동작/외부 기준) |
-
-### 의도적으로 제외하는 테스트
-
-- (중복, 구현 세부사항, 비지원 합성 입력, 프레임워크 자체 동작 등)
-
-### 검증 실행
-
-성능 개선이 목적이거나 주장되는 변경은 `decisions.md`의 **성능 개선 근거 기록**에 맞춰 기준선 revision, 지표·단위·개선 방향·목표·부작용 한계, 재현 명령·환경·데이터·부하·캐시·워밍업·반복/표본·통계·원본 근거 저장 방식을 여기서 정합니다. 구현 전후 같은 절차를 사용하고 ADR의 `Performance Evidence`로 결과를 연결합니다. 측정이 불가능한 조건과 대체 근거의 한계를 명시하며 승인되지 않은 영구 테스트·벤치마크를 추가하지 않습니다.
-
-- **구현 중**:
-- **태스크 완료 전**:
-- **Feature 완료 전**:
-- **수동/UI 검증**:
-- **전체 테스트 필요 여부**: Yes | No — (이유)
-
----
+1회차 검수에 따라 Tailwind 탐색 경로, 브라우저 공유와 서버 규칙 경계, 마이그레이션·CLI 검증을 구체화했다.
 
 ## 관련 문서
 
-- Spec: [spec.md](./spec.md)
-- Decisions: [decisions.md](./decisions.md)
+- [Spec](spec.md)
+- [코드 구조 비교](artifacts/change-report.html)

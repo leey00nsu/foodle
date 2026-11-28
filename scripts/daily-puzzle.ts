@@ -1,7 +1,7 @@
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
-import { createDatabase, type FoodleDatabase } from "../src/db/client";
+import { createDatabase, type FoodleDatabase } from "@/server/db/client";
 import {
   advancePuzzleAuthoring,
   AuthoringInputError,
@@ -9,7 +9,7 @@ import {
   publishPuzzleAuthoring,
   rejectPuzzleAuthoring,
   retryPuzzleAuthoring,
-} from "../src/services/puzzle-authoring";
+} from "@/server/authoring";
 import { loadLocalEnvironment } from "./load-env";
 
 const usage = [

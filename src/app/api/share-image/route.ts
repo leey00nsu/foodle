@@ -1,5 +1,5 @@
-import { db } from "@/db/client";
-import { handleShareImageRequest } from "@/services/share-image-http";
+import { db } from "@/server/db/client";
+import { handleShareImageRequest } from "@/server/share-image-http";
 
 export const dynamic = "force-dynamic";
 
