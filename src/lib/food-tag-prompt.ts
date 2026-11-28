@@ -4,7 +4,7 @@ import type { OptionPrompts } from "./image-profile";
 export const FOOD_TAG_PROMPT_VERSION = "food-tags-v1";
 
 const TAG_SYNTAX = /^[a-z0-9]+(?:['-][a-z0-9]+)*(?: [a-z0-9]+(?:['-][a-z0-9]+)*)*$/i;
-const PHOTOGRAPHY_TERMS = /\b(?:photograph(?:y|ic)?|lighting|daylight|backlit|background|backdrop|tabletop|bokeh|cinematic|aesthetic|mood|ambience|overhead|top down|flat lay|camera angle|close up)\b/i;
+const PHOTOGRAPHY_TERMS = /\b(?:photograph(?:y|ic)?|lighting|daylight|backlit|background|backdrop|tabletop|bokeh|cinematic|aesthetic|mood|ambience|overhead|top down|flat lay|camera angle|close up|golden hour|(?:soft|sharp|selective) focus|depth of field|rim light|window light)\b/i;
 
 export function normalizeFoodTag(value: unknown): string | undefined {
   if (typeof value !== "string" || /[\r\n\u2028\u2029]/.test(value)) return undefined;

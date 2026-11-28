@@ -1,141 +1,59 @@
-# Implementation Plan: daily-puzzle-authoring
-
-> 스펙이 승인된 후 작성합니다.
-> canonical docs surface 밖의 unmanaged docs 산출물(예: `docs/plans/*`, `docs/superpowers/*`)이 있더라도, 아키텍처/파일/테스트 내용은 이 파일로 흡수하고 최종 SSOT는 여기로 유지합니다.
-
----
-
-## 개요
+# 일일 문제 자동 출제와 게시 구현 계획
 
 - **기능 ID**: YEFMNEM6AZEK
 - **대상 레포**: foodle
-- **작성일**: 2026-11-28
-- **상태**: -
-  - 값: Draft | Review | Approved
-- **Plan 검수**: Pending
-  - 값: Pending | Running | Done
-- **Plan 검수 Evidence**: -
-  - 예: `docs/features/F001-foo/decisions.md` 또는 docs 루트 아래의 실제 리뷰 산출물
-- **Plan 검수 Decision**: -
-  - 형식: `결정: approve|changes_requested|blocked ...` 또는 `decision: ...`
-- **Plan 검수 Round**: -
-  - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Plan 검수 Spec Hash**: -
-  - `workflow-stage --json`이 반환한 정확한 `specHash`
-- **Plan 검수 Plan Hash**: -
-  - `workflow-stage --json`이 반환한 정확한 `planHash`
+- **상태**: Approved
+- **Plan 검수**: Done
+- **Plan 검수 Evidence**: docs/features/YEFMNEM6AZEK-daily-puzzle-authoring/artifacts/plan-review.json
+- **Plan 검수 Decision**: 결정: changes_requested
+- **Plan 검수 Round**: 1
+- **Plan 검수 Spec Hash**: bd76f9ce207b5f4d79826b112d68bd241bad847ad9d767adb15febf5ceadb043
+- **Plan 검수 Plan Hash**: 929641371dd3e5a883b2b36d7479daaab6b085c32219bca3145482f320f3b2eb
 
----
+## 설계
 
-## 기술 스택
-
-| 구분 | 선택 | 이유 |
-| ---- | ---- | ---- |
-
----
-
-## 아키텍처
-
-(컴포넌트 구조, 데이터 흐름)
-
----
-
-## 파일 구조
-
-```
-src/
-├── ...
-```
-
----
+- 서버의 OpenAI Responses 클라이언트는 `OPENAI_API_KEY`와 `OPENAI_MODEL`을 사용한다. 기본 모델 ID는 `gpt-6-luna`다. `text.format`에 strict JSON Schema를 보내며, 완료된 텍스트 하나를 구조 및 도메인 규칙으로 다시 확인한다. 영어 태그에는 `normalizeFoodTag`를 적용한다. 슬롯마다 정답 하나와 중복되지 않는 이름·태그를 요구하고, ID는 서버가 결정한다. PRD의 음식 요소 조건과 사진에 보이는 후보, 중복 메뉴 회피는 출제 지시문에 명시한다.
+- 날짜별 PostgreSQL 출제 작업은 고유 `puzzle_date`와 상태·lease·시도 세대를 저장한다. API 요청 하나가 최대 한 단계씩 처리한다. 만료되는 lease를 DB에서 확보하고 외부 호출을 트랜잭션 밖에서 한다. 결과 저장은 같고 유효한 lease와 세대에만 허용한다. 확정된 레시피, 시드, 모델, 모델 내부 ID가 있는 Leesfield 제출 본문은 API 호출 전에 저장한다. 결과를 받은 뒤 requestId를 저장하고 다음 호출로 상태를 추적한다. 이미 후보를 저장한 날은 텍스트 API를 재호출하지 않는다. OpenAI 응답 유실 시 호출 자체의 중복을 보장할 수 없으며 저장은 한 번이다. 이미지 재접수에는 고정 멱등 키를 쓴다.
+- 공개 가능 HTTPS URL이 준비되면 해당 날짜에 `daily_puzzles` 초안을 생성한다. 날짜가 이미 점유됐다면 기존 행을 재사용한다. 검수 게시 명령은 외부 호스트와 준비 상태, 관리 날짜를 확인하고 출제한 draft의 상태만 바꾼다. 출시 첫 주는 독립 검수자가 공개 힌트만으로 3회 안에 맞혔음을 승인 명령에 기록한다. 도메인 설계로 날짜 게시가 자정을 앞당길 수 없다.
+- `POST /api/internal/daily-puzzle`을 외부 스케줄러가 반복 호출한다. 시간대는 KST, 기본 대상은 다음 날이다. `Authorization: Bearer` 비밀을 일정 시간 비교로 확인하고 키 누락 시 닫힌 상태를 유지한다. 한 요청은 직접 긴 이미지 폴링을 하지 않는다. 로컬 관리 CLI는 출제 단계 실행, 힌트만 보는 검수 모드와 답안 조회, 검수 결과와 함께 게시를 지원한다. 운영 예약 명령 예시와 환경 설정을 문서화한다. 원격 배포나 시스템 스케줄 등록은 이번 코드 변경에서 실행하지 않는다.
+- 잘못된 출력은 날짜 작업을 실패로 표시하고 이유 범주만 반환한다. 확정된 초안은 보존하고 일시 실패는 제한된 시간 내 재시도할 수 있다. 공급자의 확정 실패는 다음 자동 재접수로 무한 반복하지 않는다. 명시적 운영자 재시도가 필요하며 실패 세대와 구분한다. 초안 실패와 임시 오류 모두 기존 게시 문제를 손대지 않는다.
 
 ## Curated Documentation Impact
 
-README 보호와 보조 산출물 위치는 `agents` 문서의 해당 규칙을 우선합니다. README 불일치는 수정 요청이 없으면 `decisions.md`의 경로·근거·보류 사유를 참조하는 `NONE`으로 기록할 수 있으며, 이 예외에 별도 후속 항목이나 수정 승인을 요구하지 않습니다. 보존할 Feature 보조 산출물은 활성 Feature의 `artifacts/`에 저장하고 상대경로로 연결합니다.
-
-발견한 문서 불일치는 `decisions.md`에만 남기고 종료하지 않습니다. 현재 사실의 명백한 오류가 승인 범위 안에 있으면 `UPDATE`/`ADD`와 task `Docs`로 연결합니다. 제품 의도 확인이나 범위 확장이 필요하면 충돌한 문서 경로·근거, 확인할 질문, 보류 이유와 실제 후속 task/Feature/issue 참조를 기록합니다. 없는 번호나 승인을 만들지 않습니다. 추적 항목 생성에 승인이 필요하면 사용자 확인 전 해결된 것으로 기록하지 않습니다. `NONE`의 근거에는 알려진 불일치가 없거나, 남은 불일치가 해당 후속 항목으로 추적되고 있음을 설명합니다. 코드나 OpenWiki에 맞추기 위해 미구현 PRD 요구를 삭제하지 않습니다.
-
-> 모든 결정이 `NONE`이어도 영향 판정을 완료합니다. `NONE`은 사람이 관리하는 상위 문서를 검토했지만 변경할 필요가 없다는 뜻입니다. 생성형 OpenWiki 동기화는 별도로 판정합니다.
-
 - **Schema**: 2
-- **Assessment**: Pending
-  - 값: Pending | Complete
-- **Product requirements**: -
-  - 값: NONE | UPDATE | ADD
-- **System architecture**: -
-  - 값: NONE | UPDATE | ADD
-- **Onboarding entrypoint**: -
-  - 값: NONE | UPDATE | ADD
-- **Operational/runtime contract**: -
-  - 값: NONE | UPDATE | ADD
-- **Reason**: -
-- **Targets**: -
-  - UPDATE 또는 ADD가 하나라도 있으면 쉼표로 구분한 `docs:<path>`와 `project:<path>` 대상을 기록합니다.
-  - `docs:<path>`는 설정된 docs 디렉터리 기준이고 `project:<path>`는 프로젝트 저장소 루트 기준입니다. 루트 이름을 반복하지 마세요(예: `docs:docs/agents/constitution.md`가 아니라 `docs:agents/constitution.md`).
-  - 모든 대상은 task `Docs` 목록에 연결하고 Feature 리뷰 전에 활성 Feature scope로 커밋합니다.
-
----
+- **Assessment**: Complete
+- **Product requirements**: NONE
+- **System architecture**: NONE
+- **Onboarding entrypoint**: NONE
+- **Operational/runtime contract**: UPDATE
+- **Reason**: PRD의 자동 출제와 음식 태그 계약을 구현한다. 기존 단일 Next.js 서버와 PostgreSQL 구조에 배치 단계만 추가하고 별도 시스템 개요 문서는 없다. API 경계, 영속 상태와 운영·실패 복구는 런타임 계약에 기록한다.
+- **Targets**: docs:prd/runtime-contract.md
 
 ## Additional Curated Impacts
 
-> constitution/custom, 디자인 시스템, API·데이터, 보안, 배포, 관측성처럼 조건부로 존재하는 상위 문서를 판정합니다. 해당 영향이 없으면 `Decision: NONE`을 명시하고 표는 비워 둡니다.
-
-- **Assessment**: Pending
-- **Decision**: -
-  - 값: NONE | DECLARED
-
-| Kind | Decision | Target | Reason |
-| ---- | -------- | ------ | ------ |
-| -    | -        | -      | -      |
-
-허용 Kind: `engineering-agent-policy`, `design-system-ux`, `api-data-contract`, `security-privacy`, `release-deployment`, `observability`, `other-curated`
-
-`DECLARED` 행의 Decision은 `UPDATE` 또는 `ADD`이고, Target은 `docs:<path>` 또는 `project:<path>`여야 합니다. 모든 Target은 task `Docs` 목록에 연결합니다.
-`docs:<path>`는 설정된 docs 디렉터리에서, `project:<path>`는 프로젝트 저장소 루트에서 해석합니다.
-
----
+- **Assessment**: Complete
+- **Decision**: NONE
 
 ## Verification Contract
 
-Feature 완료 전 검사는 실제 `workflow.featureChecks`(컴포넌트 override 포함)를 기준으로 작성합니다. 추가 자동 검사는 실행 설정에도 등록하세요. build 포함 여부와 중복 생략 근거, 수동 검증 증거를 명시하세요.
+- **유형**: NEW_BEHAVIOR
+- **위험도**: MEDIUM
 
+| 계약 | 결정 | 수준 | 검증 기준 |
+| --- | --- | --- | --- |
+| AC-01·05·06 | ADD | HTTP·DB 통합 | 무인증 거절·비밀 누락, 날짜를 전달한 중복 요청, 미게시 문제 비노출, 승인 및 KST 15:00 UTC 경계의 공개 응답 |
+| AC-02·03 | ADD | 단위·로컬 모의 공급자 | strict envelope와 정확한 음식 태그 목록, 비어 있거나 중복된 태그·출력, 거절과 incomplete 및 잘못된 URL의 실패 |
+| AC-04 | ADD | PostgreSQL 통합 | 동시 실행의 동일 행과 공급자 count, 재요청의 원래 접수 ID·동일 본문, 실패 후 게시 데이터 보호 |
+| 실제 7일 검수 | NONE | 수동 | 한 날짜는 실제 OpenAI·Leesfield로 초안 생성 후 출력 확인. 실제 플레이 검수 여부와 게시 상태를 별도 기록 |
 
-### 변경 분류
+날짜 테스트는 고정 시각에서 기본 내일, 전날 신규 거절, 기존 게시의 불변성과 공급자 호출 0회를 확인한다. 검수 CLI의 힌트 출력에 답과 영문 태그가 포함되지 않았는지 검사하고, 검수 근거 누락 또는 3회 초과에서 게시를 막는다. 성공 승인의 공개 조회는 전날 14:59:59.999 UTC와 15:00:00 UTC를 비교한다. 단위 출제 스위트에는 5×5 위반, 잘못된 정답 인덱스와 사진 스타일 태그를 포함한다. 모의 공급자에서는 슬롯 순서대로 고정한 요청 문자열과 저장한 모델·시드·출력·URL·요청 ID를 대조한다. PostgreSQL 출제 스위트는 접수 직후 상태 저장 실패를 유도하고 lease 만료 뒤 같은 본문·멱등 키의 전송 횟수와 실제 작업 건수를 구분한다. 늦은 첫 작업의 상태 쓰기는 무효여야 한다.
 
-- **유형**: COPY | REFACTOR | BUG_FIX | NEW_BEHAVIOR | HIGH_RISK
-- **위험도**: LOW | MEDIUM | HIGH
-
-### 관찰 가능한 계약
-
-- **지원해야 하는 동작**:
-- **전제조건**:
-- **성공 후 보장**:
-- **중요한 실패 후 보장**:
-- **의도적으로 지원하지 않는 사례**:
-
-### 테스트 결정
-
-| 계약 / 요구사항 | 결정                  | 테스트 수준                     | 보호할 현실적인 회귀 | 독립적인 Oracle            |
-| --------------- | --------------------- | ------------------------------- | -------------------- | -------------------------- |
-| (AC/FR 참조)    | NONE \| UPDATE \| ADD | 단위 \| 통합 \| E2E \| 비테스트 | (방지할 실패)        | (스펙/출시 동작/외부 기준) |
-
-### 의도적으로 제외하는 테스트
-
-- (중복, 구현 세부사항, 비지원 합성 입력, 프레임워크 자체 동작 등)
-
-### 검증 실행
-
-성능 개선이 목적이거나 주장되는 변경은 `decisions.md`의 **성능 개선 근거 기록**에 맞춰 기준선 revision, 지표·단위·개선 방향·목표·부작용 한계, 재현 명령·환경·데이터·부하·캐시·워밍업·반복/표본·통계·원본 근거 저장 방식을 여기서 정합니다. 구현 전후 같은 절차를 사용하고 ADR의 `Performance Evidence`로 결과를 연결합니다. 측정이 불가능한 조건과 대체 근거의 한계를 명시하며 승인되지 않은 영구 테스트·벤치마크를 추가하지 않습니다.
-
-- **구현 중**:
-- **태스크 완료 전**:
-- **Feature 완료 전**:
-- **수동/UI 검증**:
-- **전체 테스트 필요 여부**: Yes | No — (이유)
-
----
+- 최종 `pnpm test`, `pnpm test:integration`, `pnpm build`. DB는 격리한 Compose 테스트 DB를 사용한다. 자동 테스트에는 실제 키를 전달하지 않는다.
+- 실제 요청은 부모 에이전트가 한 날짜부터 수행하고 개발 DB의 기존 날짜와 게임 데이터를 보존한다.
 
 ## 관련 문서
 
-- Spec: [spec.md](./spec.md)
-- Decisions: [decisions.md](./decisions.md)
+- [Spec](spec.md)
+- [결정 기록](decisions.md)
+
+독립 검수 의견의 경계·실패 사례와 문서 책임을 반영했다. 검수 후의 문서 변경에는 설정된 1회 검수 한도를 적용한다.

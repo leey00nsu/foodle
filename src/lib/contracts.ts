@@ -13,6 +13,14 @@ export type PuzzlePublicData = {
   slots: PuzzleSlot[];
 };
 
+export function publicPuzzleSlots(publicData: PuzzlePublicData): PuzzleSlot[] {
+  return publicData.slots.map(({ id, label, options }) => ({
+    id,
+    label,
+    options: options.map(({ id, label }) => ({ id, label })),
+  }));
+}
+
 export type RecipeAnswer = {
   title: string;
   slots: Array<{

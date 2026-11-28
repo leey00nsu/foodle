@@ -10,6 +10,14 @@ export type ImageOutputProfile = {
   version: string;
 };
 
+export const DEFAULT_IMAGE_OUTPUT: ImageOutputProfile = {
+  size_label: "16:9 · 1376×768 (1024² area)",
+  custom_width: 1376,
+  custom_height: 768,
+  steps: 6,
+  version: "v0.3",
+};
+
 export type OptionPrompts = Record<string, Record<string, string>>;
 
 export type LeesfieldImageInput = {

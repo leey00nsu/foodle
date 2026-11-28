@@ -12,13 +12,14 @@ import {
 } from "@/db/schema";
 import type { CookInput } from "@/lib/cook-input";
 import { normalizeSelections } from "@/lib/cook-input";
-import type {
-  CookResponse,
-  CookResult,
-  CookSelection,
-  PendingCook,
-  PuzzlePublicData,
-  TodayPuzzleResponse,
+import {
+  publicPuzzleSlots,
+  type CookResponse,
+  type CookResult,
+  type CookSelection,
+  type PendingCook,
+  type PuzzlePublicData,
+  type TodayPuzzleResponse,
 } from "@/lib/contracts";
 import { composeFoodTagPrompt } from "@/lib/food-tag-prompt";
 import { GameError } from "@/lib/game-errors";
@@ -234,11 +235,7 @@ export async function getTodayPuzzle(
       id: puzzle.id,
       date: puzzle.date,
       targetImageUrl: puzzle.targetImageUrl,
-      slots: puzzle.publicData.slots.map(({ id, label, options }) => ({
-        id,
-        label,
-        options: options.map(({ id, label }) => ({ id, label })),
-      })),
+      slots: publicPuzzleSlots(puzzle.publicData),
     },
     progress: {
       attemptsUsed,

@@ -22,6 +22,7 @@ import type {
 } from "@/lib/contracts";
 
 import type { ImageOutputProfile, OptionPrompts } from "@/lib/image-profile";
+import type { AuthoredRecipe, ReviewEvidence } from "@/lib/puzzle-authoring";
 
 export const dailyPuzzles = pgTable(
   "daily_puzzles",
@@ -176,3 +177,64 @@ export const pendingCooks = pgTable(
 );
 
 export type ImageCache = typeof imageCache.$inferSelect;
+
+export type AuthoringFailure =
+  | "deadline"
+  | "openai_invalid"
+  | "openai_refused"
+  | "openai_incomplete"
+  | "openai_request"
+  | "leesfield_request"
+  | "leesfield_status"
+  | "leesfield_failed"
+  | "leesfield_url";
+
+type RejectedAuthoringDraft = {
+  puzzleId: string;
+  targetImageUrl: string;
+  providerRequestId: string;
+  recipe: AuthoredRecipe;
+  reason: string;
+  rejectedAt: string;
+};
+
+export const dailyPuzzleAuthoring = pgTable(
+  "daily_puzzle_authoring",
+  {
+    puzzleDate: date("puzzle_date", { mode: "string" }).primaryKey(),
+    status: text("status").$type<"pending" | "failed" | "draft" | "published" | "occupied">()
+      .notNull().default("pending"),
+    puzzleId: uuid("puzzle_id").references(() => dailyPuzzles.id),
+    openaiModel: text("openai_model").notNull(),
+    recipe: jsonb("recipe").$type<AuthoredRecipe>(),
+    generationId: uuid("generation_id").notNull().defaultRandom(),
+    generationModel: text("generation_model").notNull(),
+    generationSeed: integer("generation_seed").notNull(),
+    generationOutput: jsonb("generation_output").$type<ImageOutputProfile>().notNull(),
+    startBody: text("start_body"),
+    providerRequestId: text("provider_request_id"),
+    failure: text("failure").$type<AuthoringFailure>(),
+    nextCheckAt: timestamp("next_check_at", { withTimezone: true }).notNull().defaultNow(),
+    deadlineAt: timestamp("deadline_at", { withTimezone: true }).notNull(),
+    leaseToken: uuid("lease_token"),
+    leaseUntil: timestamp("lease_until", { withTimezone: true }),
+    reviewEvidence: jsonb("review_evidence").$type<ReviewEvidence>(),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    rejectedDrafts: jsonb("rejected_drafts").$type<RejectedAuthoringDraft[]>()
+      .notNull().default(sql`'[]'::jsonb`),
+  },
+  (table) => [
+    check("daily_puzzle_authoring_status_check", sql`${table.status} in ('pending', 'failed', 'draft', 'published', 'occupied')`),
+    check("daily_puzzle_authoring_failure_check", sql`(${table.status} = 'failed') = (${table.failure} is not null)`),
+    check("daily_puzzle_authoring_puzzle_check", sql`(${table.status} in ('draft', 'published', 'occupied')) = (${table.puzzleId} is not null)`),
+    check("daily_puzzle_authoring_lease_check", sql`(${table.leaseToken} is null) = (${table.leaseUntil} is null)
+      and (${table.leaseToken} is null or ${table.status} = 'pending')`),
+    check("daily_puzzle_authoring_image_check", sql`(${table.providerRequestId} is null or ${table.startBody} is not null)
+      and (${table.startBody} is null or ${table.recipe} is not null)
+      and (${table.status} not in ('draft', 'published') or ${table.providerRequestId} is not null)`),
+    check("daily_puzzle_authoring_review_check", sql`(${table.status} = 'published') = (${table.reviewEvidence} is not null)
+      and (${table.reviewEvidence} is null) = (${table.reviewedAt} is null)`),
+  ],
+);
+
+export type DailyPuzzleAuthoring = typeof dailyPuzzleAuthoring.$inferSelect;

@@ -29,6 +29,20 @@
       "when": 1795861138000,
       "tag": "0003_food_tag_prompt_cutover",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795862014488,
+      "tag": "0004_daily_puzzle_authoring",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1795862727007,
+      "tag": "0005_rejected_authoring_drafts",
+      "breakpoints": true
     }
   ]
 }

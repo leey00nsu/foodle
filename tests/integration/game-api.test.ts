@@ -29,6 +29,7 @@ const adminDatabaseUrl =
   process.env.FOODLE_INTEGRATION_ADMIN_URL ??
   "postgresql://foodle:foodle@127.0.0.1:55432/postgres";
 
+const authoringSecret = "local-game-api-authoring-key";
 const legacyStylePrompt =
   "A realistic overhead food photograph of a single plated meal, soft daylight, neutral tabletop";
 const expectedWrongPrompt = "thin wheat noodles, grilled chicken, julienned carrots, dark soy sauce, shredded cheese";
@@ -324,6 +325,8 @@ beforeAll(async () => {
       env: {
         ...process.env,
         DATABASE_URL: testDatabaseUrl,
+        FOODLE_AUTHORING_SECRET: authoringSecret,
+        OPENAI_API_KEY: "",
         LEESFIELD_BASE_URL: provider.url,
         LEESFIELD_ASSET_HOST: fakeAssetHost,
         LEESFIELD_API_KEY: fakeApiKey,
@@ -377,6 +380,22 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
     expect(image.status).toBe(200);
     expect(await image.text()).not.toContain("비빔밥");
     expect(first.response.headers.get("cache-control")).toBe("private, no-store");
+  });
+
+  it("routes authenticated authoring requests and preserves the published puzzle", async () => {
+    const endpoint = `${baseUrl}/api/internal/daily-puzzle`;
+    expect((await fetch(endpoint, { method: "POST" })).status).toBe(401);
+    const starts = provider.starts.length;
+    const date = toKstDate(new Date());
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${authoringSecret}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ date }),
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    await expect(response.json()).resolves.toEqual({ date, status: "published", puzzleId });
+    expect(provider.starts).toHaveLength(starts);
   });
 
   it("returns unavailable without leaking an answer when no puzzle is published", async () => {
@@ -1043,7 +1062,7 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
       const { rows: [{ id: legacyCacheId }, { id: readyCacheId }] } = await pool.query(`
         insert into image_cache (puzzle_id, combo_key, generation_id, status, image_url,
           provider_request_id, deadline_at, next_check_at)
-        values ($1, $2, $3, 'pending', null, 'legacy-pending', now() + interval '2 minutes', now()),
+        values ($1, $2, $3, 'pending', null, 'legacy-pending', now() + interval '2 minutes', now() - interval '1 second'),
           ($1, $4, $5, 'ready', $6, 'legacy-completed', now(), now())
         returning id
       `, [id, pendingKey, legacyGeneration, legacyComboKey(completedSelections), readyGeneration, legacyImageUrl]);
@@ -1125,7 +1144,7 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
       const newJob = fake.jobs.get(fake.starts[0].key)!;
       newJob.status = "completed";
       newJob.result = { images: [{ url: imageUrlFor(newJob) }] };
-      await pool.query("update image_cache set next_check_at = now() where generation_id = $1", [fake.starts[0].key]);
+      await pool.query("update image_cache set next_check_at = now() - interval '1 second' where generation_id = $1", [fake.starts[0].key]);
       const completed = await status(newId);
       expect(completed.status).toBe(200);
       expect(await completed.json()).toMatchObject({ attemptNumber: 2, imageUrl: imageUrlFor(newJob) });

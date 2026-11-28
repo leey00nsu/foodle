@@ -1,6 +1,6 @@
 # Foodle 로컬 런타임 계약
 
-이 문서는 오늘의 문제 조회, 제출 채점, Leesfield 이미지 생성과 URL 재사용을 로컬에서 실행하는 계약을 정의한다.
+이 문서는 오늘의 문제 조회, 제출 채점, Leesfield 이미지 생성과 URL 재사용, 일일 문제 출제와 검수 게시 계약을 정의한다.
 
 ## 환경과 데이터베이스
 
@@ -50,8 +50,45 @@ pnpm dev
 - 캐시 키에는 음식 태그 프롬프트 버전과 태그 조합이 포함된다. 음식 태그 규칙을 도입하는 마이그레이션은 이전 앱 프로세스를 중지한 뒤 적용하고 새 앱을 시작한다. 마이그레이션은 미완료 제출을 실패로 기록하고 진행 중인 생성의 lease와 재전송 본문을 지운다. 이전 처리자의 늦은 응답은 적용되지 않는다. 이전 제출 UUID는 `502 IMAGE_GENERATION_FAILED`를 반환하며 시도 횟수는 유지된다. 새 UUID로 다시 제출할 수 있다. 완료 이력과 기존 캐시 URL, 게시된 목표 이미지는 보존한다.
 - 이미지 파일은 Leesfield에 보관된다. 공급자에서 URL을 삭제하면 기존 캐시 URL 역시 사용할 수 없게 된다.
 
+## 일일 문제 출제와 검수 게시
+
+- 서버 출제에는 `OPENAI_API_KEY`와 `OPENAI_MODEL`을 사용한다. 기본 모델은 `gpt-6-luna`다. 예약 API에는 별도로 설정한 `FOODLE_AUTHORING_SECRET`이 필요하다. CLI는 다른 로컬 관리 명령과 같이 `DATABASE_URL`과 서버 설정을 읽는다.
+- `POST /api/internal/daily-puzzle`은 `Authorization: Bearer`로 인증한다. 본문을 비우면 KST 기준 다음 날을, `{"date":"YYYY-MM-DD"}`를 보내면 해당 KST 날짜를 처리한다. 비밀이 없으면 `503`, 인증이 틀리면 `401`, 잘못된 날짜와 오늘보다 이른 날짜의 신규 출제는 `400`이다.
+- 호출 한 번은 출제 후보 생성, Leesfield 모델과 접수 본문 준비, 이미지 작업 접수, 이미지 작업 확인 중 한 단계를 진행한다. 결과를 기다리는 호출은 `202 pending`이다. `200`과 함께 `draft`, `published`, `occupied`, 또는 실패 종류를 담은 `failed`를 반환하면 예약 호출을 종료할 수 있다. `occupied`는 해당 날짜에 이미 관리 대상 밖의 초안이 있다는 뜻이다.
+- PostgreSQL의 날짜별 작업은 정답 태그, 모델, 시드, 출력 설정, 직렬화한 접수 본문, 멱등 키와 공급자 요청 ID를 저장한다. 이미지 접수 응답이 유실되면 저장된 본문과 키로 같은 작업을 확인한다. OpenAI 응답이 유실되면 텍스트 요청이 다시 전송될 수 있다. 저장한 레시피는 이어서 사용한다.
+- 외부 작업 단계의 요청 제한은 25초, 자동 재시도 기한은 작업 시작부터 30분이다. 일시 오류는 다음 호출에서 재시도하며 Leesfield가 안내한 대기 시간을 반영한다. 기한이 지나거나 공급자가 확정 실패하면 운영자가 `retry`로 새 기한을 연다. 이미지 실패·취소나 잘못된 완료 URL이 확인된 경우 새 멱등 키를 사용한다. 결과가 불명확한 경우 기존 키와 확인된 요청 ID를 유지한다.
+- 이미지가 설정한 공개 HTTPS 호스트에서 준비되면 초안을 저장한다. 기존 날짜의 문제는 보존한다. 검수 기록과 출제 초안의 게시 전환은 같은 DB 트랜잭션에 기록한다. 미래 날짜를 게시해도 해당 KST 날짜 자정까지 게임에 노출되지 않는다.
+
+### 예약 실행
+
+스케줄러가 매일 10:00~10:59 KST에 1분 간격으로 다음 요청을 보내도록 설정한다. UTC 기준 스케줄 식은 `* 1 * * *`이다. `FOODLE_BASE_URL`과 `FOODLE_AUTHORING_SECRET`은 스케줄러의 환경에 설정한다.
+
+```sh
+curl --silent --show-error --fail-with-body --max-time 35 \
+  --request POST \
+  --header "Authorization: Bearer ${FOODLE_AUTHORING_SECRET:?}" \
+  "${FOODLE_BASE_URL:?}/api/internal/daily-puzzle"
+```
+
+### 수동 출제와 검수
+
+```sh
+pnpm puzzle:daily advance YYYY-MM-DD
+pnpm puzzle:daily retry YYYY-MM-DD
+pnpm puzzle:daily hints YYYY-MM-DD
+pnpm puzzle:daily answer YYYY-MM-DD
+pnpm puzzle:daily reject YYYY-MM-DD --reason "시각적으로 구분하기 어려운 후보"
+pnpm puzzle:daily publish YYYY-MM-DD --blind --reviewer "검수자 이름" --attempts 2 --evidence "검수 기록 참조"
+```
+
+날짜를 생략한 `advance`는 KST 내일을 처리한다. `pending`이면 같은 날짜로 반복한다. `retry`는 실패 작업을 다시 진행할 수 있게 하고, 다음 `advance`가 단계를 실행한다.
+
+MVP에서는 모든 날짜에 블라인드 검수 근거를 요구한다. 독립 검수자에게 `hints`의 목표 이미지와 한글 후보를 전달한다. 운영자는 별도로 `answer`에서 정답과 영문 태그를 확인하고 검수자에게 슬롯별 정오답을 안내할 수 있다. 검수자가 3회 이내에 정답을 맞히면 운영자가 `--blind`, 검수자 이름, 성공까지 걸린 시도 횟수, 검수 근거를 기록해 게시한다.
+
+검수 기준을 충족하지 못한 미게시 초안은 `reject`로 반려한다. 기존 레시피, 이미지 URL, 요청 ID와 반려 사유는 출제 작업에 보존된다. 다음 `advance`가 같은 날짜의 새 문제를 만든다. 게시된 문제에는 반려 명령이 적용되지 않는다.
+
 ## 검증 명령
 
-- `pnpm test`는 KST 경계, 형식·채점, 브라우저 초안·제출 복원과 Leesfield 모델·이미지 URL 계약을 검사한다.
-- `pnpm test:integration`은 일회용 PostgreSQL DB와 루프백의 가짜 Leesfield 공급자를 사용한다. PostgreSQL 관리자 연결은 `FOODLE_INTEGRATION_ADMIN_URL`로 바꿀 수 있다. 기존 Foodle 문제와 플레이 기록은 테스트 대상에서 제외된다. 통합이 시작한 앱과 공급자 프로세스, 테스트 DB는 종료 시 정리한다.
+- `pnpm test`는 KST 경계, 형식·채점, 브라우저 초안·제출 복원, OpenAI 출제 응답 형식, Leesfield 모델·이미지 URL 계약을 검사한다.
+- `pnpm test:integration`은 일회용 PostgreSQL DB와 루프백의 모의 OpenAI·Leesfield 공급자를 사용한다. PostgreSQL 관리자 연결은 `FOODLE_INTEGRATION_ADMIN_URL`로 바꿀 수 있다. 기존 Foodle 문제와 플레이 기록은 테스트 대상에서 제외된다. 통합이 시작한 앱과 공급자 프로세스, 테스트 DB는 종료 시 정리한다.
 - `pnpm build`는 프로덕션 번들과 TypeScript를 검사한다.

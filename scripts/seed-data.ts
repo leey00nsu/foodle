@@ -4,18 +4,12 @@ import type { FoodleDatabase } from "../src/db/client";
 import { dailyPuzzles } from "../src/db/schema";
 import { composeFoodTagPrompt } from "../src/lib/food-tag-prompt";
 import {
+  DEFAULT_IMAGE_OUTPUT,
   DEFAULT_LEESFIELD_MODEL,
-  type ImageOutputProfile,
   type OptionPrompts,
 } from "../src/lib/image-profile";
 
-export const fixtureGenerationOutput: ImageOutputProfile = {
-  size_label: "16:9 · 1376×768 (1024² area)",
-  custom_width: 1376,
-  custom_height: 768,
-  steps: 6,
-  version: "v0.3",
-};
+export const fixtureGenerationOutput = DEFAULT_IMAGE_OUTPUT;
 export const fixtureOptionPrompts: OptionPrompts = {
   base: {
     rice: "steamed white rice",

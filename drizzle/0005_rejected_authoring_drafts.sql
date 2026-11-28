@@ -1,0 +1,1 @@
+ALTER TABLE "daily_puzzle_authoring" ADD COLUMN "rejected_drafts" jsonb DEFAULT '[]'::jsonb NOT NULL;

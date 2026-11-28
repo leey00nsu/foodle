@@ -32,10 +32,10 @@ const image = z.object({ url: z.unknown() });
 type Parameters = LeesfieldImageInput["dynamicParams"];
 type ParameterValue = Parameters[keyof Parameters];
 
-type ImageProgress =
+type ImageInspection =
   | { status: "pending" }
   | { status: "ready"; imageUrl: string }
-  | { status: "failed" };
+  | { status: "failed"; reason: "provider_failed" | "invalid_result" | "invalid_status" };
 
 export class LeesfieldError extends Error {
   constructor(readonly retryAt?: Date) {
@@ -172,13 +172,20 @@ export class Leesfield {
     return started.data;
   }
 
-  async status(requestId: string, signal: AbortSignal): Promise<ImageProgress> {
+  async status(requestId: string, signal: AbortSignal) {
+    const result = await this.inspect(requestId, signal);
+    return result.status === "failed" ? { status: "failed" as const } : result;
+  }
+
+  async inspect(requestId: string, signal: AbortSignal): Promise<ImageInspection> {
     const status = imageStatus.safeParse(
       await this.request(`${generationPath}/${encodeURIComponent(requestId)}`, signal),
     );
-    if (!status.success || status.data.requestId !== requestId ||
-      status.data.status === "failed" || status.data.status === "cancelled") {
-      return { status: "failed" };
+    if (!status.success || status.data.requestId !== requestId) {
+      return { status: "failed", reason: "invalid_status" };
+    }
+    if (status.data.status === "failed" || status.data.status === "cancelled") {
+      return { status: "failed", reason: "provider_failed" };
     }
     if (status.data.status !== "completed") return { status: "pending" };
 
@@ -188,6 +195,6 @@ export class Leesfield {
         return { status: "ready", imageUrl: parsed.data.url };
       }
     }
-    return { status: "failed" };
+    return { status: "failed", reason: "invalid_result" };
   }
 }
