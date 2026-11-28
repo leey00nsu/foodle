@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" role="img" aria-labelledby="title desc">
+  <title id="title">검수용 목표 이미지</title>
+  <desc id="desc">밥과 채소, 달걀이 담긴 그릇</desc>
+  <rect width="800" height="800" fill="#f4dfb8"/>
+  <ellipse cx="400" cy="475" rx="300" ry="240" fill="#2e3c43"/>
+  <ellipse cx="400" cy="430" rx="260" ry="190" fill="#f7efe0"/>
+  <path d="M180 420c70-120 160-140 220-15-85 75-155 95-220 15Z" fill="#6d9c45"/>
+  <path d="M620 420c-70-120-160-140-220-15 85 75 155 95 220 15Z" fill="#e76c4f"/>
+  <path d="M250 570c25-130 95-185 165-130-35 115-85 160-165 130Z" fill="#d6a62d"/>
+  <path d="M550 570c-25-130-95-185-165-130 35 115 85 160 165 130Z" fill="#8f5a35"/>
+  <circle cx="400" cy="360" r="86" fill="#fffaf0"/>
+  <circle cx="400" cy="360" r="45" fill="#f3b41b"/>
+</svg>

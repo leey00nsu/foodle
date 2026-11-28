@@ -21,22 +21,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: foodle
 - **브랜치**: `feat/A39K5T6AVX3G-daily-puzzle-and-scoring`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: docs/features/A39K5T6AVX3G-daily-puzzle-and-scoring/artifacts/feature-review.json
+- **Feature 리뷰 Decision**: 결정: approve
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: b8795215b420f4258f93c66b4acf5e985c624047
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: 04211c378b0ce457ba31a1f09e4f81792d7e215e
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -75,6 +75,25 @@
 
 ---
 
+- [DONE][PRD-FR-001][PRD-FR-002][PRD-FR-003][PRD-NFR-002] T-A39K5T6AVX3G-daily-puzzle-and-scoring-01 로컬 앱 기반과 오늘의 문제·서버 채점 완성
+  - Date: 2026-11-28
+  - Acceptance:
+    - Compose PostgreSQL에 마이그레이션과 검수 문제를 적용하고 HTTP에서 현재 문제, 익명 채점과 진행 복원을 확인한다.
+    - 세 번째 시도 경합과 중복 요청을 실제 DB 통합 검사로 확인하고 단위 검사·프로덕션 빌드를 통과한다.
+  - Checklist:
+    - [x] Next.js, Compose, Drizzle 스키마·마이그레이션 및 반복 가능한 검수 데이터 입력을 구성한다.
+    - [x] 공개 문제 조회 및 채점 경로와 서버의 익명 세션 계약을 구현한다.
+    - [x] 로컬 환경 문서와 API 계약을 동기화하고 검증 명령의 결과를 기록한다.
+  - Docs:
+    - docs:prd/foodle-prd.md
+    - docs:prd/runtime-contract.md
+    - docs:.lee-spec-kit.json
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Repository Knowledge (완료 비차단)
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -87,9 +106,9 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 구현·검증 결과를 공유했고, 사용자가 로컬 워크플로우 자동 진행을 승인함 <!-- lee-spec-kit:completion:final-outcome -->
 
 ### 테스트 실행 기록
 
@@ -98,6 +117,15 @@
 
 | 명령어                   | 마지막 실행(로컬, YYYY-MM-DD) | 결과               |
 | ------------------------ | ----------------------------- | ------------------ |
-| `{실행한 테스트 명령어}` | `-`                           | `{PASS/FAIL 요약}` |
+| `docker compose up -d db && docker compose ps` | 2026-11-28 | PASS. Foodle PostgreSQL healthy, `127.0.0.1:55432`. |
+| `DATABASE_URL=postgresql://foodle:foodle@127.0.0.1:55432/foodle FOODLE_SEED_DATE=2026-11-28 pnpm db:migrate` | 2026-11-28 | PASS. 기존 검수 이미지 URL을 중립 경로로 갱신하고 문제 ID와 정답을 보존했다. |
+| `DATABASE_URL=postgresql://foodle:foodle@127.0.0.1:55432/foodle FOODLE_SEED_DATE=2026-11-28 pnpm db:seed` | 2026-11-28 | PASS. 두 번 실행한 전후의 문제 행 수, 날짜, ID, 정답 JSON이 동일했다. |
+| `pnpm test` | 2026-11-28 | PASS. 단위 4건. |
+| `FOODLE_INTEGRATION_ADMIN_URL=postgresql://foodle:foodle@127.0.0.1:55432/foodle pnpm test:integration` | 2026-11-28 | PASS. 격리 PostgreSQL·HTTP 8건. 진행 조회와 세 번째 시도 경합, 동시 중복, 자정 이후 HTTP 응답, 롤백을 포함한다. 종료 후 임시 DB와 앱 프로세스가 남지 않았다. |
+| `NEXT_TELEMETRY_DISABLED=1 pnpm build` | 2026-11-28 | PASS. 프로덕션 번들과 TypeScript 검사. |
+| `git diff --check` | 2026-11-28 | PASS. |
+| 프로덕션 HTTP를 이용한 앱 프로세스 재시작 | 2026-11-28 | PASS. 서로 다른 두 프로세스에서 같은 쿠키의 저장된 시도와 남은 횟수가 일치했고, 새 쿠키에는 이력이 없었다. |
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.
+
+<!-- lee-spec-kit:workflow-sync sha256:a5ea788807f7c60b63f35cbacb34db7cd0d6f98a485a605ecacb0461d0585c3e -->

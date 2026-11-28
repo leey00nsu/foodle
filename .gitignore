@@ -6,3 +6,10 @@
 .env
 .env.*
 !.env.example
+
+# Application dependencies and generated output
+node_modules/
+.next/
+coverage/
+*.tsbuildinfo
+.DS_Store

@@ -1,0 +1,21 @@
+name: foodle
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: foodle
+      POSTGRES_USER: foodle
+      POSTGRES_PASSWORD: foodle
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - foodle-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U foodle -d foodle"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  foodle-postgres:

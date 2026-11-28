@@ -16,7 +16,20 @@
     "baseBranch": "main",
     "completionStrategy": "local-squash",
     "deleteFeatureBranchAfterMerge": true,
-    "featureChecks": [],
+    "featureChecks": [
+      {
+        "command": "pnpm",
+        "args": [
+          "test"
+        ]
+      },
+      {
+        "command": "pnpm",
+        "args": [
+          "build"
+        ]
+      }
+    ],
     "postMergeChecks": [],
     "agentAutomationConfigured": true,
     "specClarification": {
@@ -73,10 +86,6 @@
   "approval": {
     "mode": "category",
     "default": "skip",
-    "requireCheckCategories": [
-      "spec_approve",
-      "implementation_approve",
-      "local_merge"
-    ]
+    "requireCheckCategories": []
   }
 }

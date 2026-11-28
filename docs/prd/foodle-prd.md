@@ -22,7 +22,7 @@
 - **PRD-FR-008** 예약 실행으로 다음 날 문제를 준비한다. OpenAI Responses API의 구조화된 출력으로 메뉴와 한영 태그를 만들고, 태그 구성을 검증한 뒤 Leesfield에서 목표 이미지를 생성한다. 같은 날짜의 재실행은 게시 상태를 중복 생성하거나 확정 문제를 덮어쓰지 않는다. 게시할 이미지와 검증된 레시피를 준비한 문제만 자정에 노출한다.
 - **PRD-FR-009** 공개 플레이의 이미지 생성에는 IP별 분당 5회와 일일 20회 제한을 적용하고, 전체 신규 생성량을 제한할 수 있어야 한다.
 - **PRD-NFR-001** 캐시 적중 응답의 목표는 p95 300ms 미만이다. 미적중 요청은 접수 시간과 유저가 결과를 보기까지 걸린 시간을 각각 측정한다. 원안의 워밍 상태 5초와 월 $30 목표는 Leesfield 실측과 과금 확인 후 확정한다.
-- **PRD-NFR-002** 앱은 Next.js App Router, 데이터 계층은 PostgreSQL과 Drizzle ORM을 사용한다. 로컬 PostgreSQL은 Docker Compose로 구동한다. 서버 전용 환경변수는 `LEESFIELD_API_KEY`, `OPENAI_API_KEY`, `OPENAI_MODEL`이며 OpenAI 기본 모델 ID는 `gpt-6-luna`다.
+- **PRD-NFR-002** 앱은 Next.js App Router, 데이터 계층은 PostgreSQL과 Drizzle ORM을 사용한다. 로컬 PostgreSQL은 Docker Compose로 구동한다. 서버 전용 환경변수는 `LEESFIELD_API_KEY`, `LEESFIELD_MODEL`, `OPENAI_API_KEY`, `OPENAI_MODEL`이다. 기본 모델은 Leesfield의 `viggle-qwen-image-2.1-viggle-turbo`와 OpenAI의 `gpt-6-luna`다.
 
 ## MVP 검증 순서
 

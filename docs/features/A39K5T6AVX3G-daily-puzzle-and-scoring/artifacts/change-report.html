@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Foodle 첫 Feature 변경 비교</title>
+<style>
+:root{color-scheme:light;font:16px/1.55 system-ui,sans-serif;color:#25251f;background:#faf8f2}
+*{box-sizing:border-box}body{max-width:1000px;margin:auto;padding:clamp(1rem,5vw,3rem)}
+h1{font-size:clamp(1.7rem,5vw,2.6rem);line-height:1.2;margin:.25rem 0 .65rem}
+h2{font-size:1.15rem;margin:0 0 .8rem}p{margin:.5rem 0}a{color:#215549}
+.eyebrow{color:#4d554d;font-weight:700}.compare{display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin:1.5rem 0}
+article{border:1px solid #b6b6aa;border-radius:.8rem;background:#fff;padding:1.2rem}
+article.proposal{border-color:#6c8e79;background:#f1f7ef}
+ol{list-style:none;margin:0;padding:0}li{position:relative;padding:.65rem .75rem;border:1px solid #bbc2b7;border-radius:.5rem;background:#fff}
+li+li{margin-top:1.2rem}li+li::before{content:"↓";position:absolute;top:-1.3rem;left:.85rem;color:#3a6150}
+code{font-size:.9em;overflow-wrap:anywhere}.examples{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem}
+.examples article{padding:1rem}.examples h2{font-size:1rem}.footnote{margin-top:1.3rem;color:#50584e}
+@media(max-width:680px){.compare,.examples{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+<p class="eyebrow">Foodle · Spec 검토</p>
+<h1>오늘의 문제와 서버 채점</h1>
+<p>같은 브라우저에서 시작한 하루의 게임을 최대 3회에 걸쳐 풉니다.</p>
+</header>
+<main>
+<section class="compare" aria-label="현재와 제안 비교">
+<article>
+<h2>현재 · 저장소 확인</h2>
+<ol>
+<li>오늘의 문제를 연다</li>
+<li>저장소에는 PRD와 작업 문서만 있다</li>
+<li>문제 조회, 제출, 결과 이력을 제공하는 앱 경로가 없다</li>
+</ol>
+</article>
+<article class="proposal">
+<h2>제안 · 구현 전</h2>
+<ol>
+<li>오늘의 문제를 연다 → 목표 사진과 한글 후보를 받는다</li>
+<li>슬롯마다 후보를 골라 제출한다 → 슬롯별 정오답과 남은 횟수를 받는다</li>
+<li>맞히거나 3회째 제출한다 → 종료 상태와 정답을 받는다</li>
+</ol>
+</article>
+</section>
+<section class="examples" aria-label="확인 예시">
+<article>
+<h2>날짜가 바뀌는 순간</h2>
+<p>23:59 KST에는 11월 28일 문제, 00:00 KST부터는 11월 29일 문제를 조회합니다. 게시 문제가 없으면 준비 중을 표시합니다.</p>
+<p>AC-01 · AC-02</p>
+</article>
+<article>
+<h2>두 번째 시도에서 성공</h2>
+<p>첫 제출 뒤에는 슬롯별 정오답과 남은 2회를 받습니다. 두 번째 제출이 전부 맞으면 2성과 전체 레시피를 받습니다.</p>
+<p>AC-03 · AC-04 · AC-05</p>
+</article>
+<article>
+<h2>세 번째 시도가 겹치는 경우</h2>
+<p>남은 1회에 신규 제출 2건이 겹치면 1건만 기록합니다. 같은 요청을 재시도하면 원래 결과를 받습니다.</p>
+<p>AC-06 · AC-07</p>
+</article>
+</section>
+<p class="footnote">날짜와 제출 예시는 인수 조건을 설명하는 가상 입력입니다. <a href="../spec.md">Spec의 요구사항과 인수 조건</a></p>
+</main>
+</body>
+</html>

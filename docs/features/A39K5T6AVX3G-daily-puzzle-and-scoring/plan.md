@@ -1,141 +1,82 @@
-# Implementation Plan: daily-puzzle-and-scoring
-
-> 스펙이 승인된 후 작성합니다.
-> canonical docs surface 밖의 unmanaged docs 산출물(예: `docs/plans/*`, `docs/superpowers/*`)이 있더라도, 아키텍처/파일/테스트 내용은 이 파일로 흡수하고 최종 SSOT는 여기로 유지합니다.
-
----
-
-## 개요
+# 오늘의 문제와 서버 채점 구현 계획
 
 - **기능 ID**: A39K5T6AVX3G
 - **대상 레포**: foodle
 - **작성일**: 2026-11-28
-- **상태**: -
-  - 값: Draft | Review | Approved
-- **Plan 검수**: Pending
-  - 값: Pending | Running | Done
-- **Plan 검수 Evidence**: -
-  - 예: `docs/features/F001-foo/decisions.md` 또는 docs 루트 아래의 실제 리뷰 산출물
-- **Plan 검수 Decision**: -
-  - 형식: `결정: approve|changes_requested|blocked ...` 또는 `decision: ...`
-- **Plan 검수 Round**: -
-  - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Plan 검수 Spec Hash**: -
-  - `workflow-stage --json`이 반환한 정확한 `specHash`
-- **Plan 검수 Plan Hash**: -
-  - `workflow-stage --json`이 반환한 정확한 `planHash`
+- **상태**: Approved
+- **Plan 검수**: Done
+- **Plan 검수 Evidence**: docs/features/A39K5T6AVX3G-daily-puzzle-and-scoring/artifacts/plan-review.json
+- **Plan 검수 Decision**: 결정: changes_requested
+- **Plan 검수 Round**: 1
+- **Plan 검수 Spec Hash**: c5b4bbe8784bc3692c354ac9c9da17f7b50f9b6dc9f971b40162db333bc3f67e
+- **Plan 검수 Plan Hash**: 5743fd2e6264e4b31c787976f38e4186d3b9330659cef1d89ba6c7ad3811d20b
 
----
+## 기술과 구조
 
-## 기술 스택
-
-| 구분 | 선택 | 이유 |
-| ---- | ---- | ---- |
-
----
-
-## 아키텍처
-
-(컴포넌트 구조, 데이터 흐름)
-
----
-
-## 파일 구조
-
-```
-src/
-├── ...
-```
-
----
+- 단일 TypeScript Next.js App Router 앱을 pnpm으로 구성한다. PostgreSQL과 Drizzle ORM을 사용하며 커밋한 마이그레이션을 적용한다. Compose의 PostgreSQL은 프로젝트 전용 볼륨과 `127.0.0.1:55432` 호스트 바인딩을 쓴다.
+- `daily_puzzles`는 KST 날짜 유일성과 게시 상태, 목표 이미지, 내부 레시피·프롬프트·시드 값을 가진다. `game_sessions`는 문제별 익명 플레이 상태이며 브라우저 토큰의 해시와 문제 ID 조합이 유일하다. `cook_attempts`는 시도 번호와 제출 식별자를 세션별로 유일하게 보관하며, 정렬한 선택과 각 제출 시점의 결과를 저장한다.
+- 서버가 생성한 무작위 익명 토큰을 HttpOnly, SameSite=Lax 쿠키에 보관한다. 운영에서는 Secure를 사용한다. 문제 조회 경로가 쿠키를 초기화하고 쿠키 없는 제출은 새로고침이 가능한 오류를 돌려준다. 사용자별 결과가 있는 응답은 공유 캐시를 차단한다.
+- `GET /api/puzzles/today`에서 고정 KST 날짜 함수로 오늘 문제를 선택한다. 공개 모델에는 목표 이미지, 한글 슬롯·후보와 자기 진행 상태를 명시적으로 옮기며, 종료한 세션에만 전체 한글 레시피를 포함한다. 문제 부재는 `unavailable` 상태로 반환한다.
+- `POST /api/cook`은 문제 ID, UUID 제출 ID, 슬롯·후보 ID 선택 배열을 받는다. 한 DB 트랜잭션에서 같은 문제·세션·제출 ID의 기존 기록을 오늘 날짜 확인보다 먼저 찾는다. 같은 선택의 재시도는 KST 자정 이후에도 첫 결과를 반환한다. 같은 제출 ID에 다른 선택을 보내거나, 자정 이후 이전 문제에 새 제출 ID를 보내면 충돌한다. 당일 유효 요청의 세션 행을 생성하거나 잠근 후 기존 제출과 종료 상태를 다시 확인한다. 채점, 결과 기록, 종료 변경을 함께 커밋하며 세션 잠금과 고유 제약이 마지막 시도 경합을 막는다.
+- 로컬 검수 데이터는 고정한 입력 날짜 또는 오늘 KST로 실행하는 반복 가능한 명령을 통해 넣는다. 기존 날짜의 행을 유지한다. 단일 개발 fixture는 이후 문제 자동 생성을 검증할 때 운영 데이터와 구별한다.
+- 비밀이 없는 `.env.example`에 로컬 DB 접속값과 요청받은 이미지·텍스트 모델 설정을 문서화한다. 첫 Feature는 DB 설정만 사용한다. 프로젝트의 승인 정책은 사용자의 자동진행 요청을 반영한다.
 
 ## Curated Documentation Impact
 
-README 보호와 보조 산출물 위치는 `agents` 문서의 해당 규칙을 우선합니다. README 불일치는 수정 요청이 없으면 `decisions.md`의 경로·근거·보류 사유를 참조하는 `NONE`으로 기록할 수 있으며, 이 예외에 별도 후속 항목이나 수정 승인을 요구하지 않습니다. 보존할 Feature 보조 산출물은 활성 Feature의 `artifacts/`에 저장하고 상대경로로 연결합니다.
-
-발견한 문서 불일치는 `decisions.md`에만 남기고 종료하지 않습니다. 현재 사실의 명백한 오류가 승인 범위 안에 있으면 `UPDATE`/`ADD`와 task `Docs`로 연결합니다. 제품 의도 확인이나 범위 확장이 필요하면 충돌한 문서 경로·근거, 확인할 질문, 보류 이유와 실제 후속 task/Feature/issue 참조를 기록합니다. 없는 번호나 승인을 만들지 않습니다. 추적 항목 생성에 승인이 필요하면 사용자 확인 전 해결된 것으로 기록하지 않습니다. `NONE`의 근거에는 알려진 불일치가 없거나, 남은 불일치가 해당 후속 항목으로 추적되고 있음을 설명합니다. 코드나 OpenWiki에 맞추기 위해 미구현 PRD 요구를 삭제하지 않습니다.
-
-> 모든 결정이 `NONE`이어도 영향 판정을 완료합니다. `NONE`은 사람이 관리하는 상위 문서를 검토했지만 변경할 필요가 없다는 뜻입니다. 생성형 OpenWiki 동기화는 별도로 판정합니다.
-
 - **Schema**: 2
-- **Assessment**: Pending
-  - 값: Pending | Complete
-- **Product requirements**: -
-  - 값: NONE | UPDATE | ADD
-- **System architecture**: -
-  - 값: NONE | UPDATE | ADD
-- **Onboarding entrypoint**: -
-  - 값: NONE | UPDATE | ADD
-- **Operational/runtime contract**: -
-  - 값: NONE | UPDATE | ADD
-- **Reason**: -
-- **Targets**: -
-  - UPDATE 또는 ADD가 하나라도 있으면 쉼표로 구분한 `docs:<path>`와 `project:<path>` 대상을 기록합니다.
-  - `docs:<path>`는 설정된 docs 디렉터리 기준이고 `project:<path>`는 프로젝트 저장소 루트 기준입니다. 루트 이름을 반복하지 마세요(예: `docs:docs/agents/constitution.md`가 아니라 `docs:agents/constitution.md`).
-  - 모든 대상은 task `Docs` 목록에 연결하고 Feature 리뷰 전에 활성 Feature scope로 커밋합니다.
-
----
+- **Assessment**: Complete
+- **Product requirements**: UPDATE
+- **System architecture**: NONE
+- **Onboarding entrypoint**: NONE
+- **Operational/runtime contract**: ADD
+- **Reason**: PRD에 기본 Leesfield 모델과 서버 환경변수 계약을 반영한다. 새 로컬 DB 실행·마이그레이션·API 시연 절차는 런타임 문서에 기록한다. 시스템 구조는 현재 단일 앱과 DB뿐이며 상세 구현 설계는 이 Plan에 둔다. 기존 온보딩 README는 문서 구조 안내이고, 새 런타임 문서가 로컬 실행 절차를 제공한다.
+- **Targets**: docs:prd/foodle-prd.md, docs:prd/runtime-contract.md
 
 ## Additional Curated Impacts
 
-> constitution/custom, 디자인 시스템, API·데이터, 보안, 배포, 관측성처럼 조건부로 존재하는 상위 문서를 판정합니다. 해당 영향이 없으면 `Decision: NONE`을 명시하고 표는 비워 둡니다.
-
-- **Assessment**: Pending
-- **Decision**: -
-  - 값: NONE | DECLARED
+- **Assessment**: Complete
+- **Decision**: DECLARED
 
 | Kind | Decision | Target | Reason |
-| ---- | -------- | ------ | ------ |
-| -    | -        | -      | -      |
-
-허용 Kind: `engineering-agent-policy`, `design-system-ux`, `api-data-contract`, `security-privacy`, `release-deployment`, `observability`, `other-curated`
-
-`DECLARED` 행의 Decision은 `UPDATE` 또는 `ADD`이고, Target은 `docs:<path>` 또는 `project:<path>`여야 합니다. 모든 Target은 task `Docs` 목록에 연결합니다.
-`docs:<path>`는 설정된 docs 디렉터리에서, `project:<path>`는 프로젝트 저장소 루트에서 해석합니다.
-
----
+| --- | --- | --- | --- |
+| engineering-agent-policy | UPDATE | docs:.lee-spec-kit.json | 사용자가 요청한 자동 진행 승인 정책과 실행 검사를 반영한다. |
 
 ## Verification Contract
 
-Feature 완료 전 검사는 실제 `workflow.featureChecks`(컴포넌트 override 포함)를 기준으로 작성합니다. 추가 자동 검사는 실행 설정에도 등록하세요. build 포함 여부와 중복 생략 근거, 수동 검증 증거를 명시하세요.
-
-
 ### 변경 분류
 
-- **유형**: COPY | REFACTOR | BUG_FIX | NEW_BEHAVIOR | HIGH_RISK
-- **위험도**: LOW | MEDIUM | HIGH
+- **유형**: NEW_BEHAVIOR
+- **위험도**: MEDIUM
 
 ### 관찰 가능한 계약
 
-- **지원해야 하는 동작**:
-- **전제조건**:
-- **성공 후 보장**:
-- **중요한 실패 후 보장**:
-- **의도적으로 지원하지 않는 사례**:
+- **지원해야 하는 동작**: KST 조회와 문제 부재, 유효한 익명 플레이의 3회 제한, 정답 전후 메시지, 경합과 재시도.
+- **전제조건**: 건강 상태가 확인된 로컬 PostgreSQL, 적용한 마이그레이션, 독립된 검수 날짜 또는 격리된 테스트 DB.
+- **성공 후 보장**: 같은 세션에서 다시 조회해도 상태가 유지되고 각 유효 제출은 정확히 한 번 기록된다.
+- **중요한 실패 후 보장**: 유효성 오류와 제출 ID 충돌은 시도를 차감하지 않는다. 마지막 제출 경합에서 하나의 신규 행만 저장된다. 잠정 상태가 실패하면 트랜잭션이 제출과 종료 변경을 함께 롤백한다.
+- **의도적으로 지원하지 않는 사례**: 로그인, 외부 생성 호출, 이미지 변환, 운영 배포.
 
 ### 테스트 결정
 
-| 계약 / 요구사항 | 결정                  | 테스트 수준                     | 보호할 현실적인 회귀 | 독립적인 Oracle            |
-| --------------- | --------------------- | ------------------------------- | -------------------- | -------------------------- |
-| (AC/FR 참조)    | NONE \| UPDATE \| ADD | 단위 \| 통합 \| E2E \| 비테스트 | (방지할 실패)        | (스펙/출시 동작/외부 기준) |
-
-### 의도적으로 제외하는 테스트
-
-- (중복, 구현 세부사항, 비지원 합성 입력, 프레임워크 자체 동작 등)
+| 계약 / 요구사항 | 결정 | 테스트 수준 | 보호할 현실적인 회귀 | 독립적인 Oracle |
+| --- | --- | --- | --- | --- |
+| AC-01~05 | ADD | 단위·HTTP 통합 | 자정 날짜 오계산, 공개 정답 유출, 잘못된 선택, 별점 경계 | 15:00 UTC 경계와 3·2·1·0 결과. 두 쿠키의 동일 공개 문제, 슬롯당 후보 5개, 문제 부재, 진행 중 비공개 필드 누락, 종료 시 정답 공개, 오류 전후 DB 행 수와 잔여 횟수를 확인한다. |
+| AC-06~07, FR-3 | ADD | HTTP·PostgreSQL 통합 | 같은 제출 이중 저장, 자정 이후 재시도 거부, 마지막 시도 동시 통과, 세션 간 유출, 부분 커밋 | KST 시각을 주입한 경로 함수에서 자정 재시도의 원래 HTTP 결과와 새 ID의 충돌을 비교한다. 격리 DB의 트리거로 종료 상태 쓰기를 실패시키고 별도 연결에서 기존 제출·진행 상태가 유지되는지 확인한다. 실제 프로세스 재시작 전후 같은 쿠키의 응답도 대조한다. |
+| FR-4 | NONE | 수동 | 같은 날짜의 기존 검수 문제 덮어쓰기 | 검수 데이터 재실행 전후 문제 개수, 문제 ID, 정답 태그를 비교한다. |
 
 ### 검증 실행
 
-성능 개선이 목적이거나 주장되는 변경은 `decisions.md`의 **성능 개선 근거 기록**에 맞춰 기준선 revision, 지표·단위·개선 방향·목표·부작용 한계, 재현 명령·환경·데이터·부하·캐시·워밍업·반복/표본·통계·원본 근거 저장 방식을 여기서 정합니다. 구현 전후 같은 절차를 사용하고 ADR의 `Performance Evidence`로 결과를 연결합니다. 측정이 불가능한 조건과 대체 근거의 한계를 명시하며 승인되지 않은 영구 테스트·벤치마크를 추가하지 않습니다.
-
-- **구현 중**:
-- **태스크 완료 전**:
-- **Feature 완료 전**:
-- **수동/UI 검증**:
-- **전체 테스트 필요 여부**: Yes | No — (이유)
-
----
+- **구현 중**: `pnpm test` 및 Compose 상태와 `pnpm db:migrate`, `pnpm db:seed` 확인.
+- **태스크 완료 전**: 검수 DB를 대상으로 `pnpm test:integration`을 실행하고 시드 재실행과 API 결과를 확인한다.
+- **Feature 완료 전**: 최종 소스에서 `pnpm test:integration`을 실제 격리 DB로 다시 실행한다. 설정된 자동 확인인 `pnpm test`, `pnpm build`도 실행한다. 빌드가 타입 검사를 포함한다.
+- **수동/UI 검증**: 실행 중인 앱의 오늘 문제와 제출 API를 HTTP로 확인한다. 초기 루트 화면은 로컬 앱 상태 확인에 사용한다.
+- **전체 테스트 필요 여부**: Yes. 새 프로젝트의 단위·통합 테스트가 오늘의 문제와 채점 경계 전체를 검사한다.
 
 ## 관련 문서
 
-- Spec: [spec.md](./spec.md)
-- Decisions: [decisions.md](./decisions.md)
+- [Spec](spec.md)
+- [결정 기록](decisions.md)
+
+## 리뷰 반영
+
+Round 1의 지적에 따라 자정 이후 재전송 우선순서, 공개 HTTP 관찰 기준, DB 부분 쓰기 롤백, 프로세스 재시작, 시드 보존 검증, 문서 영향 근거를 구체화했다. 반영 후 Plan은 fresh review 한도 1회에 따라 별도 재검수를 받지 않는다. 각 통합 검증은 실제 구현 결과에서 확인한다.

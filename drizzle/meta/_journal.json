@@ -1,0 +1,20 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1795858015962,
+      "tag": "0000_cooing_master_mold",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795858366576,
+      "tag": "0001_neutral_fixture_image_url",
+      "breakpoints": true
+    }
+  ]
+}
