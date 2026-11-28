@@ -2,6 +2,58 @@ import { eq } from "drizzle-orm";
 
 import type { FoodleDatabase } from "../src/db/client";
 import { dailyPuzzles } from "../src/db/schema";
+import {
+  DEFAULT_LEESFIELD_MODEL,
+  type ImageOutputProfile,
+  type OptionPrompts,
+} from "../src/lib/image-profile";
+
+export const fixtureGenerationPrompt =
+  "A realistic overhead food photograph of a single plated meal, soft daylight, neutral tabletop";
+export const fixtureGenerationOutput: ImageOutputProfile = {
+  size_label: "16:9 · 1376×768 (1024² area)",
+  custom_width: 1376,
+  custom_height: 768,
+  steps: 6,
+  version: "v0.3",
+};
+export const fixtureOptionPrompts: OptionPrompts = {
+  base: {
+    rice: "steamed white rice",
+    noodle: "thin wheat noodles",
+    bread: "crusty bread",
+    potato: "boiled potatoes",
+    tofu: "firm tofu cubes",
+  },
+  protein: {
+    beef: "sliced beef",
+    chicken: "grilled chicken",
+    pork: "sliced pork",
+    shrimp: "cooked shrimp",
+    mushroom: "roasted mushrooms",
+  },
+  vegetable: {
+    spinach: "blanched spinach",
+    carrot: "julienned carrots",
+    zucchini: "sliced zucchini",
+    "bean-sprout": "bean sprouts",
+    cucumber: "sliced cucumber",
+  },
+  sauce: {
+    gochujang: "red gochujang sauce",
+    "soy-sauce": "dark soy sauce",
+    doenjang: "fermented soybean paste",
+    "chili-oil": "red chili oil",
+    "sesame-salt": "toasted sesame salt",
+  },
+  topping: {
+    egg: "a fried egg",
+    cheese: "shredded cheese",
+    nori: "shredded nori",
+    scallion: "sliced scallions",
+    nut: "chopped nuts",
+  },
+};
 
 export const fixturePublicData = {
   slots: [
@@ -99,7 +151,10 @@ export async function seedDailyPuzzle(database: FoodleDatabase, puzzleDate: stri
       publicData: fixturePublicData,
       answerRecipe: fixtureRecipe,
       internalMenuName: "fixture-beef-bibimbap",
-      generationPrompt: "fixture only; no provider request",
+      generationPrompt: fixtureGenerationPrompt,
+      generationModel: process.env.LEESFIELD_MODEL?.trim() || DEFAULT_LEESFIELD_MODEL,
+      generationOutput: fixtureGenerationOutput,
+      optionPrompts: fixtureOptionPrompts,
       generationSeed: 20261128,
     })
     .onConflictDoNothing({ target: dailyPuzzles.puzzleDate })

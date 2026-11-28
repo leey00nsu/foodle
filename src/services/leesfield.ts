@@ -1,0 +1,193 @@
+import { z } from "zod";
+
+import {
+  DEFAULT_LEESFIELD_ASSET_HOST,
+  DEFAULT_LEESFIELD_BASE_URL,
+  isLeesfieldAssetUrl,
+  type LeesfieldImageInput,
+} from "@/lib/image-profile";
+
+const generationPath = "/api/external/generations";
+const modelsPath = "/api/external/models";
+
+const imageModel = z.object({ id: z.string().min(1), type: z.literal("image") });
+const modelList = z.object({ items: z.tuple([imageModel]) });
+const schemaResponse = z.object({
+  model: imageModel,
+  inputSchema: z.object({
+    properties: z.record(z.string(), z.unknown()),
+    required: z.array(z.string()).default([]),
+  }),
+});
+const imageGeneration = z.object({
+  type: z.literal("image"),
+  requestId: z.string().min(1).refine((id) => id !== "." && id !== ".."),
+  status: z.enum(["pending", "processing", "uploading", "completed", "failed", "cancelled"]),
+});
+const imageStatus = imageGeneration.extend({
+  result: z.object({ images: z.array(z.unknown()) }).optional(),
+});
+const image = z.object({ url: z.unknown() });
+
+type Parameters = LeesfieldImageInput["dynamicParams"];
+type ParameterValue = Parameters[keyof Parameters];
+
+type ImageProgress =
+  | { status: "pending" }
+  | { status: "ready"; imageUrl: string }
+  | { status: "failed" };
+
+export class LeesfieldError extends Error {
+  constructor(readonly retryAt?: Date) {
+    super("Leesfield image generation request failed.");
+    this.name = "LeesfieldError";
+  }
+}
+
+export const LEESFIELD_POLL_INTERVAL_MS = 2_000;
+
+function retryTime(header: string | null): Date | undefined {
+  if (!header) return undefined;
+
+  const time = /^\d+$/.test(header)
+    ? Date.now() + Number(header) * 1_000
+    : Date.parse(header);
+  const retryAt = new Date(Math.max(Date.now(), time));
+  return Number.isFinite(retryAt.getTime()) ? retryAt : undefined;
+}
+
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}
+
+function acceptsValue(raw: unknown, value: ParameterValue): boolean {
+  const field = asRecord(raw);
+  if (!field) return false;
+
+  if (Array.isArray(field.allOf) && !field.allOf.every((part) => acceptsValue(part, value))) {
+    return false;
+  }
+  if (Array.isArray(field.anyOf) && !field.anyOf.some((part) => acceptsValue(part, value))) {
+    return false;
+  }
+  const types = Array.isArray(field.type) ? field.type : [field.type];
+  if (field.type !== undefined && !types.some((type) =>
+    type === typeof value ||
+    (type === "integer" && typeof value === "number" && Number.isInteger(value)),
+  )) {
+    return false;
+  }
+  if (Array.isArray(field.enum) && !field.enum.includes(value)) return false;
+  if (field.const !== undefined && field.const !== value) return false;
+
+  if (typeof value === "number") {
+    if (typeof field.minimum === "number" && value < field.minimum) return false;
+    if (typeof field.maximum === "number" && value > field.maximum) return false;
+    const step = field["x-step"];
+    if (typeof step === "number" && step > 0) {
+      const base = field["x-step-base"] ?? field.minimum;
+      const offset = (value - (typeof base === "number" ? base : 0)) / step;
+      if (Math.abs(offset - Math.round(offset)) > 1e-8) return false;
+    }
+  }
+
+  return field.type !== undefined || Array.isArray(field.allOf) ||
+    Array.isArray(field.anyOf) || Array.isArray(field.enum) || field.const !== undefined;
+}
+
+export class Leesfield {
+  private readonly baseUrl = process.env.LEESFIELD_BASE_URL || DEFAULT_LEESFIELD_BASE_URL;
+  private readonly assetHost = process.env.LEESFIELD_ASSET_HOST || DEFAULT_LEESFIELD_ASSET_HOST;
+  private readonly apiKey = process.env.LEESFIELD_API_KEY;
+
+  private async request(path: string, signal: AbortSignal, init?: RequestInit): Promise<unknown> {
+    if (!this.apiKey || !URL.canParse(path, this.baseUrl)) throw new LeesfieldError();
+    const url = new URL(path, this.baseUrl);
+    if (!["https:", "http:"].includes(url.protocol)) {
+      throw new LeesfieldError();
+    }
+
+    const headers = new Headers(init?.headers);
+    headers.set("X-API-Key", this.apiKey);
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        ...init,
+        headers,
+        signal,
+        redirect: "error",
+        cache: "no-store",
+      });
+    } catch {
+      throw new LeesfieldError(new Date(Date.now() + LEESFIELD_POLL_INTERVAL_MS));
+    }
+
+    if (!response.ok) {
+      const retryAt = retryTime(response.headers.get("Retry-After"));
+      const transient = [408, 425, 429, 499, 500, 502, 503, 504].includes(response.status);
+      throw new LeesfieldError(
+        retryAt ?? (transient ? new Date(Date.now() + LEESFIELD_POLL_INTERVAL_MS) : undefined),
+      );
+    }
+
+    try {
+      return await response.json();
+    } catch {
+      throw new LeesfieldError(new Date(Date.now() + LEESFIELD_POLL_INTERVAL_MS));
+    }
+  }
+
+  async prepare(modelKey: string, dynamicParams: Parameters, signal: AbortSignal): Promise<LeesfieldImageInput> {
+    const query = new URLSearchParams({ type: "image", q: modelKey });
+    const catalog = modelList.safeParse(await this.request(`${modelsPath}?${query}`, signal));
+    if (!catalog.success) throw new LeesfieldError();
+
+    const model = catalog.data.items[0].id;
+    const schema = schemaResponse.safeParse(
+      await this.request(`${modelsPath}/${encodeURIComponent(model)}/schema`, signal),
+    );
+    if (!schema.success || schema.data.model.id !== model) throw new LeesfieldError();
+
+    const { properties, required } = schema.data.inputSchema;
+    if (!Number.isInteger(dynamicParams.seed) ||
+      Object.entries(dynamicParams).some(([key, value]) => !acceptsValue(properties[key], value)) ||
+      required.some((key) => !Object.hasOwn(dynamicParams, key))) {
+      throw new LeesfieldError();
+    }
+
+    return { type: "image", model, dynamicParams };
+  }
+
+  async start(body: string, generationId: string, signal: AbortSignal) {
+    const started = imageGeneration.safeParse(await this.request(generationPath, signal, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": generationId },
+      body,
+    }));
+    if (!started.success) {
+      throw new LeesfieldError(new Date(Date.now() + LEESFIELD_POLL_INTERVAL_MS));
+    }
+    return started.data;
+  }
+
+  async status(requestId: string, signal: AbortSignal): Promise<ImageProgress> {
+    const status = imageStatus.safeParse(
+      await this.request(`${generationPath}/${encodeURIComponent(requestId)}`, signal),
+    );
+    if (!status.success || status.data.requestId !== requestId ||
+      status.data.status === "failed" || status.data.status === "cancelled") {
+      return { status: "failed" };
+    }
+    if (status.data.status !== "completed") return { status: "pending" };
+
+    for (const output of status.data.result?.images ?? []) {
+      const parsed = image.safeParse(output);
+      if (parsed.success && isLeesfieldAssetUrl(parsed.data.url, this.assetHost)) {
+        return { status: "ready", imageUrl: parsed.data.url };
+      }
+    }
+    return { status: "failed" };
+  }
+}

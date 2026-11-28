@@ -1,0 +1,42 @@
+export const DEFAULT_LEESFIELD_MODEL = "viggle-qwen-image-2.1-viggle-turbo";
+export const DEFAULT_LEESFIELD_BASE_URL = "https://leesfield.leey00nsu.com";
+export const DEFAULT_LEESFIELD_ASSET_HOST = "assets.leey00nsu.com";
+
+export type ImageOutputProfile = {
+  size_label: string;
+  custom_width: number;
+  custom_height: number;
+  steps: number;
+  version: string;
+};
+
+export type OptionPrompts = Record<string, Record<string, string>>;
+
+export type LeesfieldImageInput = {
+  type: "image";
+  model: string;
+  dynamicParams: ImageOutputProfile & {
+    prompt: string;
+    seed: number;
+    randomize_seed: false;
+    enhance: "Off";
+  };
+};
+
+export function isLeesfieldAssetUrl(value: unknown, assetHost: string): value is string {
+  if (typeof value !== "string" || /[\s\\?#\u0000-\u001f\u007f]/.test(value)) {
+    return false;
+  }
+
+  const authority = /^https:\/\/([^/]+)\//i.exec(value)?.[1];
+  if (!authority || authority.toLowerCase() !== assetHost.toLowerCase()) {
+    return false;
+  }
+
+  try {
+    const url = new URL(value);
+    return url.hostname === authority.toLowerCase() && url.pathname !== "/";
+  } catch {
+    return false;
+  }
+}

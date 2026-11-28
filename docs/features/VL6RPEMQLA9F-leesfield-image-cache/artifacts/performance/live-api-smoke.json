@@ -1,0 +1,17 @@
+{
+  "date": "2026-11-28",
+  "timezone": "Asia/Seoul",
+  "environment": "local Next.js production server and disposable PostgreSQL database",
+  "provider": "production Leesfield",
+  "sourceRevision": "edef94f0a42aa62a66edd6e2a9c78425dfdaecfc",
+  "percentileMethod": "sort the 30 POST durations and select sample ceil(0.95 × 30) using a one-based index",
+  "rawSamplesRetained": false,
+  "separateMissAcceptanceMs": null,
+  "inAppProviderPostToCompletionMs": null,
+  "frontendObservedMissMs": 12303,
+  "imageHost": "assets.leey00nsu.com",
+  "anonymousAssetStatus": 206,
+  "cacheRuns": 30,
+  "cacheP95Ms": 23.9,
+  "distinctStoredProviderRequests": 1
+}

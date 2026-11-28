@@ -42,4 +42,13 @@ export type CookResult = {
   success: boolean;
   stars: number | null;
   recipe?: RecipeAnswer;
+  imageUrl?: string;
 };
+
+export type PendingCook = {
+  status: "pending";
+  puzzleId: string;
+  submissionId: string;
+};
+
+export type CookResponse = CookResult | PendingCook;

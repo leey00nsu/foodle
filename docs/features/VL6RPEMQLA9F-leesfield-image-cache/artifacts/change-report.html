@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Foodle 요리 이미지 흐름 비교</title>
+<style>
+:root{font:16px/1.55 system-ui,sans-serif;background:#faf8f2;color:#25251f}body{max-width:900px;margin:auto;padding:clamp(1rem,5vw,3rem)}
+h1{font-size:clamp(1.5rem,5vw,2.6rem);margin:.2rem 0}h2{font-size:1.1rem;margin:0 0 .6rem}main{display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin:1.4rem 0}
+section{background:#fff;border:1px solid #b2b8aa;border-radius:12px;padding:1rem}section:nth-child(even){background:#eef5ec}
+ol{padding-left:1.6rem}li+li{margin-top:.55rem}a{color:#215549}
+@media(max-width:620px){main{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header><h1>요리 이미지의 생성과 재사용</h1><p>같은 문제에서 같은 태그를 고른 두 브라우저의 제출 흐름을 비교합니다.</p></header>
+<main>
+<section><h2>현재 · 서버 채점</h2><ol><li>태그 5개를 골라 요청합니다.</li><li>서버가 남은 횟수와 슬롯별 정오답을 반환합니다.</li><li>유저 요리의 이미지 URL은 응답에 없습니다.</li></ol></section>
+<section><h2>제안 · 생성할 조합</h2><ol><li>태그 5개를 골라 제출 ID를 받습니다.</li><li>첫 번째 요청의 Leesfield 작업을 두 세션이 공유합니다.</li><li>이미지 HTTPS URL과 각자의 정오답을 받습니다.</li></ol><p>AC-01 · AC-02 · AC-03</p></section>
+<section><h2>제안 · 이미 생성한 조합</h2><p>같은 문제와 조합을 제출하면 캐시를 조회하고 기존 URL로 즉시 채점합니다.</p><p>AC-03 · AC-05</p></section>
+<section><h2>제안 · 공급자 처리 실패</h2><p>생성 오류를 응답합니다. 남은 횟수는 유지되며 새 제출로 다시 요리할 수 있습니다.</p><p>AC-04</p></section>
+</main>
+<p><a href="../spec.md">Spec의 인수 조건</a></p>
+</body>
+</html>

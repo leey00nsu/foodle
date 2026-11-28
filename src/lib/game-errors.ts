@@ -4,7 +4,10 @@ export type GameErrorCode =
   | "PUZZLE_NOT_FOUND"
   | "PUZZLE_EXPIRED"
   | "SUBMISSION_CONFLICT"
-  | "GAME_COMPLETED";
+  | "GAME_COMPLETED"
+  | "COOK_PENDING"
+  | "SUBMISSION_NOT_FOUND"
+  | "IMAGE_GENERATION_FAILED";
 
 const statusByCode: Record<GameErrorCode, number> = {
   INVALID_REQUEST: 400,
@@ -13,6 +16,9 @@ const statusByCode: Record<GameErrorCode, number> = {
   PUZZLE_EXPIRED: 409,
   SUBMISSION_CONFLICT: 409,
   GAME_COMPLETED: 409,
+  COOK_PENDING: 409,
+  SUBMISSION_NOT_FOUND: 404,
+  IMAGE_GENERATION_FAILED: 502,
 };
 
 export class GameError extends Error {

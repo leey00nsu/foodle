@@ -21,6 +21,8 @@ import type {
   RecipeAnswer,
 } from "@/lib/contracts";
 
+import type { ImageOutputProfile, OptionPrompts } from "@/lib/image-profile";
+
 export const dailyPuzzles = pgTable(
   "daily_puzzles",
   {
@@ -33,6 +35,9 @@ export const dailyPuzzles = pgTable(
     internalMenuName: text("internal_menu_name").notNull(),
     generationPrompt: text("generation_prompt").notNull(),
     generationSeed: integer("generation_seed").notNull(),
+    generationModel: text("generation_model"),
+    generationOutput: jsonb("generation_output").$type<ImageOutputProfile>(),
+    optionPrompts: jsonb("option_prompts").$type<OptionPrompts>(),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
       .notNull()
       .defaultNow(),
@@ -116,3 +121,58 @@ export const cookAttempts = pgTable(
 export type DailyPuzzle = typeof dailyPuzzles.$inferSelect;
 export type GameSession = typeof gameSessions.$inferSelect;
 export type CookAttempt = typeof cookAttempts.$inferSelect;
+
+export const imageCache = pgTable(
+  "image_cache",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    puzzleId: uuid("puzzle_id")
+      .notNull()
+      .references(() => dailyPuzzles.id, { onDelete: "cascade" }),
+    comboKey: varchar("combo_key", { length: 64 }).notNull(),
+    generationId: uuid("generation_id").notNull(),
+    status: text("status").$type<"pending" | "ready" | "failed">().notNull(),
+    imageUrl: text("image_url"),
+    providerRequestId: text("provider_request_id"),
+    useCount: integer("use_count").notNull().default(0),
+    startBody: text("start_body"),
+    deadlineAt: timestamp("deadline_at", { withTimezone: true }).notNull(),
+    nextCheckAt: timestamp("next_check_at", { withTimezone: true }).notNull(),
+    leaseToken: uuid("lease_token"),
+    leaseUntil: timestamp("lease_until", { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex("image_cache_puzzle_combo_unique").on(table.puzzleId, table.comboKey),
+    check("image_cache_status_check", sql`${table.status} in ('pending', 'ready', 'failed')`),
+    check("image_cache_ready_check", sql`(${table.status} = 'ready') = (${table.imageUrl} is not null)
+      and (${table.status} <> 'ready' or ${table.providerRequestId} is not null)`),
+  ],
+);
+
+export const pendingCooks = pgTable(
+  "pending_cooks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => gameSessions.id, { onDelete: "cascade" }),
+    clientSubmissionId: uuid("client_submission_id").notNull(),
+    selections: jsonb("selections").$type<CookSelection[]>().notNull(),
+    cacheId: uuid("cache_id")
+      .notNull()
+      .references(() => imageCache.id, { onDelete: "cascade" }),
+    generationId: uuid("generation_id").notNull(),
+    failed: boolean("failed").notNull().default(false),
+  },
+  (table) => [
+    uniqueIndex("pending_cooks_session_submission_unique").on(
+      table.sessionId,
+      table.clientSubmissionId,
+    ),
+    uniqueIndex("pending_cooks_session_active_unique").on(table.sessionId)
+      .where(sql`not ${table.failed}`),
+    index("pending_cooks_cache_generation_idx").on(table.cacheId, table.generationId),
+  ],
+);
+
+export type ImageCache = typeof imageCache.$inferSelect;

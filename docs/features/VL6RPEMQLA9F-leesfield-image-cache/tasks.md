@@ -21,22 +21,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: foodle
 - **브랜치**: `feat/VL6RPEMQLA9F-leesfield-image-cache`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: docs/features/VL6RPEMQLA9F-leesfield-image-cache/artifacts/feature-review.json
+- **Feature 리뷰 Decision**: 결정: changes_requested
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: edef94f0a42aa62a66edd6e2a9c78425dfdaecfc
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: 85b3d9942a05788f6b182b70c393f340afbf2d2c
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -75,6 +75,24 @@
 
 ---
 
+- [DONE][PRD-FR-002][PRD-FR-003][PRD-FR-005][PRD-NFR-001][PRD-NFR-002] T-VL6RPEMQLA9F-leesfield-image-cache-01 Leesfield 비동기 이미지 생성과 조합별 URL 캐시 연결
+  - Date: 2026-11-28
+  - Acceptance:
+    - 캐시 적중과 정답 조합은 저장 URL로 완료하고 동시 미적중 조합은 공급자 작업을 하나만 시작한다.
+    - 상태 복원, 동시 완료, 공급자 오류와 재시도, 고정 모델·시드 및 URL 계약을 자동 검증한다.
+  - Checklist:
+    - [x] 문제 프로필, 캐시 행, 진행 중 제출과 DB 마이그레이션을 구성한다.
+    - [x] Leesfield 모델 조회·생성 상태, 시도 차감과 HTTPS URL 재사용 API를 연결한다.
+    - [x] 운영 계약 문서를 고치고 단위·통합·빌드 검증을 실행한다.
+  - Docs:
+    - docs:prd/foodle-prd.md
+    - docs:prd/runtime-contract.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Repository Knowledge (완료 비차단)
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -87,9 +105,9 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] URL 결정과 구현·검증 결과를 공유했고, 사용자가 로컬 워크플로우 자동 진행을 승인함 <!-- lee-spec-kit:completion:final-outcome -->
 
 ### 테스트 실행 기록
 
@@ -98,6 +116,13 @@
 
 | 명령어                   | 마지막 실행(로컬, YYYY-MM-DD) | 결과               |
 | ------------------------ | ----------------------------- | ------------------ |
-| `{실행한 테스트 명령어}` | `-`                           | `{PASS/FAIL 요약}` |
+| `pnpm test` | 2026-11-28 | PASS. 단위 30개. 운영 모델의 중첩 타입 배열과 URL 검증을 포함한다. |
+| `pnpm test:integration` | 2026-11-28 | PASS. PostgreSQL과 가짜 Leesfield의 실제 HTTP 20개. 두 세션의 생성 공유, 불확실한 접수 복원, 시도 경합·롤백, 만료 후 새 세션의 제출을 포함한다. |
+| `NEXT_TELEMETRY_DISABLED=1 pnpm build` | 2026-11-28 | PASS. 상태 조회 API를 포함한 프로덕션 빌드 및 타입 확인. |
+| `pnpm exec tsc --noEmit` | 2026-11-28 | PASS. |
+| `pnpm exec drizzle-kit check` | 2026-11-28 | PASS. 스냅샷과 마이그레이션 확인. |
+| 로컬 프로덕션 앱과 실제 Leesfield HTTP 시연 | 2026-11-28 | PASS. 두 익명 세션에서 공급자 요청 1건과 같은 이미지 URL을 사용했다. 공개 URL은 키 없이 열렸고 캐시 적중 POST p95는 23.9ms였다. |
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.
+
+<!-- lee-spec-kit:workflow-sync sha256:24be2f5fea9d08c882f96aeae8b3f4bc20451110ade8c5c725e5b9b3ee268e9a -->

@@ -1,18 +1,34 @@
 import { randomUUID } from "node:crypto";
 import { spawn, type ChildProcess } from "node:child_process";
+import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import net from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import type { FoodleDatabase } from "../../src/db/client";
+import { migrate } from "drizzle-orm/node-postgres/migrator";
 
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { fixturePublicData, fixtureRecipe, seedDailyPuzzle } from "../../scripts/seed-data";
+import {
+  fixtureGenerationOutput,
+  fixtureGenerationPrompt,
+  fixtureOptionPrompts,
+  fixturePublicData,
+  fixtureRecipe,
+  seedDailyPuzzle,
+} from "../../scripts/seed-data";
 import type { CookSelection } from "../../src/lib/contracts";
+import { DEFAULT_LEESFIELD_MODEL } from "../../src/lib/image-profile";
 import { toKstDate } from "../../src/lib/kst-date";
 import { hashSessionToken } from "../../src/lib/session";
+import { viggleModelId } from "../fixtures/viggle-schema";
+import { fakeApiKey, fakeAssetHost, imageUrlFor, startFakeLeesfield } from "./fake-leesfield";
 
 const adminDatabaseUrl =
   process.env.FOODLE_INTEGRATION_ADMIN_URL ??
-  "postgresql://foodle:foodle@127.0.0.1:55432/foodle";
+  "postgresql://foodle:foodle@127.0.0.1:55432/postgres";
 
 const correctSelections: CookSelection[] = fixtureRecipe.slots.map((slot) => ({
   slotId: slot.slotId,
@@ -27,6 +43,8 @@ const wrongSelections: CookSelection[] = fixturePublicData.slots.map((slot) => (
   )!.id,
 }));
 
+let provider: Awaited<ReturnType<typeof startFakeLeesfield>>;
+let appDirectory = "";
 let databaseName = "";
 let testDatabaseUrl = "";
 let databasePool: Pool;
@@ -122,8 +140,9 @@ async function submit(
   cookie: string | undefined,
   selections: CookSelection[],
   submissionId = randomUUID(),
+  id = puzzleId,
 ) {
-  const response = await fetch(cookRequest(cookie, selections, submissionId));
+  const response = await fetch(cookRequest(cookie, selections, submissionId, id));
   return { response, body: await response.json(), submissionId };
 }
 
@@ -131,6 +150,7 @@ function cookRequest(
   cookie: string | undefined,
   selections: CookSelection[],
   submissionId: string,
+  id = puzzleId,
 ) {
   return new Request(`${baseUrl}/api/cook`, {
     method: "POST",
@@ -138,8 +158,59 @@ function cookRequest(
       "content-type": "application/json",
       ...(cookie ? { cookie } : {}),
     },
-    body: JSON.stringify({ puzzleId, submissionId, selections }),
+    body: JSON.stringify({ puzzleId: id, submissionId, selections }),
   });
+}
+
+async function cookStatus(cookie: string, submissionId: string, id = puzzleId) {
+  const response = await fetch(`${baseUrl}/api/cook/${submissionId}?puzzleId=${id}`, {
+    headers: { cookie },
+  });
+  return { response, body: await response.json() };
+}
+
+function alternativeSelections(index: number, slotIndex = 0) {
+  return wrongSelections.map((selection, slot) => slot === slotIndex
+    ? { slotId: selection.slotId, optionId: fixturePublicData.slots[slot].options[index].id }
+    : selection);
+}
+
+async function forceNextCheck(submissionId: string) {
+  await databasePool.query(`
+    update image_cache set next_check_at = now() - interval '1 second'
+    where id = (select cache_id from pending_cooks where client_submission_id = $1)
+  `, [submissionId]);
+}
+
+async function pendingCache(submissionId: string) {
+  const { rows } = await databasePool.query(`
+    select c.*, p.failed from pending_cooks p join image_cache c on p.cache_id = c.id
+    where p.client_submission_id = $1
+  `, [submissionId]);
+  expect(rows).toHaveLength(1);
+  return rows[0];
+}
+
+function lastJob() {
+  const job = [...provider.jobs.values()].at(-1);
+  if (!job) throw new Error("Missing fake provider job");
+  return job;
+}
+
+async function applyLegacyMigrations(db: FoodleDatabase) {
+  const directory = await mkdtemp(join(tmpdir(), "foodle-legacy-"));
+  try {
+    const journal: { entries: Array<{ tag: string }> } = JSON.parse(
+      await readFile("drizzle/meta/_journal.json", "utf8"),
+    );
+    await mkdir(join(directory, "meta"));
+    const entries = journal.entries.slice(0, 2);
+    await writeFile(join(directory, "meta", "_journal.json"), JSON.stringify({ ...journal, entries }));
+    await Promise.all(entries.map(({ tag }) => cp(`drizzle/${tag}.sql`, join(directory, `${tag}.sql`))));
+    await migrate(db, { migrationsFolder: directory });
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 }
 
 function tokenFromCookie(cookie: string) {
@@ -167,13 +238,22 @@ beforeAll(async () => {
   }
 
   process.env.DATABASE_URL = testDatabaseUrl;
+  process.env.LEESFIELD_MODEL = DEFAULT_LEESFIELD_MODEL;
   const { migrateDatabase } = await import("../../scripts/migrate");
-  await migrateDatabase(testDatabaseUrl);
-
   const { createDatabase } = await import("../../src/db/client");
   const seededDatabase = createDatabase(testDatabaseUrl);
   const fixtureDate = toKstDate(new Date());
   try {
+    await applyLegacyMigrations(seededDatabase.db);
+    await seededDatabase.pool.query(`
+      insert into daily_puzzles (puzzle_date, status, target_image_url, public_data, answer_recipe,
+        internal_menu_name, generation_prompt, generation_seed)
+      values ('2000-01-01', 'published', '/fixture-target.svg', $1, $2,
+        'fixture-beef-bibimbap', 'fixture only; no provider request', 20261128),
+        ('2000-01-02', 'draft', '/fixture-target.svg', $1, $2,
+        'another-puzzle', 'fixture only; no provider request', 20261128)
+    `, [fixturePublicData, fixtureRecipe]);
+    await migrateDatabase(testDatabaseUrl);
     const firstSeed = await seedDailyPuzzle(seededDatabase.db, fixtureDate);
     const beforeRerun = await seededDatabase.pool.query<{
       id: string;
@@ -211,17 +291,28 @@ beforeAll(async () => {
     extraFields,
     puzzleId,
   ]);
+  provider = await startFakeLeesfield();
+  appDirectory = await mkdtemp(join(tmpdir(), "foodle-http-"));
+  await Promise.all(["src", "public", "package.json", "tsconfig.json", "next-env.d.ts", "next.config.ts"].map(
+    (file) => cp(file, join(appDirectory, file), { recursive: true }),
+  ));
+  await symlink(join(process.cwd(), "node_modules"), join(appDirectory, "node_modules"), "dir");
+
   const port = await availablePort();
   baseUrl = `http://127.0.0.1:${port}`;
   appProcess = spawn(
     "pnpm",
-    ["exec", "next", "dev", "--hostname", "127.0.0.1", "--port", String(port)],
+    ["exec", "next", "dev", "--webpack", "--hostname", "127.0.0.1", "--port", String(port)],
     {
-      cwd: process.cwd(),
+      cwd: appDirectory,
       detached: true,
       env: {
         ...process.env,
         DATABASE_URL: testDatabaseUrl,
+        LEESFIELD_BASE_URL: provider.url,
+        LEESFIELD_ASSET_HOST: fakeAssetHost,
+        LEESFIELD_API_KEY: fakeApiKey,
+        LEESFIELD_MODEL: "model-env-must-not-override-stored-profile",
         NEXT_TELEMETRY_DISABLED: "1",
       },
       stdio: ["ignore", "pipe", "pipe"],
@@ -238,6 +329,8 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await stopApp();
+  await provider?.close();
+  if (appDirectory) await rm(appDirectory, { recursive: true, force: true });
   await databasePool?.end();
 
   if (databaseName) {
@@ -301,6 +394,148 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
     expect(restored.body.progress.remainingAttempts).toBe(3);
   });
 
+  it("backfills only the old fixture and restores a legacy result without imageUrl", async () => {
+    const { rows: [fixture, other] } = await databasePool.query(`
+      select id, generation_model, generation_prompt, generation_output, generation_seed, option_prompts, target_image_url
+      from daily_puzzles where puzzle_date in ('2000-01-01', '2000-01-02') order by puzzle_date
+    `);
+    expect(fixture).toMatchObject({
+      generation_model: DEFAULT_LEESFIELD_MODEL,
+      generation_prompt: fixtureGenerationPrompt,
+      generation_output: fixtureGenerationOutput,
+      generation_seed: 20261128,
+      option_prompts: fixtureOptionPrompts,
+      target_image_url: "/fixture-target.svg",
+    });
+    expect(other).toMatchObject({
+      generation_model: null,
+      generation_prompt: "fixture only; no provider request",
+      option_prompts: null,
+      target_image_url: "/fixture-target.svg",
+    });
+
+    const { cookie } = await startSession();
+    const { rows: [{ id: sessionId }] } = await databasePool.query(`
+      insert into game_sessions (puzzle_id, token_hash, attempt_count, completed, success, stars)
+      values ($1, $2, 1, true, true, 3) returning id
+    `, [fixture.id, hashSessionToken(tokenFromCookie(cookie))]);
+    const submissionId = randomUUID();
+    const result = {
+      puzzleId: fixture.id, submissionId, attemptNumber: 1, remainingAttempts: 2,
+      slots: correctSelections.map((selection) => ({ ...selection, correct: true })),
+      completed: true, success: true, stars: 3, recipe: fixtureRecipe,
+    };
+    await databasePool.query(`
+      insert into cook_attempts (session_id, client_submission_id, attempt_number, selections, result)
+      values ($1, $2, 1, $3, $4)
+    `, [sessionId, submissionId, JSON.stringify(correctSelections), result]);
+
+    for (const reply of [
+      await cookStatus(cookie, submissionId, fixture.id),
+      await submit(cookie, correctSelections, submissionId, fixture.id),
+    ]) {
+      expect(reply.response.status).toBe(200);
+      expect(reply.body).toEqual(result);
+      expect(reply.body).not.toHaveProperty("imageUrl");
+    }
+  });
+
+  it("shares a cache miss across sessions and records a completed URL once for each", async () => {
+    const owner = await startSession();
+    const peer = await startSession();
+    const outsider = await startSession();
+    const [first, second] = await Promise.all([
+      submit(owner.cookie, [...wrongSelections].reverse()), submit(peer.cookie, wrongSelections),
+    ]);
+    expect(first.response.status).toBe(202);
+    expect(second.response.status).toBe(202);
+    expect(first.body).toEqual({ status: "pending", submissionId: first.submissionId, puzzleId });
+    expect(first.response.headers.get("cache-control")).toBe("private, no-store");
+    expect(provider.starts).toHaveLength(0);
+    expect(await pendingCache(first.submissionId)).toMatchObject({ status: "pending", use_count: 0 });
+    expect((await pendingCache(first.submissionId)).id).toBe((await pendingCache(second.submissionId)).id);
+
+    const restored = await getToday(owner.cookie);
+    expect(restored.body.progress).toMatchObject({ attemptsUsed: 0, attempts: [], pending: first.body });
+    expect(restored.body.progress.recipe).toBeUndefined();
+    expect((await getToday(outsider.cookie)).body.progress.pending).toBeUndefined();
+    expect((await cookStatus(peer.cookie, first.submissionId)).response.status).toBe(404);
+    expect((await submit(owner.cookie, wrongSelections, first.submissionId)).body).toEqual(first.body);
+    expect((await submit(owner.cookie, correctSelections, first.submissionId)).body.error.code)
+      .toBe("SUBMISSION_CONFLICT");
+    const anotherSubmission = await submit(owner.cookie, correctSelections);
+    expect(anotherSubmission.response.status).toBe(409);
+    expect(anotherSubmission.body.error.code).toBe("COOK_PENDING");
+
+    const starts = await Promise.all([
+      cookStatus(owner.cookie, first.submissionId),
+      cookStatus(owner.cookie, first.submissionId),
+      cookStatus(peer.cookie, second.submissionId),
+    ]);
+    for (const reply of starts) expect(reply.response.status).toBe(202);
+    expect(provider.starts).toHaveLength(1);
+    expect(provider.jobs.size).toBe(1);
+    expect(provider.catalogQueries).toEqual([`?type=image&q=${DEFAULT_LEESFIELD_MODEL}`]);
+    expect(provider.schemaCalls).toHaveLength(1);
+    expect(provider.starts[0].body).toEqual({
+      type: "image",
+      model: viggleModelId,
+      dynamicParams: {
+        ...fixtureGenerationOutput,
+        prompt: fixtureGenerationPrompt +
+          ", thin wheat noodles, grilled chicken, julienned carrots, dark soy sauce, shredded cheese.",
+        seed: 20261128,
+        randomize_seed: false,
+        enhance: "Off",
+      },
+    });
+    const job = lastJob();
+    const imageUrl = imageUrlFor(job);
+    job.status = "completed";
+    job.result = { images: [{ url: imageUrl }] };
+    await forceNextCheck(first.submissionId);
+
+    const [ownerStatus, statusReplay, peerResult, postReplay] = await Promise.all([
+      cookStatus(owner.cookie, first.submissionId),
+      cookStatus(owner.cookie, first.submissionId),
+      cookStatus(peer.cookie, second.submissionId),
+      submit(owner.cookie, wrongSelections, first.submissionId),
+    ]);
+    expect([ownerStatus, statusReplay, peerResult, postReplay].some(
+      ({ response }) => response.status === 200,
+    )).toBe(true);
+    const result = await cookStatus(owner.cookie, first.submissionId);
+    expect(result.response.status).toBe(200);
+    for (const replay of [ownerStatus, statusReplay, postReplay]) {
+      expect([200, 202]).toContain(replay.response.status);
+      if (replay.response.status === 200) expect(replay.body).toEqual(result.body);
+    }
+    if (peerResult.response.status === 202) {
+      expect((await cookStatus(peer.cookie, second.submissionId)).response.status).toBe(200);
+    } else {
+      expect(peerResult.body.imageUrl).toBe(imageUrl);
+    }
+    expect(result.body).toMatchObject({ imageUrl, attemptNumber: 1, remainingAttempts: 2, success: false });
+    expect(result.body).not.toHaveProperty("recipe");
+    expect(provider.polls).toEqual([job.requestId]);
+    expect((await cookStatus(outsider.cookie, first.submissionId)).response.status).toBe(404);
+    const progress = (await getToday(owner.cookie)).body.progress;
+    expect(progress).toMatchObject({ attemptsUsed: 1, attempts: [result.body] });
+    expect(progress.pending).toBeUndefined();
+
+    const ready = await databasePool.query(`
+      select image_url, provider_request_id, status, start_body, use_count from image_cache where puzzle_id = $1
+    `, [puzzleId]);
+    expect(ready.rows).toEqual([{
+      image_url: imageUrl, provider_request_id: job.requestId, status: "ready", start_body: null, use_count: 2,
+    }]);
+    const hit = await submit(outsider.cookie, wrongSelections);
+    expect(hit.response.status).toBe(200);
+    expect(hit.body.imageUrl).toBe(imageUrl);
+    expect(provider.starts).toHaveLength(1);
+    expect(provider.polls).toHaveLength(1);
+  });
+
   it("restores progress without exposing it to another session", async () => {
     const owner = await startSession();
     const outsider = await startSession();
@@ -323,6 +558,7 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
   it("is idempotent and preserves replay priority across KST midnight", async () => {
     const session = await startSession();
     const submissionId = randomUUID();
+    const providerBefore = [provider.catalogQueries.length, provider.starts.length, provider.polls.length];
     const [first, replay] = await Promise.all([
       submit(session.cookie, correctSelections, submissionId),
       submit(session.cookie, [...correctSelections].reverse(), submissionId),
@@ -330,6 +566,8 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
     expect(first.response.status).toBe(200);
     expect(replay.response.status).toBe(200);
     expect(first.body.stars).toBe(3);
+    expect(first.body.imageUrl).toBe(session.body.puzzle.targetImageUrl);
+    expect([provider.catalogQueries.length, provider.starts.length, provider.polls.length]).toEqual(providerBefore);
     expect(first.body.recipe.title).toBe(fixtureRecipe.title);
     expect(replay.body).toEqual(first.body);
 
@@ -430,10 +668,18 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
     expect(state.rows[0]).toEqual({ attempt_count: 3, attempts: "3" });
   });
 
-  it("rolls back the attempt and completion update together on a forced DB failure", async () => {
+  it("rolls back asynchronous scoring and recovers the same final result after retry", async () => {
     const session = await startSession();
     await submit(session.cookie, wrongSelections);
     await submit(session.cookie, wrongSelections);
+    const selections = alternativeSelections(2);
+    const accepted = await submit(session.cookie, selections);
+    expect(accepted.response.status).toBe(202);
+    expect((await cookStatus(session.cookie, accepted.submissionId)).response.status).toBe(202);
+    const job = lastJob();
+    job.status = "completed";
+    job.result = { images: [{ url: imageUrlFor(job) }] };
+    await forceNextCheck(accepted.submissionId);
     const sessionId = await sessionIdForCookie(session.cookie);
     expect(sessionId).toMatch(/^[0-9a-f-]{36}$/);
 
@@ -453,7 +699,7 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
     `);
 
     try {
-      const failed = await submit(session.cookie, correctSelections);
+      const failed = await cookStatus(session.cookie, accepted.submissionId);
       expect(failed.response.status).toBe(500);
       expect(failed.body.error.code).toBe("INTERNAL_ERROR");
 
@@ -470,11 +716,272 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
         [sessionId],
       );
       expect(state.rows[0]).toEqual({ attempt_count: 2, completed: false, attempts: "2" });
+      expect(await pendingCache(accepted.submissionId)).toMatchObject({ status: "ready", use_count: 0 });
     } finally {
       await databasePool.query(
         "drop trigger if exists reject_test_session_completion on game_sessions",
       );
-      await databasePool.query("drop function if exists reject_test_session_completion() ");
+      await databasePool.query("drop function if exists reject_test_session_completion()");
+    }
+
+    const [replay, status] = await Promise.all([
+      submit(session.cookie, selections, accepted.submissionId),
+      cookStatus(session.cookie, accepted.submissionId),
+    ]);
+    expect(replay.response.status).toBe(200);
+    expect(status.response.status).toBe(200);
+    expect(status.body).toEqual(replay.body);
+    expect(status.body).toMatchObject({
+      attemptNumber: 3, remainingAttempts: 0, completed: true, success: false, stars: 0,
+      imageUrl: imageUrlFor(job), recipe: fixtureRecipe,
+    });
+    expect((await getToday(session.cookie)).body.progress).toMatchObject({
+      attemptsUsed: 3, attempts: [expect.anything(), expect.anything(), status.body], stars: 0,
+    });
+    const useCount = await databasePool.query(
+      "select use_count from image_cache where provider_request_id = $1", [job.requestId],
+    );
+    expect(useCount.rows).toEqual([{ use_count: 1 }]);
+  });
+
+  it("resends a lost start response after the HTTP timeout using the identical job key and body", async () => {
+    const { cookie } = await startSession();
+    const selections = alternativeSelections(3);
+    const accepted = await submit(cookie, selections);
+    expect(accepted.response.status).toBe(202);
+    const initialStarts = provider.starts.length;
+    const initialJobs = provider.jobs.size;
+    const initialLookups = provider.schemaCalls.length;
+
+    provider.nextStart("hold");
+    const before = Date.now();
+    expect((await cookStatus(cookie, accepted.submissionId)).response.status).toBe(202);
+    expect(Date.now() - before).toBeGreaterThan(7_500);
+    expect(provider.jobs.size - initialJobs).toBe(1);
+    const job = lastJob();
+    provider.releaseStart(job);
+
+    expect(await pendingCache(accepted.submissionId)).toMatchObject({
+      provider_request_id: null, status: "pending", start_body: provider.starts.at(-1)?.serialized,
+    });
+    await forceNextCheck(accepted.submissionId);
+    expect((await cookStatus(cookie, accepted.submissionId)).response.status).toBe(202);
+    expect(provider.starts).toHaveLength(initialStarts + 2);
+    expect(provider.starts.at(-1)).toEqual(provider.starts.at(-2));
+    expect(provider.jobs.size - initialJobs).toBe(1);
+    expect(provider.schemaCalls.length - initialLookups).toBe(1);
+    expect(await pendingCache(accepted.submissionId)).toMatchObject({
+      provider_request_id: job.requestId, start_body: null,
+    });
+    job.status = "completed";
+    job.result = { images: [{ url: imageUrlFor(job) }] };
+    await forceNextCheck(accepted.submissionId);
+    const done = await cookStatus(cookie, accepted.submissionId);
+    expect(done.response.status).toBe(200);
+    expect(done.body).toMatchObject({ imageUrl: imageUrlFor(job), attemptNumber: 1 });
+  });
+
+  it("recovers the original job after lease replacement and ignores the late owner's response", async () => {
+    const { cookie } = await startSession();
+    const accepted = await submit(cookie, alternativeSelections(4));
+    expect(accepted.response.status).toBe(202);
+    const initialStarts = provider.starts.length;
+    const initialJobs = provider.jobs.size;
+
+    provider.nextStart("hold");
+    const slowOwner = cookStatus(cookie, accepted.submissionId).catch((error: unknown) => error);
+    await expect.poll(() => provider.starts.length).toBe(initialStarts + 1);
+    const job = lastJob();
+    const cache = await pendingCache(accepted.submissionId);
+    expect(cache.lease_token).not.toBeNull();
+    expect(cache.provider_request_id).toBeNull();
+
+    await databasePool.query(
+      "update image_cache set lease_until = now() - interval '1 second' where id = $1", [cache.id],
+    );
+    expect((await cookStatus(cookie, accepted.submissionId)).response.status).toBe(202);
+    provider.releaseStart({ type: "image", requestId: "discarded-late-id", status: "failed" });
+    expect(await slowOwner).toMatchObject({ response: { status: 202 } });
+    expect(provider.starts).toHaveLength(initialStarts + 2);
+    expect(provider.starts.at(-1)).toEqual(provider.starts.at(-2));
+    expect(provider.jobs.size - initialJobs).toBe(1);
+    expect(await pendingCache(accepted.submissionId)).toMatchObject({
+      failed: false, status: "pending", provider_request_id: job.requestId,
+    });
+
+    job.status = "completed";
+    job.result = { images: [{ url: imageUrlFor(job) }] };
+    await forceNextCheck(accepted.submissionId);
+    expect((await cookStatus(cookie, accepted.submissionId)).body.imageUrl).toBe(imageUrlFor(job));
+  });
+
+  it("honors Retry-After and preserves the submission without spending an attempt", async () => {
+    const { cookie } = await startSession();
+    const accepted = await submit(cookie, alternativeSelections(3, 1));
+    expect(accepted.response.status).toBe(202);
+    const initialStarts = provider.starts.length;
+    const initialJobs = provider.jobs.size;
+
+    provider.nextStart("retry");
+    expect((await cookStatus(cookie, accepted.submissionId)).response.status).toBe(202);
+    const cache = await pendingCache(accepted.submissionId);
+    expect(cache.next_check_at.getTime() - Date.now()).toBeGreaterThan(8_000);
+    expect((await cookStatus(cookie, accepted.submissionId)).response.status).toBe(202);
+    expect((await getToday(cookie)).body.progress.attemptsUsed).toBe(0);
+    expect(provider.starts).toHaveLength(initialStarts + 1);
+    expect(provider.jobs.size).toBe(initialJobs);
+
+    await forceNextCheck(accepted.submissionId);
+    expect((await cookStatus(cookie, accepted.submissionId)).response.status).toBe(202);
+    expect(provider.starts.at(-1)).toEqual(provider.starts.at(-2));
+    expect(provider.jobs.size).toBe(initialJobs + 1);
+    const job = lastJob();
+    job.status = "completed";
+    job.result = { images: [{ url: imageUrlFor(job) }] };
+    await forceNextCheck(accepted.submissionId);
+    expect((await cookStatus(cookie, accepted.submissionId)).body.imageUrl).toBe(imageUrlFor(job));
+  });
+
+  it.each([
+    { outcome: "failed", url: undefined },
+    { outcome: "cancelled", url: undefined },
+    { outcome: "completed", url: "data:image/png;base64,AAA" },
+    { outcome: "completed", url: `https://${fakeAssetHost}/meal.png?signature=temporary` },
+  ] as const)("fails an unusable provider result ($outcome, $url) without grading", async ({ outcome, url }) => {
+    const owner = await startSession();
+    const peer = await startSession();
+    const selections = alternativeSelections(2, 2);
+    const first = await submit(owner.cookie, selections);
+    const second = await submit(peer.cookie, selections);
+    expect(first.response.status).toBe(202);
+    expect(second.response.status).toBe(202);
+
+    const startsBefore = provider.starts.length;
+    expect((await cookStatus(owner.cookie, first.submissionId)).response.status).toBe(202);
+    const job = lastJob();
+    job.status = outcome;
+    if (url) job.result = { images: [{ url }] };
+    await forceNextCheck(first.submissionId);
+
+    const error = await cookStatus(owner.cookie, first.submissionId);
+    expect(error.response.status).toBe(502);
+    expect(error.body.error.code).toBe("IMAGE_GENERATION_FAILED");
+    expect((await cookStatus(peer.cookie, second.submissionId)).body).toEqual(error.body);
+    expect((await submit(owner.cookie, selections, first.submissionId)).body).toEqual(error.body);
+    expect(provider.starts).toHaveLength(startsBefore + 1);
+    for (const session of [owner, peer]) {
+      const { progress } = (await getToday(session.cookie)).body;
+      expect(progress).toMatchObject({ attemptsUsed: 0, remainingAttempts: 3, attempts: [], completed: false });
+      expect(progress.pending).toBeUndefined();
+      expect(progress.recipe).toBeUndefined();
+    }
+    const cache = await pendingCache(first.submissionId);
+    expect(cache).toMatchObject({ failed: true, image_url: null, status: "failed", use_count: 0 });
+
+    const next = await submit(owner.cookie, selections);
+    expect(next.response.status).toBe(202);
+    const nextCache = await pendingCache(next.submissionId);
+    expect(nextCache.id).toBe(cache.id);
+    expect(nextCache.generation_id).not.toBe(cache.generation_id);
+    expect((await cookStatus(owner.cookie, first.submissionId)).body).toEqual(error.body);
+  });
+
+  it("expires a pending generation before calling the provider and allows a new submission", async () => {
+    const { cookie } = await startSession();
+    const selections = alternativeSelections(2, 3);
+    const pending = await submit(cookie, selections);
+    expect(pending.response.status).toBe(202);
+    const cache = await pendingCache(pending.submissionId);
+    const starts = provider.starts.length;
+    await databasePool.query(
+      "update image_cache set deadline_at = now() - interval '1 second' where id = $1", [cache.id],
+    );
+
+    const reply = await cookStatus(cookie, pending.submissionId);
+    expect(reply.response.status).toBe(502);
+    expect(reply.body.error.code).toBe("IMAGE_GENERATION_FAILED");
+    expect(provider.starts).toHaveLength(starts);
+    expect((await getToday(cookie)).body.progress).toMatchObject({ attemptsUsed: 0, completed: false });
+    const retry = await submit(cookie, selections);
+    expect(retry.response.status).toBe(202);
+    expect((await cookStatus(cookie, retry.submissionId)).response.status).toBe(202);
+    expect(provider.starts).toHaveLength(starts + 1);
+    expect(provider.starts.at(-1)?.key).not.toBe(cache.generation_id);
+
+    const job = lastJob();
+    job.status = "completed";
+    job.result = { images: [{ url: imageUrlFor(job) }] };
+    await forceNextCheck(retry.submissionId);
+    expect((await cookStatus(cookie, retry.submissionId)).body).toMatchObject({
+      attemptNumber: 1, imageUrl: imageUrlFor(job),
+    });
+  });
+
+  it("gives a new player a fresh generation when the previous player left an expired submission", async () => {
+    const owner = await startSession();
+    const peer = await startSession();
+    const selections = alternativeSelections(4, 2);
+    const abandoned = await submit(owner.cookie, selections);
+    const expired = await pendingCache(abandoned.submissionId);
+    const starts = provider.starts.length;
+    await databasePool.query(
+      "update image_cache set deadline_at = now() - interval '1 second' where id = $1",
+      [expired.id],
+    );
+
+    const fresh = await submit(peer.cookie, selections);
+    expect(fresh.response.status).toBe(202);
+    const current = await pendingCache(fresh.submissionId);
+    expect(current.id).toBe(expired.id);
+    expect(current.generation_id).not.toBe(expired.generation_id);
+    expect((await cookStatus(owner.cookie, abandoned.submissionId)).body.error.code)
+      .toBe("IMAGE_GENERATION_FAILED");
+    expect(provider.starts).toHaveLength(starts);
+    expect((await cookStatus(peer.cookie, fresh.submissionId)).response.status).toBe(202);
+    expect(provider.starts).toHaveLength(starts + 1);
+    expect(provider.starts.at(-1)?.key).toBe(current.generation_id);
+  });
+
+  it("finishes an accepted submission after the KST date changes and scopes caches to each puzzle", async () => {
+    const { cookie } = await startSession();
+    const selections = alternativeSelections(3, 2);
+    const accepted = await submit(cookie, selections);
+    expect(accepted.response.status).toBe(202);
+    expect((await cookStatus(cookie, accepted.submissionId)).response.status).toBe(202);
+    const job = lastJob();
+    job.status = "completed";
+    job.result = { images: [{ url: imageUrlFor(job) }] };
+    await forceNextCheck(accepted.submissionId);
+
+    const today = toKstDate(new Date());
+    await databasePool.query("update daily_puzzles set puzzle_date = '2000-01-03' where id = $1", [puzzleId]);
+    try {
+      expect((await getToday(cookie)).body).toEqual({ status: "unavailable" });
+      const pendingReplay = await submit(cookie, selections, accepted.submissionId);
+      expect(pendingReplay.response.status).toBe(202);
+      const oldNew = await submit(cookie, wrongSelections);
+      expect(oldNew.response.status).toBe(409);
+      expect(oldNew.body.error).toMatchObject({ code: "PUZZLE_EXPIRED", reloadToday: true });
+      const result = await cookStatus(cookie, accepted.submissionId);
+      expect(result.response.status).toBe(200);
+      expect(result.body).toMatchObject({ puzzleId, imageUrl: imageUrlFor(job), attemptNumber: 1 });
+      expect((await submit(cookie, selections, accepted.submissionId)).body).toEqual(result.body);
+
+      const { createDatabase } = await import("../../src/db/client");
+      const seeded = createDatabase(testDatabaseUrl);
+      try {
+        const { id: nextPuzzleId } = await seedDailyPuzzle(seeded.db, today);
+        const next = await submit(cookie, selections, randomUUID(), nextPuzzleId);
+        expect(next.response.status).toBe(202);
+        const another = await pendingCache(next.submissionId);
+        expect(another.puzzle_id).toBe(nextPuzzleId);
+        expect(another.image_url).toBeNull();
+      } finally {
+        await seeded.pool.end();
+      }
+    } finally {
+      await databasePool.query("delete from daily_puzzles where puzzle_date = $1 and id <> $2", [today, puzzleId]);
+      await databasePool.query("update daily_puzzles set puzzle_date = $1 where id = $2", [today, puzzleId]);
     }
   });
 });

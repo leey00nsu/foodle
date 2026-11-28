@@ -24,7 +24,8 @@ export const cookInputSchema = z
 export type CookInput = z.infer<typeof cookInputSchema>;
 
 export function normalizeSelections(selections: CookInput["selections"]) {
-  return [...selections].sort((left, right) =>
-    left.slotId.localeCompare(right.slotId),
-  );
+  return [...selections].sort(({ slotId: left }, { slotId: right }) => {
+    if (left === right) return 0;
+    return left < right ? -1 : 1;
+  });
 }
