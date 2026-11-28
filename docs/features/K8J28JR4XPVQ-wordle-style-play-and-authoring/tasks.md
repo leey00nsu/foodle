@@ -21,22 +21,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: foodle
 - **브랜치**: `feat/K8J28JR4XPVQ-wordle-style-play-and-authoring`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: docs/features/K8J28JR4XPVQ-wordle-style-play-and-authoring/artifacts/feature-review.json
+- **Feature 리뷰 Decision**: 결정: changes_requested
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: 80eeb415697f47a7f9738043ed63ef9d0755ba4f
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: 6f4aeda92fc0aba2e303be5e19ade4af57335839
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -75,6 +75,24 @@
 
 ---
 
+- [DONE][PRD-FR-006] T-K8J28JR4XPVQ-wordle-style-play-and-authoring-01 첨부 기반 Foodle 주방 플레이와 출제
+  - Date: 2026-11-28
+  - Acceptance:
+    - 시작·플레이·조리·성공·실패를 연결했고, 펼친 태그와 메뉴별 출제 규칙을 검증했다.
+  - Checklist:
+    - [x] Leement 화면과 ImageGen 자산을 적용한다.
+    - [x] Motion, 게임 세션, 공유 및 출제 지시문을 검증한다.
+    - [x] 전체 테스트·빌드와 모바일·데스크톱 검증을 한다.
+  - Docs:
+    - docs:prd/foodle-prd.md
+    - docs:prd/runtime-contract.md
+    - docs:designs/design-system.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Repository Knowledge (완료 비차단)
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -87,9 +105,9 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
 
 ### 테스트 실행 기록
 
@@ -98,6 +116,11 @@
 
 | 명령어                   | 마지막 실행(로컬, YYYY-MM-DD) | 결과               |
 | ------------------------ | ----------------------------- | ------------------ |
-| `{실행한 테스트 명령어}` | `-`                           | `{PASS/FAIL 요약}` |
+| `pnpm test` | 2026-11-28 | PASS, 69개 |
+| `pnpm test:integration` | 2026-11-28 | PASS, 42개 |
+| `pnpm build` | 2026-11-28 | PASS, 타입 검사와 프로덕션 빌드 |
+| Chromium 1440px·390px | 2026-11-28 | PASS, 시작·25태그·Motion 누름·조리·복원·비교·성공·실패, 모의 API와 공유 검사. 키보드 초점·긴 태그·동작 줄이기 실시간 확인 |
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.
+
+<!-- lee-spec-kit:workflow-sync sha256:aedef5d3f500cd377b75d09d3ee458c8b8271a624730658e6f0cfaaa421b696c -->

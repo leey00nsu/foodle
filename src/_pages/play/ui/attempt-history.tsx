@@ -1,49 +1,69 @@
-import { Check, Utensils, X } from "lucide-react";
+import { Check, History, X } from "lucide-react";
 import { useState } from "react";
 
 import type { CookResult, DailyPuzzle } from "@/entities/puzzle";
-import { Button } from "@/shared/ui/button";
+import { MotionButton } from "@/shared/ui/motion-button";
 
 import { DishImage } from "./dish-image";
+import { Reveal } from "./play-motion";
+
+function Marks({ attempt, puzzle }: { attempt: CookResult; puzzle: DailyPuzzle }) {
+  return (
+    <span className="foodle-attempt-marks">
+      {puzzle.slots.map((slot) => {
+        const result = attempt.slots.find(({ slotId }) => slotId === slot.id);
+        return (
+          <span className="foodle-mark" key={slot.id} data-correct={result?.correct}>
+            {result?.correct ? <Check aria-hidden="true" /> : <X aria-hidden="true" />}
+            <span className="sr-only">{slot.label} {result?.correct ? "맞힘" : "틀림"}</span>
+          </span>
+        );
+      })}
+    </span>
+  );
+}
 
 export function AttemptHistory({ puzzle, attempts }: { puzzle: DailyPuzzle; attempts: CookResult[] }) {
-  const [viewing, setViewing] = useState<string>();
-  const attempt = attempts.find(({ submissionId }) => submissionId === viewing) ?? attempts.at(-1);
+  const [viewing, setViewing] = useState<string | null>(null);
+  const attempt = attempts.find(({ submissionId }) => submissionId === viewing);
 
   return (
     <section className="foodle-history" aria-labelledby="foodle-history-title">
-      <div className="foodle-section-head">
-        <h2 id="foodle-history-title">나의 요리</h2>
-        {attempt && (
-          <div className="foodle-attempts" role="group" aria-label="시도 이력">
-            {attempts.map(({ submissionId, attemptNumber }) => (
-              <Button
-                key={submissionId}
-                variant="outline"
-                size="sm"
-                aria-pressed={attempt.submissionId === submissionId}
-                onClick={() => setViewing(submissionId)}
-              >
-                {attemptNumber}회차
-              </Button>
-            ))}
-          </div>
-        )}
-      </div>
-      {!attempt ? (
-        <div className="foodle-history-empty">
-          <Utensils size={17} aria-hidden="true" />
-          <p>시도하면 이곳에서 내 요리와 목표를 비교할 수 있어요.</p>
-        </div>
-      ) : (
-        <>
+      <header className="foodle-history-head">
+        <h2 id="foodle-history-title"><History aria-hidden="true" /> 이전 시도 히스토리</h2>
+        <span>맞힌 태그 자동 고정</span>
+      </header>
+      {attempts.length === 0 ? <p className="foodle-history-empty">요리하면 여기에 시도 기록이 쌓여요.</p> : (
+        <ul className="foodle-attempts" aria-label="시도 이력">
+          {attempts.map((attempt, i) => (
+            <li key={attempt.submissionId}>
+              <Reveal order={i}>
+                <MotionButton
+                  variant="outline"
+                  className="foodle-attempt"
+                  aria-expanded={viewing === attempt.submissionId}
+                  aria-label={attempt.attemptNumber + "회차 요리 비교"}
+                  aria-describedby={"marks-" + attempt.submissionId}
+                  onClick={() => setViewing(viewing === attempt.submissionId ? null : attempt.submissionId)}
+                >
+                  <span className="foodle-attempt-image"><DishImage src={attempt.imageUrl} alt="" /></span>
+                  <span className="foodle-attempt-number">{attempt.attemptNumber}회차</span>
+                  <span id={"marks-" + attempt.submissionId}><Marks attempt={attempt} puzzle={puzzle} /></span>
+                </MotionButton>
+              </Reveal>
+            </li>
+          ))}
+        </ul>
+      )}
+      {attempt && (
+        <Reveal key={attempt.submissionId} className="foodle-history-detail">
           <div className="foodle-comparison">
             <figure>
               <DishImage src={puzzle.targetImageUrl} alt="오늘의 목표 요리" />
               <figcaption>목표 요리</figcaption>
             </figure>
             <figure>
-              <DishImage key={attempt.imageUrl} src={attempt.imageUrl} alt={attempt.attemptNumber + "번째 시도에서 만든 요리"} />
+              <DishImage src={attempt.imageUrl} alt={attempt.attemptNumber + "번째 시도에서 만든 요리"} />
               <figcaption>{attempt.attemptNumber}번째 요리</figcaption>
             </figure>
           </div>
@@ -55,15 +75,12 @@ export function AttemptHistory({ puzzle, attempts }: { puzzle: DailyPuzzle; atte
               return (
                 <div key={slot.id} data-correct={result.correct}>
                   <dt>{slot.label}</dt>
-                  <dd>
-                    <span>{option?.label ?? result.optionId}</span>
-                    <small>{result.correct ? <Check aria-hidden="true" /> : <X aria-hidden="true" />}{result.correct ? "맞힘" : "틀림"}</small>
-                  </dd>
+                  <dd>{option?.label ?? result.optionId} <small>{result.correct ? "맞힘" : "틀림"}</small></dd>
                 </div>
               );
             })}
           </dl>
-        </>
+        </Reveal>
       )}
     </section>
   );

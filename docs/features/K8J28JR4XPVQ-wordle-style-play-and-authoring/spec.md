@@ -1,88 +1,29 @@
-# Feature Spec: wordle-style-play-and-authoring
-
-> 기술 스택은 plan.md에서 다룹니다.
-
----
-
-## 개요
+# 푸들 주방 플레이 화면과 시각 단서 출제
 
 - **기능 ID**: K8J28JR4XPVQ
-- **기능명**: wordle-style-play-and-authoring
 - **대상 레포**: foodle
 - **작성일**: 2026-11-28
-- **상태**: -
-  - 값: Draft | Review | Approved
+- **상태**: Approved
 
----
+## 목표
 
-## 목적
-
-(이 기능이 왜 필요한지, 어떤 문제를 해결하는지)
-
----
+사용자가 선택한 Foodle 레퍼런스의 따뜻한 주방, 입체 로고, 캐릭터, 사진 구성을 실제 플레이 흐름에 적용한다. Leement 구성 요소에 Foodle 전용 스타일을 적용한다. 문제마다 사진에서 식별할 수 있는 슬롯과 그럴듯한 후보를 구성한다.
 
 ## Spec 결정 확인
 
-- **Clarification Status**: Pending
-- **Clarification Summary**: -
+- **Clarification Status**: Complete
+- **Clarification Summary**: 사용자는 새 첨부에 맞춘 커스텀 Foodle 디자인, 펼쳐진 태그와 Motion을 지정했다. 앞서 직접 명시한 음식 전용 프롬프트와 세 번·슬롯당 다섯 후보 계약을 적용한다. 첨부는 화면 배치와 그래픽의 참조로 사용한다.
 
-상태 값은 Pending | Complete이며 필드명과 값은 영문 그대로 유지합니다. Complete 전에는 조사와 기존 답변으로 추가 질문이 불필요한 이유 또는 기록된 결정을 범위·인수 조건에 어떻게 반영했는지 요약합니다. 자리표시자 요약으로 완료하지 않습니다.
+## 인수 기준
 
-질문은 [decisions.md](decisions.md)에 실제 `## SC-01: 제목`으로 기록합니다(`###`도 허용). D001 ADR과 번호를 분리하며 OPEN 질문은 완료를 막습니다. RESOLVED·DELEGATED·DEFERRED 기록마다 구체적인 Answer, Decision, Spec Refs가 필요합니다. 각각 실제 사용자 답변, 명시적 사용자 위임과 에이전트의 선택·범위, 명시적 사용자 보류 합의와 제외 범위·후속 조치를 기록합니다. 침묵이나 시간 초과는 동의가 아닙니다.
+- **AC-01** Leement Button, Card, Dialog, ToggleGroup으로 레퍼런스의 주방 시작 화면, 크림색 플레이 보드와 사진 프레임, 셰프와 냄비가 담긴 로딩, 클리어·실패 결과를 만든다. 로고, 마스코트, 배경은 ImageGen으로 만들고 실제 목표 사진은 오늘의 게시 문제에서 표시한다. 모바일에서도 태그 전체와 제출 버튼을 사용할 수 있다.
+- **AC-02** 각 슬롯 후보 전체를 항상 펼쳐 놓고 하나씩 선택한다. 기록에서 슬롯별 정오답과 이전 요리 비교를 읽을 수 있다. 서버의 시도 세 번, 정답 잠금·복구 및 공유를 연결한다. 순차 등장과 버튼 누름·복귀는 Motion으로 구현하고 동작 줄이기를 적용한다. 생성 중에는 대기 상태를 보이고 종료 시 별점·정답·두 장 비교를 제공한다.
+- **AC-03** 슬롯 다섯 개의 이름을 요리마다 발급한다. 후보 그룹은 동일한 가시적 역할에서 대체할 수 있고 정답 하나가 사진에서 근거로 식별돼야 한다. 현행 정답 1개와 오답 4개를 적용한다. 초안 예시는 햄버거, 면, 디저트, 국물 요리를 포함한다.
+- **AC-04** 구조화된 출제 지시문에 좋은 태그와 피할 태그, 그럴듯한 오답 기준, 단일 슬롯 교체 검사와 블라인드 3회 검수를 명시한다. 영어 태그 조합은 정답과 유저 이미지에 같은 규칙을 적용한다. 그릇·조명·품질은 음식 태그에서 제외한다.
 
-먼저 사실을 조사하고 제품·범위·인수 조건·호환성에 관한 독립적인 선택을 한 번에 clarificationPolicy.maxQuestionsPerRound개까지(설정 workflow.specClarification.maxQuestionsPerRound, 기본 3) 선택지·권고안·장단점과 함께 질문합니다. 필요한 답변을 기다린 뒤 종속 질문을 이어가며 기존 답변을 재사용하고 일상적인 구현 세부사항은 묻지 않습니다. 답변과 인수 조건은 같은 턴에 반영합니다. 새 범위·동작의 중대한 변경은 관련 선택을 다시 열고 Pending으로 되돌립니다. 질문 중 HTML 보고서는 초안이며 기존 Spec 승인 전에 갱신합니다. 리뷰 maxRounds로 질문을 자동 완료하지 않습니다.
+## 검토 자료
 
----
-
-## 변경 전후 비교
-
-- **비교 보고서**: [As-Is / To-Be](artifacts/change-report.html)
-- Spec 검토 전에 보고서를 작성하고 함께 제시합니다. 작성 기준은 `npx lee-spec-kit docs get create-feature --json`을 따릅니다.
-- 같은 사용자 시나리오를 기준으로 현재 상태와 변경 후 동작을 비교합니다. 신규 기능이면 현재의 부재 또는 수동 대체 절차를 설명합니다.
-
-| 비교 항목 | As-Is: 현재 상태와 근거 | To-Be: 제안 동작 | 관련 요구사항 / 확인 방법 |
-| --- | --- | --- | --- |
-| {핵심 시나리오} | {현재 코드·화면·관찰 근거 또는 미확인} | {변경 후 기대 동작} | {US/FR/AC 및 검증 방법} |
-
----
-
-## 사용자 스토리
-
-### US-1: {스토리 제목}
-
-**As a** {사용자 유형}
-**I want** {원하는 것}
-**So that** {이유/가치}
-
-**Acceptance Criteria:**
-
-- [ ] (검증 조건)
-
----
-
-## 기능 요구사항
-
-### FR-1: {요구사항 제목}
-
-(상세 설명)
-
----
-
-## 비기능 요구사항
-
-- **성능**:
-- **보안**:
-
----
-
-## 관련 문서
-
-- PRD: `../../prd/`
-- PRD Refs: - (예: `PRD-FR-001`, `PRD-US-002`, `PRD-SCOPE-V1-DESKTOP-EDITOR`)
-  - 이미 원문 요구사항 문서에 정의된 ID만 적으세요. `spec.md`나 `tasks.md`에서 임의로 PRD ID를 만들지 않습니다.
-  - 레거시 요구사항 문서에 아직 PRD ID가 없다면, 먼저 원문에 ID를 backfill한 뒤 이 필드와 `tasks.md` 태스크 태그를 함께 갱신하세요.
-  - 요구사항/스코프 변경 시 PRD 문서 + 이 필드 + `tasks.md` 태스크 태그를 함께 갱신하세요.
-  - 구현 중 더 나은 사용자 동작이 발견되어 최종 요구사항이 바뀌었다면, 이를 영구적인 `[NON-PRD]` 예외로 두지 말고 PRD 업데이트로 취급하세요.
-- Design Refs: - (선택 사항, 명시적인 UI/UX 디자인 작업에만 프로젝트 루트 기준 경로 사용)
-  - Design System: - (예: `docs/designs/design-system.md`)
-  - Visual Brief: - (예: `docs/designs/<feature-visual-brief>.md`)
+- [현재 화면과 인터랙티브 HTML 후보 4개](artifacts/change-report.html)
+- [LLM 지시문과 태그 예시](artifacts/authoring-guide.html)
+- PRD Refs: `PRD-FR-001`, `PRD-FR-002`, `PRD-FR-003`, `PRD-FR-004`, `PRD-FR-005`, `PRD-FR-006`, `PRD-FR-007`, `PRD-FR-008`
+- Design Refs: `docs/designs/design-system.md`

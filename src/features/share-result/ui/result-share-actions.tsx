@@ -1,9 +1,9 @@
 "use client";
 
-import { Copy, Download } from "lucide-react";
+import { Copy, Download, Share2 } from "lucide-react";
 import { useState } from "react";
 
-import { Button } from "@/shared/ui/button";
+import { MotionButton } from "@/shared/ui/motion-button";
 import type { DailyPuzzle, PuzzleProgress } from "@/entities/puzzle";
 import { resultShareText } from "../lib/result-share";
 
@@ -44,18 +44,20 @@ export function ResultShareActions({ puzzle, progress }: { puzzle: DailyPuzzle; 
     }[imageStatus];
   return (
     <div className="foodle-result-share">
+      <div className="foodle-share-title"><Share2 aria-hidden="true" /> <span>결과 공유하기</span></div>
       <div className="foodle-share-actions">
-        <Button variant="outline" onClick={copy}>
-          <Copy aria-hidden="true" /> 결과 복사
-        </Button>
-        <Button
+        <MotionButton variant="outline" onClick={copy}>
+          <Copy aria-hidden="true" /> 결과 텍스트 복사
+        </MotionButton>
+        <MotionButton
           variant="outline"
           disabled={!hasLatestImage || imageStatus === "saving" || imageStatus === "unavailable"}
           onClick={saveImage}
         >
-          <Download aria-hidden="true" /> 이미지 저장
-        </Button>
+          <Download aria-hidden="true" /> 비교 이미지 저장
+        </MotionButton>
       </div>
+      <p className="foodle-share-preview">{text}</p>
       <div role="status">
         {copyStatus === "copied" && <p>결과를 복사했어요.</p>}
         {copyStatus === "denied" && <p>자동 복사가 막혔어요. 아래 결과를 선택해 복사해 주세요.</p>}

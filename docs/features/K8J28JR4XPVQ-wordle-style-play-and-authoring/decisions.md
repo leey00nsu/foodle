@@ -1,102 +1,72 @@
-# Decisions Log
+# 결정 기록
 
-기술 결정과 그 이유를 기록합니다.
-canonical docs surface 밖의 unmanaged docs 산출물(예: `docs/plans/*`, `docs/superpowers/*`)이 있더라도, 실제로 채택한 대안과 선택 이유는 이 파일에 다시 남겨 Feature의 결정 이력을 유지합니다.
+## 화면과 출제 초안
 
-> ADR(Architecture Decision Record)은 구현 중 내린 중요한 기술/구조 결정을 남기는 기록입니다.
-> 나중에 "왜 이렇게 만들었는지"를 추적하고, 팀 합의를 재확인하기 위해 작성합니다.
+- [레퍼런스 분석과 HTML 후보](artifacts/change-report.html)
+- [출제 지시문 초안](artifacts/authoring-guide.html)
+- 2026-11-28 KST에 원본 사이트를 브라우저의 1440px·390px 폭에서 열었다. 쌍근은 하단의 4단 자모 입력과 대사 안내, 한글 워들은 가운데 6×5 타일(390px에서 60px)과 별도 입력부, 꼬들은 도움말을 통해 6자모 조합과 채점 색의 뜻을 설명하는 구성이다. HTML에는 이 배치 원리가 Foodle의 사진·세 줄·다섯 슬롯 입력에 어떤 영향을 주는지 적었다.
+- 현재 화면은 로컬 Foodle의 모바일 캡처다. 후보는 `@leement/theme@0.3.1` 배포본의 기본 토큰과 Pretendard로 렌더링한 HTML 프로토타입이다. 브라우저에서 실제 서비스를 호출하지 않고 예제 태그로 채점한다. 실제 적용 시 기존 레지스트리의 Button, Card, Dialog, ToggleGroup과 필요한 Select·Spinner를 사용한다.
+- 기존 푸들 셰프 자산을 D안에서 재사용했다. 데모 음식 사진은 기본 제공 ImageGen으로 생성한 정적 자산이며 Leesfield 운영 생성물과 별개다. 출제 가이드의 태그 전용 규칙은 제품 프롬프트에 적용한다.
+- 세 번 제한, 슬롯당 정답 하나와 오답 네 개를 초안에 유지한다. 지난 요청의 후보 확대와 PRD에 근거해 새 표의 ‘오답 2~3개’는 예시 수로 해석했다.
+- Chromium에서 390px·1440px의 네 후보를 열고 보드, 초기 제출 비활성화, D안의 시작·조리·비교·종료, 예제 음식별 슬롯 변경과 테마 전환을 확인했다. D안은 실제 모의 두 시도를 제출하고 클립보드·다운로드 요청을 가로채 이모지 결과와 PNG 데이터까지 검사했다. 브라우저 확인에는 로컬 HTTP를 사용했다.
 
-> 형식: `DNNN: wordle-style-play-and-authoring 결정 (2026-11-28)`
-> 결정 ID는 Feature별로 독립된 번호를 사용하며 Feature ID와 관계없이 `D001`부터 시작합니다.
+## SC-01: 플레이 디자인 후보
 
-기록 원칙:
+- **Status**: RESOLVED
+- **Question**: 어떤 후보를 제품 구현의 기준으로 삼을까요?
+- **Options**: A 추리판은 시도 간 비교와 화면 밀도가 좋고 호출 위치를 처음 배워야 한다. B 재료 키보드는 후보를 모두 보여 주고 모바일 스크롤이 늘어난다. C 한 슬롯씩은 모바일에서 고르기 편하고 전체 후보 비교에 전환이 필요하다. D 셰프의 주방은 사진과 캐릭터를 강조하며 시작 동작이 한 번 추가된다.
+- **Recommendation**: A 추리판을 기본 플레이로 삼는다. D 셰프의 주방은 첨부 레퍼런스의 단계 전환과 사진·캐릭터가 중요할 때 고른다.
+- **Answer**: 사용자가 새 첨부와 같은 커스텀 UI, 시작·요리·대기·성공·실패와 펼친 태그, Motion을 직접 지정했다.
+- **Decision**: 첨부를 최종 화면 디자인으로 적용하고 드롭다운 영역은 태그 그룹으로 바꾼다.
+- **Spec Refs**: AC-01, AC-02
 
-- 새 ADR 생성에는 `npx lee-spec-kit decision add <feature-ref> --title "..." --context "..." --decision "..." --rationale "..." --evidence "..."` 사용을 우선하세요.
-- 수동 작성도 마지막 ADR 뒤에 추가해 D001 → D002 순서를 유지하세요. 문서 안내문 앞에 삽입하거나 기존 ID를 재번호화하지 마세요. 같은 결정의 재실행·검증 결과는 해당 ADR의 Trace/Evidence를 갱신하고, 새 선택이나 범위 변경일 때만 새 ADR을 만드세요.
-- 모든 ADR은 **Decision(무엇을 선택했는가)** + **Trace(어떻게 고민했고 무엇을 확인했는가)** 를 함께 남깁니다.
-- 작성 타이밍을 고정합니다.
-  - 태스크 시작(`[TODO] -> [DOING]`): `Context/Constraints`와 `Trace(초기 가설)`를 1~3줄로 먼저 기록
-  - 태스크 완료 직전(`[DOING] -> [DONE]`): `Options/Decision/Rationale`를 최종화하고 `Trace`를 보강
-  - PR 머지 후: 실제 결과/영향을 `Trace(머지 후 확인)`에 1~2줄 추가
-- 모든 ADR에는 최소 1개 이상의 **Evidence 링크**(커밋/PR/테스트 로그 중 하나 이상)를 남깁니다.
-- 디자인 시스템 변경이나 예외를 기록할 때는 영향 받는 규칙과 범위, 예외 이유, 제거 조건, 실행 가능한 정본의 동기화 영향을 함께 남깁니다.
+## SC-02: 채점 및 영어 이미지 태그에 넣을 단서 범위
 
----
+- **Status**: RESOLVED
+- **Question**: 새 표의 그릇·조명은 형식 예시로 볼까요, 실제 선택지와 이미지 태그에 넣을까요?
+- **Options**: 음식 요소만 유지하면 현행 채점과 음식 전용 프롬프트가 이어진다. 음식·그릇까지 허용하면 접시와 뚝배기처럼 보이는 단서를 더 쓰되 프롬프트와 출제 검증을 확장한다. 그릇·조명까지 허용하면 음식 외의 환경도 정답이 되며 기존 프롬프트 정책을 변경한다.
+- **Recommendation**: 음식 요소만 사용하고 조리 상태, 크기·절단 형태, 음식 색, 눈에 보이는 토핑으로 다섯 단서를 확보한다.
+- **Answer**: 이전 요청에서 생성 프롬프트에 음식 태그만 쓰고 분위기와 조명을 제외하라고 직접 지시했다. 이번 요청은 첨부의 화면 디자인과 태그 입력 방식 변경이다.
+- **Decision**: 슬롯은 음식별로 이름을 붙이고 항상 가시적인 음식 요소를 사용한다.
+- **Spec Refs**: AC-03, AC-04
 
-## 성능 개선 근거 기록
+## 데모 음식 사진 생성 프롬프트
 
-성능 개선이 목적이거나 결과에서 성능 향상을 주장하는 변경에는 해당 ADR 안에 `### Performance Evidence`를 작성합니다. 일반 변경에 빈 성능 표를 추가하지 않습니다. 아래 형식을 필요한 ADR에 복사하고 실제 측정값으로 채웁니다. 같은 결정의 재측정은 날짜·조건·원본 근거를 보존하며 해당 ADR에 추가합니다. 최초 As-Is와 과거 결과를 최신 수치로 덮어쓰지 않습니다.
+Create one square contact sheet containing four separate original photorealistic food images in a perfectly even 2 by 2 grid, with each square image filling its entire quadrant and no gutters, frames, collage boundaries beyond the contact seams, text or logos. These will be cropped into individual thumbnails in a Korean cooking deduction web game prototype. Consistent simple neutral gray tabletops and framing, food takes up most of each quadrant with small margin. Upper left quadrant: a cheeseburger clearly showing a domed golden sesame bun, one thick grilled dark brown beef patty, melting orange cheddar, ruffled green lettuce, and a bright opaque red tomato sauce visible as a distinct stripe or drip. Upper right quadrant: a nearly matching burger at the same distance with a smooth plain bun, the same single grilled beef patty and the same ruffled green lettuce, pale melted mozzarella, and a distinct creamy ivory sauce visibly dripping. Lower left quadrant: a white plate centered with long round spaghetti, deep red tomato sauce, sliced browned mushrooms, bright whole green basil leaves and a scattering of thin white parmesan shavings, three-quarter overhead view. Lower right quadrant: a Korean bingsu bowl centered with bright white finely shaved milk ice, chunky ruby red halved strawberries, small black chocolate crumbs, small round white sticky rice cakes and visible red strawberry syrup drizzle, three-quarter overhead view. Each food is cleanly separated from the other three quadrants. Colorful convincing edible textures. No people, cutlery, text, ingredients outside the food, or graphic styling.
 
-1. **구현 전**: Spec의 성능 요구사항과 연결할 지표·단위·개선 방향·목표·허용할 부작용을 정하고 Plan의 Verification Contract에 측정 절차를 기록합니다. 승인된 범위에서 변경 전 기준선을 먼저 측정합니다. 기존 실행 환경에서 실행할 수 없으면 그 이유와 확보 가능한 이전 로그의 출처를 기록합니다. 구현 후의 값으로 과거 기준선을 추정하지 않습니다.
-2. **측정 조건**: 전후 각각의 측정 일시·시간대, 코드 commit SHA와 미커밋 diff 식별자(해당 시), 벤치마크 도구·스크립트 버전, 재현 명령·작업 디렉터리·비밀정보를 제외한 설정을 남깁니다. 하드웨어·CPU/메모리·OS·런타임·의존성·배포 설정, 데이터셋의 식별자·크기·seed, 요청 패턴·동시성·부하·측정 시간, 캐시 cold/warm·워밍업·반복 횟수·표본 수·집계 방식을 기록합니다. 성능에 영향을 줄 수 있는 조건 차이는 명시합니다.
-3. **구현 후**: 같은 시나리오·지표 정의·환경·부하·도구로 재측정합니다. 시나리오나 cold/warm 결과를 섞지 않고 행 또는 표를 나눕니다. 지표에 맞게 median/p95/p99·최솟값/최댓값·표준편차·신뢰구간 등 실제로 계산한 분포·편차를 함께 남기고 표본 수를 명시합니다. 측정하지 않은 통계값을 만들지 않습니다. 속도 외에 오류율·정확성·CPU·최대 메모리·비용 등 관련 부작용도 확인합니다.
-4. **계산과 판정**: 절대 변화량은 `After - Before`, 상대 변화율은 `(After - Before) / Before × 100`으로 기록합니다. 값이 낮을수록 좋은 지표의 개선율은 `(Before - After) / Before × 100`, 높을수록 좋은 지표는 `(After - Before) / Before × 100`이며, 개선율 양수는 개선·음수는 회귀입니다. 0 또는 누락된 기준선의 상대값은 `N/A`와 이유를 적습니다. 퍼센트 지표는 `%` 상대 변화와 `pp` 차이를 구분합니다. 잡음 범위의 차이, 비교 불가능한 조건, 회귀·목표 미달을 그대로 설명하고 모든 변화를 해당 코드 변경의 효과로 단정하지 않습니다.
-5. **근거와 전달**: 재현에 필요한 비밀정보 없는 원본 로그·실행별 수치·프로파일·사용한 임시 스크립트/설정은 실제 활성 Feature의 `artifacts/performance/`에 필요한 만큼 보존하고 ADR에서 상대경로로 연결합니다. 기존 프로젝트 벤치마크 코드에는 경로와 revision을 연결하며 새 영구 벤치마크·테스트는 승인된 Verification Contract 범위에서만 추가합니다. `artifacts/change-report.html`에는 같은 수치와 ADR 링크를 요약하고 목표·실측·미측정을 구분합니다. 주 에이전트가 ADR과 보조 산출물을 저장하며 worker는 기존 쓰기 계약 안에서 측정하고 명령·조건·결과·근거 파일 위치를 전달합니다.
+## 실제 화면 자산 생성 프롬프트
 
-추후 추세 비교에는 `api.search.latency.p95`처럼 Feature ID와 무관한 안정적인 지표 키와 시나리오·통계 정의를 사용합니다. 정의·환경·데이터가 달라지면 같은 시계열처럼 합치지 않고 구분합니다. 여러 변경의 개선율을 단순 합산하지 않습니다. `decision add`는 기본 ADR을 만들므로 생성 후 해당 ADR에 아래 성능 항목을 보완합니다.
+기본 제공 ImageGen을 사용했다. 모든 요청에서 사용자가 제공한 최종 화면은 시각 참조로 사용했다.
 
-**가상 계산 예시 — 이 저장소의 실측이 아닙니다:** p95 지연 420 → 250 ms는 절대 변화 -170 ms, 상대 변화율 -40.48%, 개선율 +40.48%입니다. 처리량 120 → 180 req/s는 +60 req/s와 개선율 +50%이며, 동시에 최대 메모리 220 → 250 MiB라면 메모리 회귀 +30 MiB도 기록합니다.
+### kitchen
 
-다음 예시의 값은 형식 안내입니다. 실행 증거가 없는 `미측정`이나 `비교 불가`를 완료된 개선으로 표현하지 않습니다. 측정 불가 이유·누락 조건·해결 방법과 실제 후속 작업(필요 시)을 기록합니다. 배포 후 측정이 필요한 경우 개발 환경 수치와 분리하고, 실제 운영 검증 전에는 운영 개선이 확인됐다고 쓰지 않습니다. 이 지침은 기록·리뷰 기준이며 새 자동 벤치마크 실행기나 workflow 승인 게이트를 추가하지 않습니다.
+Use case illustration-editorial. Reference attachment is the Foodle design's art direction. Generate ONLY the background plate behind the upper-left game screen: a cozy warmly lit bakery kitchen, cream ceramic tiled wall, soft blurred wood shelves and hanging copper cookware around the edges, leafy vine and warm pendant lamp at the upper left, pink and ivory gingham countertop cloth running across the lower 26 percent. View straight on, square composition, warm caramel and cream, polished soft stylized 3D illustration with photographic depth and gentle shadows, center intentionally quiet as game interface will cover it. No text, no UI, no logo, no labels, no poodle, no food, no plates in foreground, no frames. One immersive continuous background art for Foodle.
 
-```markdown
-### Performance Evidence
+### chef
 
-- **Requirement / Scenario**: {성능 요구사항·사용자 시나리오·측정 경계}
-- **Goal / Guardrails**: {목표와 허용 가능한 오류율·정확성·자원·비용 조건}
-- **Status**: {측정 완료 / 미측정 / 비교 불가와 이유}
-- **Before Run**: {일시·시간대, 코드 SHA/diff, 도구·스크립트 revision}
-- **After Run**: {일시·시간대, 코드 SHA/diff, 도구·스크립트 revision}
-- **Environment / Workload**: {전후 환경·데이터·부하·캐시 조건 및 차이}
-- **Reproduce**: {cwd, 전후 실행 명령, 비밀정보 없는 설정}
-- **Sampling / Statistics**: {워밍업·반복·표본 수·집계·편차·제외한 실행과 이유}
+Use case illustration-editorial. Image 1 is the Foodle reference and character model. Create a single transparent contact sheet exactly TWO BY TWO equal square quadrants, with four isolated sticker illustrations of the same apricot poodle chef shown in this reference: warm cream face and curly apricot ears, bold dark chocolate outlines, oversize white chef hat, red neckerchief, clean kawaii commercial Korean mobile game style, subtle warm shading. Upper left full-body hero mascot standing and winking while holding a gray cooking spatula, small white apron with a simple brown paw print. Upper right waist-up happy chef peeking with paws and waving, no cookware. Bottom left chef with eyes closed stirring a big open red-orange pot on a small countertop burner, orange flame with two small steam curls, tomato and cheese and bowl of greens on the counter, closely follow the reference loading vignette, horizontal composition contained within its quadrant. Bottom right disappointed but determined chef with raised spoon and a soft smile, no tears, chest up. Ensure fully transparent outside all four stickers with generous padding and empty edges; no elements across quadrant boundaries. No text, no mockup, no border, no guide lines, no scenery.
 
-| 지표 / 시나리오 / 통계 | 단위 | 개선 방향 | Before (실측) | After (실측) | 절대 변화 | 상대 변화율 (%) | 개선율 (%) | 목표 / 판정 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| {지표} | {단위} | {낮을수록 / 높을수록} | {값} | {값} | {After-Before} | {값 또는 N/A} | {값 또는 N/A} | {목표 달성·회귀·불확실} |
+### logo
 
-- **Side Effects / Limitations**: {오류율·정확성·자원·비용·측정 잡음·조건 차이·인과 해석 한계}
-- **Evidence**: [Before 원본](artifacts/performance/before.json), [After 원본](artifacts/performance/after.json) — 실제 보존 파일에 맞게 변경
-- **Conclusion / Follow-up**: {확인된 효과·미확인 범위·필요한 후속 검증}
-```
+Use case logo-brand. Reference Image 1 belongs to the Foodle design and the top-left logo is the reference. Deliver just that game's transparent playful stacked logo as an isolated high-resolution game asset. Top line exact Korean word '푸들' in oversized thick cream-colored playful rounded block letters with chocolate extrusion and a tiny white chef toque integrated atop. Bottom line exact English word 'Foodle' in bold rounded golden yellow three-dimensional letters with warm yellow gradient, subtle brown extrusion, a paw detail centered inside one o if room permits. Thick dark-chocolate border and clean pale-cream outer sticker rim like the reference. Maintain a straight centered compact shape and readability of both words. No tagline, no extra text, no photo, no UI, no mascot, no background scene. Keep genuine transparency and tidy soft outline.
 
----
+### 로컬 검수용 비빔밥
 
-## Spec 결정 확인
+Use case photorealistic-natural. Create a square Korean beef bibimbap food photograph for the local Foodle puzzle based on its exact ingredients. A round bowl filled with steamed white short-grain rice visibly occupying the left quarter, a distinct heap of sliced grilled beef with browned edges on the right, dark green blanched spinach leaves at the top, one fried egg with bright yolk in the center, and a vivid dark red spoonful of gochujang sauce visible near the bottom. All five are distinct and easy to identify at thumbnail size. Cozy warm-toned plain restaurant table, appetizing close angle slightly above the bowl, no additional toppings, utensils, people, text or watermark. This is just a locally seeded demonstration photo, not a generation prompt for game sessions.
 
-질문은 첫 ADR 추가 시에도 보존되도록 D001 ADR 섹션 앞에 기록합니다. 실제 `## SC-01: 제목`(`###`도 허용)을 사용하고 D001 번호와 독립적으로 SC-02부터 이어갑니다. 아래 fenced 예시는 안내일 뿐 seed의 실제 OPEN 질문이 아닙니다. 실제 질문이 있을 때만 fence 밖으로 복사합니다. 두 언어 모두 필드명과 상태 값은 영문 그대로 유지합니다.
+웹 자산은 `public/foodle-art/`와 `public/fixture-target.svg`에 저장했다. 배경과 로고를 WebP로 정리하고 셰프는 투명 영역을 유지한 네 장으로 분리했다. 검수 이미지의 URL은 기존 로컬 픽스처와 호환된다.
 
-Status 값은 OPEN | RESOLVED | DELEGATED | DEFERRED입니다. OPEN은 Spec 결정 확인 완료를 막습니다. 모든 종결 기록의 Answer, Decision, Spec Refs에는 자리표시자가 아닌 구체적인 내용이 필요합니다. RESOLVED는 실제 사용자 답변과 그에 따른 결정을 기록합니다. DELEGATED는 사용자의 명시적 위임과 에이전트가 내린 선택·적용 범위를 기록합니다. DEFERRED는 사용자의 명시적 보류 합의, 제외 범위와 구체적인 후속 조치를 기록하고 Spec Refs로 해당 범위·인수 조건을 연결합니다. 침묵·기본값·시간 초과·리뷰 maxRounds 소진을 동의로 간주하지 않습니다.
 
-질문 전에 사실을 조사하고 기존 답변을 재사용합니다. 제품·범위·인수 조건·호환성에 관한 독립적인 선택을 한 번에 clarificationPolicy.maxQuestionsPerRound개까지(설정 workflow.specClarification.maxQuestionsPerRound, 기본 3) 선택지·권고안·장단점과 함께 질문하고 필요한 답변을 기다린 뒤 종속 질문을 이어갑니다. 일상적인 구현 세부사항은 묻지 않습니다. 답변과 Spec 범위·인수 조건은 같은 턴에 반영합니다. 새 범위·동작의 중대한 변경은 관련 선택을 다시 열고 이전 답변을 이력으로 보존하며 Spec의 Clarification Status를 Pending으로 되돌립니다. 모든 기록이 유효한 종결 상태이고, 질문이 불필요한 이유나 결정 반영 내용을 실질적으로 설명하는 Spec의 Clarification Summary가 있을 때만 Complete로 바꿉니다.
+## 구현 검증
 
-```markdown
-## SC-01: {제품 또는 범위 선택}
+- [구현 화면 캡처](artifacts/change-report.html)에는 시작·태그·조리 중·성공·실패가 있다. Chromium 1440px/390px에서 화면을 검증했다.
+- 다섯 그룹의 25개 버튼, Motion의 포인터 누름과 복귀 계산값, 로컬 목표 사진 표시, 시도 사진 비교와 새로고침 시 서버 정답 잠금 복원, 성공 별 두 개, 세 번째 오답 후 별 없음과 정답 공개를 확인했다.
+- 생성 및 게임 응답은 목을 사용했다. 실제 공급자 생성을 호출하지 않았다. 클립보드와 다운로드를 가로채 이모지 두 행과 PNG 출력 바이트를 확인했다.
+- 설계의 조리 진행률 대신 응답이 올 때까지 상태 문구와 진행 표시를 쓴다. 결과의 노란 버튼은 비교 PNG 저장을 실행한다. 항상 펼친 태그와 세 번 기회는 기존 플레이 규칙을 따른다.
 
-- **Status**: OPEN
-- **Question**: {사용자 입력이 필요한 선택}
-- **Options**: {대안과 각 장단점}
-- **Recommendation**: {권고안과 이유}
-- **Answer**: -
-- **Decision**: -
-- **Spec Refs**: -
-```
+### 독립 코드 검토 반영
 
----
-
-## D001: wordle-style-play-and-authoring 결정 (2026-11-28)
-
-- **Context**: 문제 상황 또는 배경
-- **Constraints**: 제약 조건 (시간/기술/운영/호환성)
-- **Options**: 고려한 대안들
-- **Decision**: 최종 선택
-- **Rationale**: 선택 이유
-- **Trace**:
-  - **DOING 시작 시점**: 초기 판단/가설
-  - **DONE 전 확정 시점**: 선택 근거 최종화
-  - **머지 후 확인**: 실제 결과/영향
-- **Evidence**:
-  - **Commit**: 커밋 해시 또는 링크
-  - **PR**: PR 링크
-  - **Test/Log**: 테스트 결과/로그/스크린샷 경로
-- **Consequences**: 결과 및 영향 (선택사항)
+- 키보드 초점을 커스텀 버튼 그림자와 별도로 표시한다. 이전 오답이 선택됐을 때의 스타일을 따로 지정하고 세로 태그는 방향키 위·아래로 이동한다. 브라우저에서 이전 오답 태그의 초점·선택 색 변화에 통과했다.
+- 목표·결과 사진의 전체 영역을 보존하고 긴 한글 슬롯명을 줄바꿈한다. 실행 중 목표와 결과의 이미지 맞춤 방식, 1440px·390px 결과 창의 60자 라벨을 확인했다.
+- 출제 응답과 저장 레시피의 공용 태그 합성에서 조명, 장식용 그릇, 품질 표현 사례를 거부한다. 음식명인 흰밥 덮밥과 시각적 조리 상태는 유지하는 회귀 검사를 추가했다. 키와 정상 영문 태그의 순서에는 변화가 없다.
+- 조리 중 브라우저에서 동작 줄이기 환경을 켰을 때 셰프와 대기 표시가 모두 멈췄다. 접수 응답이 끊긴 흐름을 재실행하고 같은 UUID 결과가 한 번만 시도 이력에 남는 것을 확인했다.

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { authoringDateSchema, defaultAuthoringDate, parseAuthoredRecipe } from "@/server/authoring/recipe-contract";
 import { OpenAIRecipeClient, readOpenAIRecipe } from "@/server/authoring/openai-recipe";
+import { composeFoodTagPrompt } from "@/server/generation/food-tag-prompt";
 import { authoredAnswerPrompt, authoredPayload, completedRecipe } from "../fixtures/authored-puzzle";
 
 describe("authored daily puzzle", () => {
@@ -20,6 +21,82 @@ describe("authored daily puzzle", () => {
     expect(JSON.stringify(parsed.publicData)).not.toContain("steamed white rice");
   });
 
+  it("sends the food-specific authoring and review instructions with the strict 5×5 response schema", async () => {
+    vi.stubEnv("OPENAI_API_KEY", "unit-test-only");
+    try {
+      const request = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
+        Response.json(completedRecipe()));
+      const client = new OpenAIRecipeClient(request);
+      const recipe = await client.create("gpt-6-luna", "2032-06-11", ["김치찌개"], new AbortController().signal);
+
+      expect(request).toHaveBeenCalledOnce();
+      const [url, init] = request.mock.calls[0];
+      expect(url).toBe("https://api.openai.com/v1/responses");
+      const body = JSON.parse(String(init?.body));
+      expect(JSON.parse(body.input)).toEqual({ puzzleDate: "2032-06-11", recentMenuNames: ["김치찌개"] });
+      expect(body.text.format).toMatchObject({
+        type: "json_schema",
+        strict: true,
+        schema: {
+          required: ["menuName", "slots"],
+          properties: {
+            slots: {
+              minItems: 5,
+              maxItems: 5,
+              items: {
+                required: ["label", "options", "answerIndex"],
+                properties: {
+                  options: {
+                    minItems: 5,
+                    maxItems: 5,
+                    items: { required: ["label", "foodTag"] },
+                  },
+                  answerIndex: { type: "integer", minimum: 0, maximum: 4 },
+                },
+              },
+            },
+          },
+        },
+      });
+      for (const rule of [
+        "food-specific slot roles", "one correct choice and four plausible distractors",
+        "burger: bun", "pasta: noodle shape", "bingsu: shaved ice base", "stew: broth",
+        "same visible role", "fusilli spirals", "clue the player can point to in the target photo",
+        "short English food phrase", "black squid-ink bun", "toasted almond flakes",
+        "smoky aroma", "premium quality", "soft daylight", "wooden tabletop", "white ceramic bowl",
+        "just its own slot", "keep the other four choices fixed", "same model, seed, and output settings",
+        "revise only that slot", "independent blind reviewer", "only the target photo and public Korean slot labels and choices",
+        "Keep the answer key, menu name, English tags, and prompt hidden", "at most three guesses",
+      ]) {
+        expect(body.instructions).toContain(rule);
+      }
+      expect(recipe.generationPrompt).toBe(authoredAnswerPrompt);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("uses the shared slot-ordered food prompt when one choice changes", () => {
+    const { generationPrompt, publicData, answerRecipe, optionPrompts } = readOpenAIRecipe(completedRecipe());
+    const choices = answerRecipe.slots.map(({ slotId, optionId }) => ({
+      slotId,
+      optionId: slotId === "slot-4" ? "option-4" : optionId,
+    }));
+
+    expect(generationPrompt).toBe(authoredAnswerPrompt);
+    expect(composeFoodTagPrompt(publicData.slots, choices.reverse(), optionPrompts))
+      .toBe("steamed white rice, sliced beef, blanched spinach, dark soy sauce, a fried egg");
+  });
+
+  it.each(["light soy sauce", "smoked paprika flakes", "golden-brown seared crust", "white rice bowl"])(
+    "accepts the food phrase %s",
+    (foodTag) => {
+      const input = structuredClone(authoredPayload);
+      input.slots[0].options[0].foodTag = foodTag;
+      expect(parseAuthoredRecipe(input)?.optionPrompts["slot-1"]["option-1"]).toBe(foodTag);
+    },
+  );
+
   it.each([
     ["four slots", (input) => { input.slots.pop(); }],
     ["four options", (input) => { input.slots[0].options.pop(); }],
@@ -33,6 +110,9 @@ describe("authored daily puzzle", () => {
     ["golden hour", (input) => { input.slots[0].options[0].foodTag = "steamed white rice at golden hour"; }],
     ["soft focus", (input) => { input.slots[0].options[0].foodTag = "steamed white rice in soft focus"; }],
     ["camera tag", (input) => { input.slots[0].options[0].foodTag = "85mm lens"; }],
+    ["serving vessel", (input) => { input.slots[0].options[0].foodTag = "white ceramic bowl"; }],
+    ["quality descriptor", (input) => { input.slots[0].options[0].foodTag = "premium quality rice"; }],
+    ["studio illumination", (input) => { input.slots[0].options[0].foodTag = "bright studio illumination"; }],
     ["numeric tag", (input) => { input.slots[0].options[0].foodTag = "85"; }],
     ["separated tags", (input) => { input.slots[0].options[0].foodTag = "rice, beans"; }],
     ["English label", (input) => { input.slots[0].options[0].label = "rice"; }],
@@ -43,6 +123,16 @@ describe("authored daily puzzle", () => {
     change(input);
     expect(parseAuthoredRecipe(input)).toBeUndefined();
     expect(() => readOpenAIRecipe(completedRecipe(input))).toThrow("openai_invalid");
+  });
+
+  it("rejects non-food tags when composing a stored recipe", () => {
+    const recipe = parseAuthoredRecipe(authoredPayload)!;
+    const choices = recipe.answerRecipe.slots.map(({ slotId, optionId }) => ({ slotId, optionId }));
+    const { slotId, optionId } = choices[0];
+    for (const nonFood of ["white ceramic bowl", "premium quality", "bright studio illumination"]) {
+      recipe.optionPrompts[slotId][optionId] = nonFood;
+      expect(composeFoodTagPrompt(recipe.publicData.slots, choices, recipe.optionPrompts)).toBeUndefined();
+    }
   });
 
   it("requires one completed output text and rejects refusal and malformed output", () => {

@@ -8,13 +8,36 @@ const { $schema: _schemaVersion, ...recipeSchema } = z.toJSONSchema(authoredReci
   target: "draft-7",
 });
 
-const instructions = [
-  "Author one Korean daily food puzzle. Return exactly five distinct slots, each with five distinct choices and one 0-based answerIndex.",
-  "Use Korean for menuName, slot labels and choice labels. Keep the menu name out of the public labels. Use one short English food tag per foodTag containing only food, ingredient, cooking method, sauce, or topping words.",
-  "Never include photographic style, camera, lighting, angle, background, or mood in any choice tag.",
-  "Make all five answers visibly distinguishable in one finished dish. Choose options that differ in shape, color, or visible texture. Reject near-identical pairs such as white sandwich bread and milk bread, or two brown sauces. Leave out hidden ingredients, synonyms, and subtle flavor or recipe differences.",
-  "Vary answer positions across slots. Avoid the recently used menu names in the input, including near-duplicates.",
-].join(" ");
+const instructions = `Author one Korean daily food puzzle.
+Choose five distinct, food-specific slot roles based on what is visible in the finished dish.
+Return exactly five distinct choices per slot: one correct choice and four plausible distractors, with one 0-based answerIndex.
+Vary answer positions across slots and avoid the recently used menu names in the input, including near-duplicates.
+
+Adapt the slot roles to the dish. Example roles for a burger: bun, patty, cheese, vegetable layer, sauce.
+For pasta: noodle shape, sauce, protein, vegetable, garnish.
+For bingsu: shaved ice base, main topping, crunchy topping, drizzle, finishing garnish.
+For stew: broth, main ingredient, vegetable, add-in, garnish.
+
+Each distractor must plausibly replace the correct choice in the same visible role and still belong in that dish.
+For a pasta noodle-shape slot, rigatoni tubes, fusilli spirals, farfalle bows, spaghetti strands, and conchiglie shells are interchangeable but visibly distinct.
+Give each correct choice a clue the player can point to in the target photo, such as the food's color, shape, surface texture, or visible cooking result.
+Avoid near-identical choices such as white sandwich bread and milk bread or two similar brown sauces.
+
+Use Korean for menuName, slot labels, and choice labels. Keep the menu name out of the public labels.
+Use one short English food phrase per foodTag describing the visible ingredient, cooking result, sauce, or topping.
+Good phrases include black squid-ink bun, green pesto coating, red strawberry slices, toasted almond flakes, and milky white broth.
+Exclude taste, aroma, hidden ingredients, and quality claims such as delicious, smoky aroma, hidden pinch of salt, and premium quality.
+Exclude non-food details such as overhead shot, soft daylight, wooden tabletop, rustic mood, and white ceramic bowl.
+
+Before returning the draft, substitute each distractor into just its own slot and keep the other four choices fixed.
+The substitution should change only that slot's visible clue and leave a coherent dish.
+For image review, compare with the same model, seed, and output settings.
+If the difference is ambiguous, revise only that slot and recheck the substitution.
+
+Before publication, an independent blind reviewer should get only the target photo and public Korean slot labels and choices.
+Give per-slot correctness feedback after each guess. Keep the answer key, menu name, English tags, and prompt hidden.
+The reviewer must solve the puzzle in at most three guesses and identify the visible clues.
+Revise any ambiguous slot and repeat the review before publishing.`;
 
 const responseEnvelope = z.object({
   status: z.string(),

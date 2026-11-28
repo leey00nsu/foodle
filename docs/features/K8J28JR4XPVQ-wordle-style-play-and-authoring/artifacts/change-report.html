@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ko" data-lm-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Foodle 플레이 디자인 후보</title>
+  <link rel="stylesheet" href="assets/leement-theme.css">
+  <link rel="stylesheet" href="assets/prototype.css">
+  <script defer src="assets/demo-dishes.js"></script>
+  <script defer src="assets/prototype.js"></script>
+  <style>.reference-grid img { width: 100%; height: auto; display: block; border-radius: var(--lm-radius-md); }</style>
+</head>
+<body>
+  <div class="review-shell">
+    <header class="overview">
+      <nav class="overview-nav" aria-label="검토 문서"><span>Foodle</span><div><a href="#references">레퍼런스 분석</a><a href="#authoring">출제 가이드</a></div></nav>
+      <h1>플레이 디자인 후보</h1>
+      <p class="lead">목표 사진을 보고, 다섯 가지 단서를 골라, 세 번 안에 요리를 맞힙니다.</p>
+    </header>
+
+    <section class="analysis" aria-label="확정한 디자인 방향">
+      <h2>적용할 디자인 · 푸들 셰프의 주방</h2>
+      <div class="reference-grid">
+        <article><h3>시작</h3><p>크림 타일과 체크 식탁 위에 큰 로고, 셰프, 오늘의 사진과 노란 시작 버튼을 놓는다.</p></article>
+        <article><h3>플레이</h3><p>왼쪽에 액자형 사진, 오른쪽에 남은 시도를 두고 아래에 파스텔 태그 그룹을 항상 펼친다.</p></article>
+        <article><h3>조리 중</h3><p>어두운 배경 포털에 요리하는 셰프와 대기 상태를 보여 준다.</p></article>
+        <article><h3>종료</h3><p>클리어 또는 실패, 별점, 두 사진, 정답과 공유가 한 화면에 모인다.</p></article>
+      </div>
+      <p>프로덕션 빌드를 Chromium에서 확인했다. 생성과 채점은 화면별 재현을 위한 모의 응답을 사용했다.</p>
+      <div class="reference-grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))">
+        <article><h3>시작</h3><img src="assets/verified-start.webp" alt="주방과 셰프 및 큰 Foodle 로고가 있는 시작 화면" loading="lazy"></article>
+        <article><h3>요리</h3><img src="assets/verified-play.webp" alt="목표 사진과 다섯 종류의 펼친 태그가 있는 화면" loading="lazy"></article>
+        <article><h3>조리 중</h3><img src="assets/verified-cooking.webp" alt="풀이 화면 위에 냄비와 셰프가 표시된 생성 대기 창" loading="lazy"></article>
+        <article><h3>클리어</h3><img src="assets/verified-clear.webp" alt="별점, 두 요리와 정답을 담은 성공 결과" loading="lazy"></article>
+        <article><h3>도전 종료</h3><img src="assets/verified-failure.webp" alt="비교 사진과 정답 레시피가 있는 모바일 실패 결과" loading="lazy"></article>
+      </div>
+      <p>아래 후보는 디자인 결정 전 기록이다.</p>
+    </section>
+    <section class="chooser" aria-label="디자인 후보 선택">
+      <div class="variants" id="variants">
+        <button class="variant" type="button" data-variant="a" aria-pressed="true"><span>A</span><strong>추리판</strong><small>칸을 눌러 재료 선택</small></button>
+        <button class="variant" type="button" data-variant="b" aria-pressed="false"><span>B</span><strong>재료 키보드</strong><small>다섯 선택 그룹을 한눈에</small></button>
+        <button class="variant" type="button" data-variant="c" aria-pressed="false"><span>C</span><strong>한 슬롯씩</strong><small>모바일에서 순서대로 선택</small></button>
+        <button class="variant" type="button" data-variant="d" aria-pressed="false"><span>D</span><strong>셰프의 주방</strong><small>푸들 셰프와 사진 중심</small></button>
+      </div>
+      <div class="preview-bar">
+        <p id="variant-note">시도표가 화면 중심에 있고, 활성 칸의 후보만 펼쳐집니다.</p>
+        <div class="preview-fields">
+          <label for="dish-select">예제 요리 <select id="dish-select"><option value="burger">햄버거</option><option value="pasta">파스타</option><option value="bingsu">빙수</option></select></label>
+          <label for="stage-select">화면 상태 <select id="stage-select"><option value="start">첫 화면</option><option value="graded">1차 채점</option><option value="cooking">조리 중</option><option value="result">성공 결과</option><option value="failed">실패 결과</option></select></label>
+          <label for="theme-select">테마 <select id="theme-select"><option value="light">라이트</option><option value="dark">다크</option></select></label>
+        </div>
+      </div>
+      <div id="game" class="game" data-mode="a"></div>
+      <noscript>상호작용 예시를 보려면 브라우저에서 JavaScript를 허용해 주세요.</noscript>
+      <p class="demo-note">동작 예시는 로컬 데이터로 채점합니다. 예제 사진은 지정된 조합에서 표시됩니다.</p>
+      <div id="announcement" class="sr-only" aria-live="polite"></div>
+    </section>
+
+    <section class="analysis" id="references" aria-labelledby="references-heading">
+      <h2 id="references-heading">현재 화면과 후보의 차이</h2>
+      <div class="before-after">
+        <article class="comparison">
+          <h3>현재 Foodle</h3>
+          <img src="assets/current-play.webp" alt="목표 사진과 다섯 재료 선택 그룹이 순서대로 나오는 현재 Foodle 모바일 화면" loading="lazy">
+          <p>사진 아래에서 재료 그룹을 펼쳐 읽고, 채점 결과는 화면 아래 시도 이력에서 다시 확인합니다. 세이지와 종이색 테마를 적용했습니다.</p>
+        </article>
+        <article class="comparison">
+          <h3>제안 · 추리판</h3>
+          <div class="mini-board" role="img" aria-label="다섯 슬롯의 결과를 세 줄로 배열하고 첫 줄의 정오답을 표시한 모형">
+            <span>✓</span><span>×</span><span>✓</span><span>×</span><span>✓</span>
+            <span>·</span><span>·</span><span>·</span><span>·</span><span>·</span>
+            <span>·</span><span>·</span><span>·</span><span>·</span><span>·</span>
+          </div>
+          <p>같은 다섯 슬롯을 세 줄에 고정해 시도 간 차이를 바로 읽습니다. 사진 두 장과 상세 태그는 보고 싶은 행에서 확인합니다. Leement 기본 토큰으로 색과 상태를 표시합니다.</p>
+          <a href="#variants">후보에서 직접 체험</a>
+        </article>
+      </div>
+      <h2>레퍼런스에서 가져온 방식</h2>
+      <div class="reference-grid">
+        <article><h3>쌍근</h3><p>390px에서도 자모 키가 네 줄로 모이고 삭제·입력 키가 양 끝에 붙습니다. 캐릭터 대화는 첫 입력을 유도합니다. B안은 후보를 키보드처럼 묶고, D안은 셰프를 첫 행동과 상태 전환에 배치합니다.</p><a href="https://ssaangn.com/">쌍근</a></article>
+        <article><h3>한글 워들</h3><p>상단 도구, 가운데 6×5 시도판, 하단 입력부가 분리됩니다. 모바일에서도 타일 폭은 60px이고 입력이 덜 채워지면 제출이 꺼져 있습니다. A안은 다섯 슬롯 위치를 늘 같은 열에 보이고, 긴 재료 이름은 별도 후보 영역에서 읽도록 했습니다.</p><a href="https://jhlov.github.io/wordle/#/">한글 워들</a></article>
+        <article><h3>꼬들</h3><p>6자모를 6번 시도합니다. 첫 도움말은 맞는 위치·다른 위치·없는 자모를 실제 행으로 설명합니다. Foodle의 선택지는 슬롯에 고정되므로 맞힘과 틀림을 색·기호·문구로 알려 줍니다.</p><a href="https://kordle.kr/">꼬들</a></article>
+        <article><h3>첨부한 Foodle 시안</h3><p>큰 사진과 셰프가 첫 행동을 안내하고, 생성 중 화면을 거쳐 두 요리와 정답이 결과에 모입니다. D안은 이 순서를 Leement 기본 색·모서리·버튼으로 표현했습니다. 생성 상태는 대기 표시와 문구로 전달합니다.</p><a href="https://leement.leey00nsu.com/">Leement 기본 테마</a></article>
+      </div>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="디자인 후보별 선택 기준">
+        <table><thead><tr><th scope="col">후보</th><th scope="col">유리한 점</th><th scope="col">고려할 점</th></tr></thead><tbody>
+        <tr><th scope="row">A 추리판</th><td>같은 열을 따라 실패와 개선을 읽기 쉬움</td><td>처음에는 빈 칸을 눌러야 하는 방식이 낯설 수 있음</td></tr>
+        <tr><th scope="row">B 재료 키보드</th><td>모든 후보를 스크롤하며 빠르게 탐색</td><td>모바일에서는 입력 영역이 길어짐</td></tr>
+        <tr><th scope="row">C 한 슬롯씩</th><td>긴 후보 이름에 공간을 주고 한 번에 한 선택에 집중</td><td>슬롯 간 후보를 비교할 때 전환이 필요</td></tr>
+        <tr><th scope="row">D 셰프의 주방</th><td>큰 사진, 마스코트, 결과 카드로 장면 전환이 뚜렷함</td><td>첫 화면에 시작 동작이 추가됨</td></tr>
+        </tbody></table>
+      </div>
+    </section>
+
+    <section class="analysis" id="authoring" aria-labelledby="authoring-heading">
+      <h2 id="authoring-heading">출제 가이드</h2>
+      <p>슬롯의 역할은 반복해서 쓰고, 사용자에게 보이는 이름과 후보는 음식마다 정합니다. 사진 한 장에 다섯 단서가 함께 보일 때 그 메뉴를 채택합니다.</p>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="음식별 슬롯 예시">
+        <table><thead><tr><th scope="col">역할</th><th scope="col">햄버거</th><th scope="col">파스타</th><th scope="col">빙수</th><th scope="col">찌개</th></tr></thead>
+        <tbody><tr><th scope="row">베이스</th><td>패티</td><td>면 모양</td><td>얼음 베이스</td><td>국물 색</td></tr>
+        <tr><th scope="row">두 번째 구조</th><td>번</td><td>주재료</td><td>과일</td><td>주재료</td></tr>
+        <tr><th scope="row">눈에 띄는 추가 재료</th><td>치즈</td><td>소스</td><td>가루·조각</td><td>채소</td></tr>
+        <tr><th scope="row">색 또는 형태 단서</th><td>채소</td><td>잎 토핑</td><td>떡·토핑</td><td>두부 모양</td></tr>
+        <tr><th scope="row">마지막 포인트</th><td>소스</td><td>치즈 토핑</td><td>시럽</td><td>고명</td></tr></tbody></table>
+      </div>
+      <div class="tag-guides">
+        <article><h3>피해야 할 태그</h3><ul><li>맛·향만 있는 표현 <strong>매콤한, 달콤한, 트러플 향</strong></li><li>보이지 않는 식감·온도 <strong>쫄깃한, 부드러운, 뜨거운</strong></li><li>사진상 비슷한 종류 <strong>다진 소고기·돼지고기, 비슷한 두 노란 치즈</strong></li><li>품질과 연출 단어 <strong>8K, 고화질, 맛있어 보이는, 햇살, 레스토랑 분위기</strong></li></ul></article>
+        <article><h3>좋은 태그</h3><ul><li>색 <strong>녹색 바질 페스토 · 빨간 토마토 소스 · 하얀 크림 소스</strong></li><li>형태 <strong>참깨 번 · 까만 번 · 층이 보이는 크루아상</strong></li><li>겉면 상태 <strong>그릴 자국이 난 패티 · 울퉁불퉁한 튀김옷 · 분홍색 생연어 조각</strong></li><li>한 후보에는 눈에 보이는 단서 하나를 넣습니다.</li></ul></article>
+      </div>
+      <p>오답도 같은 요리에 들어갈 법한 후보로 구성합니다. 후보를 하나만 바꿨을 때 사진에서 달라져야 할 단서가 하나인지 검수합니다. 현행 음식 태그 규칙을 적용한 후보에서는 그릇, 배경, 조명은 채점과 이미지 프롬프트에서 제외했습니다.</p>
+      <p><a href="authoring-guide.html">LLM 지시문 초안과 검수 예시 열기</a></p>
+    </section>
+  </div>
+</body>
+</html>

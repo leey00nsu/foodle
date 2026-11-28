@@ -6,7 +6,7 @@ export function DishImage({ src, alt, priority }: { src?: string; alt: string; p
   const [broken, setBroken] = useState(false);
 
   return (
-    <div className="foodle-dish-frame">
+    <span className="foodle-dish-frame">
       {src && !broken ? (
         <Image
           src={src}
@@ -18,11 +18,11 @@ export function DishImage({ src, alt, priority }: { src?: string; alt: string; p
           onError={() => setBroken(true)}
         />
       ) : (
-        <p className="foodle-image-empty">
+        <span className="foodle-image-empty">
           <ImageOff size={20} aria-hidden="true" />
           {broken ? "이미지를 불러오지 못했어요" : "저장된 이미지가 없어요"}
-        </p>
+        </span>
       )}
-    </div>
+    </span>
   );
 }

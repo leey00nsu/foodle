@@ -1,242 +1,278 @@
 "use client";
 
-import { CalendarDays, ChefHat, Check, Flame, LockKeyhole, RotateCw, Utensils, X } from "lucide-react";
+import {
+  ArrowLeft, CalendarDays, ChefHat, Check, CookingPot, Drumstick, Flame, Heart,
+  IceCreamBowl, Leaf, LockKeyhole, Play, RotateCw, Sandwich, SlidersHorizontal, Sparkles,
+  Target, Utensils, X,
+} from "lucide-react";
 import Image from "next/image";
+import { MotionConfig, motion } from "motion/react";
+import { useReducedMotionPreference } from "@/shared/lib/use-reduced-motion-preference";
+import { useState } from "react";
 
-import type { PuzzleProgress } from "@/entities/puzzle";
+import type { DailyPuzzle, PuzzleProgress } from "@/entities/puzzle";
 import { correctSelections, LOAD_ERROR, useFoodleGame, usePlaySession } from "@/features/play-puzzle";
-import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
+import { MotionButton } from "@/shared/ui/motion-button";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/shared/ui/toggle-group";
 
 import { AttemptHistory } from "./attempt-history";
 import { DishImage } from "./dish-image";
-import { HelpDialog, ResultDialog } from "./play-dialogs";
+import { CookingDialog, HelpDialog, ResultDialog } from "./play-dialogs";
+import { Reveal } from "./play-motion";
 
-const dateFormatter = new Intl.DateTimeFormat("ko-KR", {
-  timeZone: "UTC",
-  year: "numeric",
-  month: "long",
-  day: "numeric",
-  weekday: "short",
-});
+const dateFormatter = new Intl.DateTimeFormat("ko-KR", { timeZone: "UTC", month: "long", day: "numeric" });
+const MotionTag = motion.create(ToggleGroupItem);
 
-function Chef({ cooking = false }: { cooking?: boolean }) {
+function slotIcon(label: string) {
+  if (/채소|잎|과일|허브/.test(label)) return Leaf;
+  if (/얼음|빙수|크림 토핑/.test(label)) return IceCreamBowl;
+  if (/소스|양념|국물|시럽/.test(label)) return CookingPot;
+  if (/밥|면|번|빵|베이스/.test(label)) return Sandwich;
+  if (/재료|고기|패티|해산물/.test(label)) return Drumstick;
+  return Sparkles;
+}
+
+type Game = ReturnType<typeof useFoodleGame>;
+type Available = Extract<Game["screen"], { status: "available" }>;
+
+function DateTicket({ date }: { date: string }) {
   return (
-    <Image
-      className={cooking ? "foodle-chef foodle-chef--cooking" : "foodle-chef"}
-      src="/foodle-chef.webp"
-      alt=""
-      width={160}
-      height={160}
-      unoptimized
-    />
+    <span className="foodle-ticket">
+      <CalendarDays aria-hidden="true" />
+      <span>오늘의 요리 <time dateTime={date}>{dateFormatter.format(new Date(date + "T00:00:00Z"))}</time></span>
+    </span>
+  );
+}
+
+function StartScreen({ puzzle, start }: { puzzle: DailyPuzzle; start: () => void }) {
+  return (
+    <main className="foodle-page foodle-start-page">
+      <section className="foodle-start" aria-labelledby="start-title">
+        <Reveal className="foodle-start-date"><DateTicket date={puzzle.date} /></Reveal>
+        <Reveal className="foodle-start-brand" order={1}>
+          <h1 id="start-title"><Image src="/foodle-art/logo.webp" alt="푸들 Foodle" width={700} height={513} priority /></h1>
+          <p className="foodle-ribbon foodle-ribbon--intro"><Sparkles aria-hidden="true" /> AI 요리 추리 게임 <Sparkles aria-hidden="true" /></p>
+          <p className="foodle-start-copy">오늘의 요리를 보고,<br />태그를 조합해 똑같이 재현해보세요!</p>
+        </Reveal>
+        <Reveal className="foodle-start-chef" order={2}>
+          <Image src="/foodle-art/chef-welcome.webp" alt="" width={450} height={561} priority />
+        </Reveal>
+        <Reveal className="foodle-start-sample" order={3}>
+          <figure><DishImage key={puzzle.targetImageUrl} src={puzzle.targetImageUrl} alt="오늘의 목표 요리" priority /></figure>
+        </Reveal>
+        <Reveal className="foodle-start-action" order={4}>
+          <MotionButton className="foodle-cta foodle-cta--gold" onClick={start} size="lg"><Play fill="currentColor" aria-hidden="true" /> 오늘의 요리 시작하기</MotionButton>
+        </Reveal>
+      </section>
+      <Reveal className="foodle-start-rules" order={5}>
+        <div><CalendarDays aria-hidden="true" /><p>매일 새로운 요리</p></div>
+        <div><SlidersHorizontal aria-hidden="true" /><p>다섯 가지 태그를 골라요</p></div>
+        <div><Utensils aria-hidden="true" /><p>세 번 안에 완성해요</p></div>
+      </Reveal>
+    </main>
   );
 }
 
 function AttemptsMeter({ progress }: { progress: PuzzleProgress }) {
   const total = progress.attemptsUsed + progress.remainingAttempts;
+
   return (
-    <div className="foodle-meter">
-      <span className="foodle-meter-dots" aria-hidden="true">
-        {Array.from({ length: total }, (_, index) => {
-          const attempt = progress.attempts.find(({ attemptNumber }) => attemptNumber === index + 1);
-          return (
-            <span key={index} data-state={attempt ? (attempt.success ? "success" : "used") : "open"}>
-              {attempt?.success ? <Check /> : attempt ? <X /> : <span />}
-            </span>
-          );
-        })}
+    <div className="foodle-meter" aria-live="polite">
+      <span className="foodle-hearts" aria-hidden="true">
+        {Array.from({ length: total }, (_, index) => (
+          <Heart key={index} data-open={index < progress.remainingAttempts} />
+        ))}
       </span>
-      <span className="foodle-meter-text" aria-live="polite">남은 기회 <strong>{progress.remainingAttempts}회</strong></span>
+      <span>남은 시도 <strong>{progress.remainingAttempts} / {total}</strong></span>
     </div>
   );
 }
 
-type FoodleGame = ReturnType<typeof useFoodleGame>;
+function PlayHeader({ date, streak, back }: { date: string; streak: number; back?: () => void }) {
+  return (
+    <Reveal className="foodle-header">
+      <div className="foodle-header-logo">
+        {back && <MotionButton aria-label="시작 화면" variant="ghost" size="icon-sm" onClick={back}><ArrowLeft aria-hidden="true" /></MotionButton>}
+        <Image src="/foodle-art/logo.webp" alt="푸들 Foodle" width={142} height={104} priority />
+      </div>
+      <div className="foodle-header-meta">
+        <DateTicket date={date} />
+        <span className="foodle-ticket foodle-streak"><Flame aria-hidden="true" /> <span>연속 성공 <strong>{streak}일</strong></span></span>
+        <HelpDialog />
+      </div>
+    </Reveal>
+  );
+}
 
-function PlayBoard({ screen, game }: {
-  screen: Extract<FoodleGame["screen"], { status: "available" }>;
-  game: FoodleGame;
-}) {
+function startedKey(puzzle: DailyPuzzle) {
+  return "foodle:started:" + puzzle.id;
+}
+
+function readStarted(puzzle: DailyPuzzle) {
+  try {
+    return window.sessionStorage.getItem(startedKey(puzzle)) === "yes";
+  } catch {
+    return false;
+  }
+}
+
+function PlayExperience({ screen, game }: { screen: Available; game: Game }) {
   const { puzzle } = screen.today;
   const { session, choose, submit, recheck } = usePlaySession(screen, game);
   const { selections, progress, recovery, request, error } = session;
+  const [started, setStarted] = useState(() => Boolean(progress.attemptsUsed || selections.length || recovery) || readStarted(puzzle));
   const locked = correctSelections(puzzle, progress);
-  const latestAttempt = progress.attempts.at(-1);
+  const latest = progress.attempts.at(-1);
+  const reduced = useReducedMotionPreference();
+
+  function start() {
+    setStarted(true);
+    try {
+      window.sessionStorage.setItem(startedKey(puzzle), "yes");
+    } catch {
+      // The current tab can still play.
+    }
+  }
+
+  function back() {
+    setStarted(false);
+    try {
+      window.sessionStorage.removeItem(startedKey(puzzle));
+    } catch {
+      // The current tab can still return to the start screen.
+    }
+  }
+
+  if (!started) return <StartScreen puzzle={puzzle} start={start} />;
 
   return (
-    <div className="foodle-grid">
-      <Card className="foodle-target">
-        <figure>
-          <DishImage src={puzzle.targetImageUrl} alt="오늘의 목표 요리" priority />
-          <figcaption><Utensils size={16} aria-hidden="true" /> 목표 요리</figcaption>
-        </figure>
-      </Card>
-
-      <Card className="foodle-recipe">
-        <section aria-labelledby="foodle-recipe-title">
-          <div className="foodle-recipe-head">
-            <div>
-              <h2 id="foodle-recipe-title">재료 고르기</h2>
-              <p>사진을 보고 종류별로 하나씩 골라요.</p>
-            </div>
-            <AttemptsMeter progress={progress} />
+    <main className="foodle-page foodle-play">
+      <PlayHeader date={puzzle.date} streak={game.streak} back={progress.attemptsUsed || selections.length || recovery ? undefined : back} />
+      <section className="foodle-play-hero" aria-labelledby="play-title">
+        <Reveal className="foodle-play-photo" order={1}>
+          <figure className="foodle-polaroid">
+            <DishImage key={puzzle.targetImageUrl} src={puzzle.targetImageUrl} alt="오늘의 목표 요리" priority />
+            <figcaption><Target aria-hidden="true" /> 오늘의 목표 요리</figcaption>
+          </figure>
+        </Reveal>
+        <Reveal className="foodle-play-instructions" order={2}>
+          <h1 id="play-title">이 요리를<br className="foodle-play-break" /> 재현해보세요!</h1>
+          <AttemptsMeter progress={progress} />
+          <div className="foodle-tip">
+            <Image src="/foodle-art/chef-cheer.webp" alt="" width={100} height={90} />
+            <p>사진을 보고 태그 다섯 개를 골라<br /><strong>요리하기</strong>를 눌러보세요!</p>
           </div>
-          <div className="foodle-slots">
-            {puzzle.slots.map((slot, index) => {
-              const selection = selections.find(({ slotId }) => slotId === slot.id)?.optionId;
-              const fixed = locked.some(({ slotId }) => slotId === slot.id);
-              const missed = latestAttempt?.slots.find(({ slotId, correct }) => slotId === slot.id && !correct)?.optionId;
-              const labelId = "foodle-slot-" + index;
+        </Reveal>
+      </section>
 
-              return (
-                <div className="foodle-slot" key={slot.id}>
-                  <div className="foodle-slot-heading">
-                    <h3 id={labelId}>{slot.label}</h3>
-                    {fixed && <span className="foodle-locked"><LockKeyhole aria-hidden="true" /> 맞힘 · 고정</span>}
-                  </div>
-                  <ToggleGroup
-                    aria-labelledby={labelId}
-                    className="foodle-tags"
-                    variant="outline"
-                    value={selection ? [selection] : []}
-                    onValueChange={([option]) => choose(slot.id, option)}
-                    disabled={fixed || progress.completed || Boolean(recovery)}
-                  >
-                    {slot.options.map((option) => (
-                      <ToggleGroupItem
+      <section className="foodle-recipes" aria-label="재료 고르기">
+        {puzzle.slots.map((slot, index) => {
+          const selection = selections.find(({ slotId }) => slotId === slot.id)?.optionId;
+          const fixed = locked.some(({ slotId }) => slotId === slot.id);
+          const missed = latest?.slots.find(({ slotId, correct }) => slotId === slot.id && !correct)?.optionId;
+          const labelId = "foodle-slot-" + index;
+          const Icon = slotIcon(slot.label);
+
+          return (
+            <Reveal className="foodle-slot-reveal" key={slot.id} order={3 + index}>
+              <Card className="foodle-slot" data-slot-color={index % 5}>
+                <div className="foodle-slot-heading">
+                  <Icon aria-hidden="true" />
+                  <h2 id={labelId}>{slot.label}</h2>
+                  {fixed && <span className="foodle-locked"><LockKeyhole aria-hidden="true" /> 맞힘 · 고정</span>}
+                </div>
+                <ToggleGroup
+                  aria-labelledby={labelId}
+                  className="foodle-tags"
+                  orientation="vertical"
+                  variant="outline"
+                  value={selection ? [selection] : []}
+                  onValueChange={([option]) => choose(slot.id, option)}
+                  disabled={fixed || progress.completed || Boolean(recovery)}
+                >
+                  {slot.options.map((option) => {
+                    const selected = selection === option.id;
+                    return (
+                      <MotionTag
                         type="button"
                         className="foodle-tag"
                         key={option.id}
                         value={option.id}
-                        data-fixed={fixed && selection === option.id}
-                        data-missed={!fixed && selection === option.id && missed === option.id}
-                        aria-label={selection === option.id && missed === option.id && !fixed ? option.label + ", 이전 시도에서 틀림" : undefined}
+                        data-fixed={fixed && selected}
+                        data-missed={!fixed && missed === option.id}
+                        aria-label={!fixed && missed === option.id ? option.label + ", 이전 시도에서 틀림" : undefined}
+                        whileTap={reduced || fixed || progress.completed || recovery ? undefined : { scale: 0.94, y: 2 }}
+                        transition={{ type: "spring", stiffness: 540, damping: 29 }}
                       >
-                        {fixed && selection === option.id && <Check aria-hidden="true" />}
-                        {!fixed && selection === option.id && missed === option.id && <X aria-hidden="true" />}
+                        {fixed && selected && <Check aria-hidden="true" />}
+                        {!fixed && missed === option.id && <X aria-hidden="true" />}
                         {option.label}
-                      </ToggleGroupItem>
-                    ))}
-                  </ToggleGroup>
-                </div>
-              );
-            })}
-          </div>
+                      </MotionTag>
+                    );
+                  })}
+                </ToggleGroup>
+              </Card>
+            </Reveal>
+          );
+        })}
+      </section>
 
-          <div className="foodle-actions">
-            {error && <p className="foodle-error" role="alert">{error}</p>}
-            {request && (
-              <div className="foodle-cooking" role="status">
-                <Chef cooking />
-                <div>
-                  <strong>푸들 셰프가 요리하고 있어요</strong>
-                  <p>요리가 완성되면 결과가 여기에 나타나요.</p>
-                </div>
-              </div>
-            )}
-            {progress.completed ? (
-              <>
-                <p className="foodle-selection-count" role="status">
-                  {progress.success ? "오늘의 요리를 맞혔어요." : "오늘의 도전을 마쳤어요."}
-                </p>
-                <ResultDialog puzzle={puzzle} progress={progress} />
-              </>
-            ) : recovery && !request ? (
-              <Button className="foodle-submit" size="lg" onClick={recheck}>
-                같은 제출 다시 확인 <RotateCw aria-hidden="true" />
-              </Button>
-            ) : (
-              <>
-                <p className="foodle-selection-count" role="status">
-                  {selections.length} / {puzzle.slots.length} 종류 선택 완료
-                </p>
-                <Button
-                  className="foodle-submit"
-                  size="lg"
-                  disabled={Boolean(recovery) || selections.length !== 5}
-                  onClick={submit}
-                >
-                  <ChefHat aria-hidden="true" /> {request ? "요리 중" : "요리하기"}
-                </Button>
-              </>
-            )}
-          </div>
-        </section>
-      </Card>
+      <Reveal className="foodle-actions" order={8}>
+        {error && <p className="foodle-error" role="alert">{error}</p>}
+        {progress.completed ? (
+          <ResultDialog key={latest?.submissionId} puzzle={puzzle} progress={progress} />
+        ) : recovery && !request ? (
+          <MotionButton className="foodle-cta" size="lg" onClick={recheck}><RotateCw aria-hidden="true" /> 같은 제출 다시 확인</MotionButton>
+        ) : (
+          <>
+            <MotionButton className="foodle-cta" size="lg" disabled={Boolean(request || recovery) || selections.length !== puzzle.slots.length} onClick={submit}>
+              <ChefHat aria-hidden="true" /> {request ? "요리 중" : "요리하기"}
+            </MotionButton>
+            <p role="status">{selections.length} / {puzzle.slots.length}가지 선택</p>
+          </>
+        )}
+      </Reveal>
 
-      <AttemptHistory key={latestAttempt?.submissionId} puzzle={puzzle} attempts={progress.attempts} />
-    </div>
+      <Reveal className="foodle-history-wrap" order={9}>
+        <AttemptHistory key={latest?.submissionId} puzzle={puzzle} attempts={progress.attempts} />
+      </Reveal>
+      <CookingDialog open={Boolean(request && !progress.completed)} />
+    </main>
   );
 }
 
-function BoardFallback({ status, reload }: { status: "loading" | "error" | "unavailable"; reload: () => void }) {
-  if (status === "loading") {
-    return (
-      <div className="foodle-grid" role="status">
-        <span className="sr-only">오늘의 문제를 불러오는 중</span>
-        <Skeleton className="foodle-loading-photo" />
-        <Skeleton className="foodle-loading-recipe" />
-      </div>
-    );
+function BoardFallback({ screen, reload }: { screen: Exclude<Game["screen"], Available>; reload: () => void }) {
+  if (screen.status === "loading") {
+    return <div className="foodle-page foodle-fallback" role="status"><span className="sr-only">오늘의 문제를 불러오는 중</span><Skeleton className="foodle-loading-photo" /></div>;
   }
 
-  const failed = status === "error";
+  const failed = screen.status === "error";
   return (
-    <Card className="foodle-unavailable">
-      <div className="foodle-unavailable-icon">
-        {failed ? <RotateCw aria-hidden="true" /> : <ChefHat aria-hidden="true" />}
-      </div>
-      <h2>{failed ? "문제를 불러오지 못했어요" : "오늘의 문제를 준비 중이에요"}</h2>
-      <p role={failed ? "alert" : "status"}>
-        {failed ? LOAD_ERROR : "문제가 공개되면 이곳에서 요리를 시작할 수 있어요."}
-      </p>
-      <Button variant="outline" onClick={reload}><RotateCw aria-hidden="true" /> 다시 불러오기</Button>
-    </Card>
+    <main className="foodle-page foodle-play foodle-fallback">
+      <PlayHeader date={screen.date} streak={0} />
+      <Card className="foodle-unavailable">
+        <Image src="/foodle-art/chef-retry.webp" alt="" width={100} height={108} />
+        <h1>{failed ? "문제를 불러오지 못했어요" : "오늘의 문제를 준비 중이에요"}</h1>
+        <p role={failed ? "alert" : "status"}>{failed ? LOAD_ERROR : "문제가 공개되면 이곳에서 요리를 시작할 수 있어요."}</p>
+        <MotionButton variant="outline" onClick={reload}><RotateCw aria-hidden="true" /> 다시 불러오기</MotionButton>
+      </Card>
+    </main>
   );
 }
 
 export function FoodleBoard() {
   const game = useFoodleGame();
-  const { screen, streak, reloadToday } = game;
-  const date = screen.status === "available" ? screen.today.puzzle.date : screen.status === "loading" ? "" : screen.date;
+  const { screen } = game;
 
   return (
-    <div className="foodle-shell">
-      <header className="foodle-header">
-        <div className="foodle-container foodle-header-inner">
-          <div className="foodle-brand">
-            <span className="foodle-brand-icon"><ChefHat size={20} aria-hidden="true" /></span>
-            <span>Foodle</span>
-          </div>
-          <HelpDialog />
-        </div>
-      </header>
-      <main className="foodle-container foodle-main">
-        <div className="foodle-intro">
-          <div className="foodle-intro-copy">
-            {date && (
-              <time dateTime={date} className="foodle-date">
-                <CalendarDays size={15} aria-hidden="true" />
-                {dateFormatter.format(new Date(date + "T00:00:00Z"))}
-              </time>
-            )}
-            <h1>오늘의 요리를 맞혀보세요</h1>
-            <p>사진 한 장에서 다섯 가지 재료를 찾아보세요.</p>
-          </div>
-          <div className="foodle-mascot">
-            <div className="foodle-mascot-portrait"><Chef /></div>
-            {screen.status !== "loading" && (
-              <div className="foodle-streak"><Flame size={15} aria-hidden="true" /> 연속 성공 <strong>{streak}일</strong></div>
-            )}
-          </div>
-        </div>
-        {screen.status === "available" ? (
-          <PlayBoard key={screen.today.puzzle.id} screen={screen} game={game} />
-        ) : <BoardFallback status={screen.status} reload={reloadToday} />}
-      </main>
-    </div>
+    <MotionConfig reducedMotion="user">
+      <div className="foodle-shell">
+        {screen.status === "available"
+          ? <PlayExperience key={screen.today.puzzle.id} screen={screen} game={game} />
+          : <BoardFallback screen={screen} reload={game.reloadToday} />}
+      </div>
+    </MotionConfig>
   );
 }
