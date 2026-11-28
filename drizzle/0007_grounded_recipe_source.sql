@@ -1,0 +1,1 @@
+ALTER TABLE "daily_puzzle_authoring" ADD COLUMN "recipe_source" jsonb;

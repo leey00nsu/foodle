@@ -1,6 +1,6 @@
 import { randomInt, randomUUID } from "node:crypto";
 
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
 import type { FoodleDatabase } from "@/server/db/client";
 import {
@@ -20,6 +20,7 @@ import { LEESFIELD_POLL_INTERVAL_MS, Leesfield, LeesfieldError } from "@/server/
 import { publicPuzzleSlots } from "@/server/public-puzzle-slots";
 import { toKstDate } from "@/shared/lib/kst-date";
 
+import { findAvailableRecipeSource, lockMenuReservations } from "./menu-reservation";
 import { DEFAULT_OPENAI_MODEL, OpenAIRecipeClient, OpenAIRecipeError } from "./openai-recipe";
 import {
   authoringDateSchema,
@@ -109,9 +110,16 @@ async function findPuzzle(database: FoodleDatabase, date: string) {
 }
 
 async function claimStage(database: FoodleDatabase, date: string, today: string): Promise<Claim> {
+  // The candidate query must see reservations committed while this transaction waits for the lock.
   return database.transaction(async (tx) => {
     const existing = await findPuzzle(tx, date);
-    if (existing) return { summary: summarizePuzzle(existing, existing.authoringStatus === "draft") };
+    if (existing) {
+      if (!existing.authoringStatus) {
+        await tx.update(jobs).set({ status: "occupied", puzzleId: existing.id, ...clearLease })
+          .where(and(jobFilter(date), eq(jobs.status, "pending")));
+      }
+      return { summary: summarizePuzzle(existing, existing.authoringStatus === "draft") };
+    }
 
     if (date >= today) {
       await tx.insert(jobs).values({
@@ -135,6 +143,8 @@ async function claimStage(database: FoodleDatabase, date: string, today: string)
         .where(jobFilter(date));
       return { summary: summarizePuzzle(current, false) };
     }
+    const needsSource = !job.recipe && !job.recipeSource;
+    if (needsSource) await lockMenuReservations(tx);
     const { rows: [{ nowMs }] } = await tx.execute<{ nowMs: number }>(
       sql`select (extract(epoch from clock_timestamp()) * 1000)::double precision as "nowMs"`,
     );
@@ -148,26 +158,24 @@ async function claimStage(database: FoodleDatabase, date: string, today: string)
       return { summary: summarize(job) };
     }
 
+    const recipeSource = needsSource ? await findAvailableRecipeSource(tx, job) : job.recipeSource;
+    if (needsSource && !recipeSource) {
+      await tx.update(jobs).set({ status: "failed", failure: "menu_unavailable", ...clearLease })
+        .where(jobFilter(date));
+      return { summary: { date, status: "failed", reason: "menu_unavailable" } };
+    }
+
     const leaseToken = randomUUID();
     await tx.update(jobs).set({
+      ...(needsSource ? { recipeSource } : {}),
       leaseToken,
       leaseUntil: sql`least(${jobs.deadlineAt}, ${dbAfter(leaseMs)})`,
     }).where(jobFilter(date));
-    return { lease: { ...job, leaseToken }, timeoutMs: Math.min(requestTimeoutMs, Math.ceil(remainingMs)) };
-  });
-}
-
-async function recentMenus(database: FoodleDatabase) {
-  const existing = await database.select({ name: dailyPuzzles.internalMenuName })
-    .from(dailyPuzzles).orderBy(desc(dailyPuzzles.puzzleDate)).limit(14);
-  const reserved = await database.select({ recipe: jobs.recipe })
-    .from(jobs).where(sql`${jobs.recipe} is not null and ${jobs.puzzleId} is null`)
-    .orderBy(desc(jobs.puzzleDate)).limit(14);
-  const rejections = await database.select({ drafts: jobs.rejectedDrafts })
-    .from(jobs).orderBy(desc(jobs.puzzleDate)).limit(14);
-  return [...new Set([...existing.map(({ name }) => name), ...reserved.flatMap(
-    ({ recipe }) => recipe ? [recipe.answerRecipe.title] : [],
-  ), ...rejections.flatMap(({ drafts }) => drafts.slice(-3).map(({ recipe }) => recipe.answerRecipe.title))])];
+    return {
+      lease: { ...job, recipeSource: recipeSource ?? null, leaseToken },
+      timeoutMs: Math.min(requestTimeoutMs, Math.ceil(remainingMs)),
+    };
+  }, { isolationLevel: "read committed" });
 }
 
 function failed(reason: AuthoringFailure): StageResult {
@@ -175,14 +183,14 @@ function failed(reason: AuthoringFailure): StageResult {
 }
 
 async function runStage(
-  database: FoodleDatabase,
   job: Lease,
   openai: OpenAIRecipeClient,
   signal: AbortSignal,
 ): Promise<StageResult> {
   try {
     if (!job.recipe) {
-      const recipe = await openai.create(job.openaiModel, job.puzzleDate, await recentMenus(database), signal);
+      if (!job.recipeSource) throw new Error("Missing stored authoring recipe source.");
+      const recipe = await openai.create(job.openaiModel, job.puzzleDate, job.recipeSource, signal);
       return { update: { recipe } };
     }
 
@@ -281,7 +289,7 @@ export async function advancePuzzleAuthoring(
   const targetDate = requiredDate(date ?? defaultAuthoringDate(now));
   const claim = await claimStage(database, targetDate, toKstDate(now));
   if ("summary" in claim) return claim.summary;
-  const result = await runStage(database, claim.lease, openai, AbortSignal.timeout(claim.timeoutMs));
+  const result = await runStage(claim.lease, openai, AbortSignal.timeout(claim.timeoutMs));
   return saveStage(database, claim.lease, result);
 }
 
@@ -330,6 +338,7 @@ export async function rejectPuzzleAuthoring(
     if (!job || job.status !== "draft" || !job.recipe || !job.providerRequestId) {
       throw new AuthoringInputError("draft_unavailable");
     }
+    await lockMenuReservations(tx);
     const [draft] = await tx.select().from(dailyPuzzles)
       .where(and(ownedPuzzleFilter(date, job), eq(dailyPuzzles.status, "draft"))).for("update");
     if (!draft) throw new AuthoringInputError("draft_unavailable");
@@ -338,6 +347,7 @@ export async function rejectPuzzleAuthoring(
       status: "pending",
       puzzleId: null,
       recipe: null,
+      recipeSource: null,
       startBody: null,
       providerRequestId: null,
       generationId: randomUUID(),
@@ -349,6 +359,7 @@ export async function rejectPuzzleAuthoring(
         targetImageUrl: draft.targetImageUrl,
         providerRequestId: job.providerRequestId,
         recipe: job.recipe,
+        ...(job.recipeSource ? { recipeSource: job.recipeSource } : {}),
         reason,
         rejectedAt: now.toISOString(),
       }],
@@ -373,6 +384,7 @@ export async function inspectPuzzleAuthoring(database: FoodleDatabase, input: st
     foodTags: puzzle.optionPrompts,
     generationPrompt: puzzle.generationPrompt,
     providerRequestId: job.providerRequestId,
+    ...(job.recipeSource ? { source: { id: job.recipeSource.id, sourceUrl: job.recipeSource.sourceUrl } } : {}),
   };
 }
 

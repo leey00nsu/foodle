@@ -3,14 +3,14 @@ import { describe, expect, it, vi } from "vitest";
 import { authoringDateSchema, defaultAuthoringDate, parseAuthoredRecipe } from "@/server/authoring/recipe-contract";
 import { OpenAIRecipeClient, readOpenAIRecipe } from "@/server/authoring/openai-recipe";
 import { composeFoodTagPrompt } from "@/server/generation/food-tag-prompt";
-import { authoredAnswerPrompt, authoredPayload, completedRecipe } from "../fixtures/authored-puzzle";
+import { authoredAnswerPrompt, authoredPayload, authoredSource, completedRecipe } from "../fixtures/authored-puzzle";
 
 describe("authored daily puzzle", () => {
   it("normalizes tags and derives public IDs independently of the answers", () => {
     const input = structuredClone(authoredPayload);
     const firstAnswer = input.slots[0].answerIndex;
     input.slots[0].options[firstAnswer].foodTag = "  steamed  white\t rice  ";
-    const parsed = readOpenAIRecipe(completedRecipe(input));
+    const parsed = parseAuthoredRecipe(input)!;
 
     expect(parsed.generationPrompt).toBe(authoredAnswerPrompt);
     expect(parsed.answerRecipe.slots.map((slot) => slot.optionId)).toEqual(
@@ -27,13 +27,16 @@ describe("authored daily puzzle", () => {
       const request = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
         Response.json(completedRecipe()));
       const client = new OpenAIRecipeClient(request);
-      const recipe = await client.create("gpt-6-luna", "2032-06-11", ["김치찌개"], new AbortController().signal);
+      const recipe = await client.create("gpt-6-luna", "2032-06-11", authoredSource, new AbortController().signal);
 
       expect(request).toHaveBeenCalledOnce();
       const [url, init] = request.mock.calls[0];
       expect(url).toBe("https://api.openai.com/v1/responses");
       const body = JSON.parse(String(init?.body));
-      expect(JSON.parse(body.input)).toEqual({ puzzleDate: "2032-06-11", recentMenuNames: ["김치찌개"] });
+      expect(JSON.parse(body.input)).toEqual({
+        puzzleDate: "2032-06-11",
+        recipe: { menuName: authoredSource.menuName, slots: authoredSource.slots },
+      });
       expect(body.text.format).toMatchObject({
         type: "json_schema",
         strict: true,
@@ -59,13 +62,14 @@ describe("authored daily puzzle", () => {
         },
       });
       for (const rule of [
-        "food-specific slot roles", "one correct choice and four plausible distractors",
-        "burger: bun", "pasta: noodle shape", "bingsu: shaved ice base", "stew: broth",
+        "food-specific slot roles exactly, preserving their order", "one correct choice and four plausible distractors",
+        "copy its fixed answer label and foodTag exactly",
         "same visible role", "fusilli spirals", "clue the player can point to in the target photo",
         "short English food phrase", "black squid-ink bun", "toasted almond flakes",
         "smoky aroma", "premium quality", "soft daylight", "wooden tabletop", "white ceramic bowl",
         "just its own slot", "keep the other four choices fixed", "same model, seed, and output settings",
-        "revise only that slot", "independent blind reviewer", "only the target photo and public Korean slot labels and choices",
+        "revise the distractors in that slot", "independent blind reviewer",
+        "only the target photo and public Korean slot labels and choices",
         "Keep the answer key, menu name, English tags, and prompt hidden", "at most three guesses",
       ]) {
         expect(body.instructions).toContain(rule);
@@ -77,7 +81,7 @@ describe("authored daily puzzle", () => {
   });
 
   it("uses the shared slot-ordered food prompt when one choice changes", () => {
-    const { generationPrompt, publicData, answerRecipe, optionPrompts } = readOpenAIRecipe(completedRecipe());
+    const { generationPrompt, publicData, answerRecipe, optionPrompts } = readOpenAIRecipe(completedRecipe(), authoredSource);
     const choices = answerRecipe.slots.map(({ slotId, optionId }) => ({
       slotId,
       optionId: slotId === "slot-4" ? "option-4" : optionId,
@@ -122,7 +126,21 @@ describe("authored daily puzzle", () => {
     const input = structuredClone(authoredPayload);
     change(input);
     expect(parseAuthoredRecipe(input)).toBeUndefined();
-    expect(() => readOpenAIRecipe(completedRecipe(input))).toThrow("openai_invalid");
+    expect(() => readOpenAIRecipe(completedRecipe(input), authoredSource)).toThrow("openai_invalid");
+  });
+
+  it.each([
+    ["renamed menu", (input) => { input.menuName = "돌솥 비빔밥"; }],
+    ["changed slot role", (input) => { input.slots[0].label = "기본 재료"; }],
+    ["reordered slots", (input) => { input.slots.reverse(); }],
+    ["changed Korean answer", (input) => { input.slots[0].options[input.slots[0].answerIndex].label = "갓 지은 밥"; }],
+    ["changed answer tag", (input) => { input.slots[0].options[input.slots[0].answerIndex].foodTag = "freshly steamed white rice"; }],
+    ["wrong answer index", (input) => { input.slots[0].answerIndex = 1; }],
+  ] satisfies [string, (input: typeof authoredPayload) => void][])("rejects a grounded response with %s", (_name, change) => {
+    const input = structuredClone(authoredPayload);
+    change(input);
+    expect(parseAuthoredRecipe(input)).toBeDefined();
+    expect(() => readOpenAIRecipe(completedRecipe(input), authoredSource)).toThrow("openai_invalid");
   });
 
   it("rejects non-food tags when composing a stored recipe", () => {
@@ -137,18 +155,18 @@ describe("authored daily puzzle", () => {
 
   it("requires one completed output text and rejects refusal and malformed output", () => {
     const response = completedRecipe();
-    expect(() => readOpenAIRecipe({ ...response, status: "incomplete" })).toThrow("openai_incomplete");
-    expect(() => readOpenAIRecipe({ ...response, output: [] })).toThrow("openai_invalid");
-    expect(() => readOpenAIRecipe({ ...response, output: [...response.output, ...response.output] }))
+    expect(() => readOpenAIRecipe({ ...response, status: "incomplete" }, authoredSource)).toThrow("openai_incomplete");
+    expect(() => readOpenAIRecipe({ ...response, output: [] }, authoredSource)).toThrow("openai_invalid");
+    expect(() => readOpenAIRecipe({ ...response, output: [...response.output, ...response.output] }, authoredSource))
       .toThrow("openai_invalid");
     expect(() => readOpenAIRecipe({
       ...response,
       output: [{ type: "message", content: [{ type: "refusal", refusal: "test refusal" }] }],
-    })).toThrow("openai_refused");
+    }, authoredSource)).toThrow("openai_refused");
     expect(() => readOpenAIRecipe({
       ...response,
       output: [{ type: "message", content: [{ type: "output_text", text: "" }] }],
-    })).toThrow("openai_invalid");
+    }, authoredSource)).toThrow("openai_invalid");
   });
 
   it("retries a dropped transport after HTTP 200 and rejects fully received invalid JSON", async () => {
@@ -159,9 +177,9 @@ describe("authored daily puzzle", () => {
       })));
       const malformed = new OpenAIRecipeClient(async () => new Response("{"));
       const signal = new AbortController().signal;
-      await expect(dropped.create("gpt-6-luna", "2032-06-11", [], signal))
+      await expect(dropped.create("gpt-6-luna", "2032-06-11", authoredSource, signal))
         .rejects.toMatchObject({ reason: "openai_request", retryable: true });
-      await expect(malformed.create("gpt-6-luna", "2032-06-11", [], signal))
+      await expect(malformed.create("gpt-6-luna", "2032-06-11", authoredSource, signal))
         .rejects.toMatchObject({ reason: "openai_invalid", retryable: false });
     } finally {
       vi.unstubAllEnvs();

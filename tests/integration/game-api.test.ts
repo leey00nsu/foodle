@@ -1,12 +1,9 @@
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { spawn, type ChildProcess } from "node:child_process";
-import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, readFile, rm, symlink } from "node:fs/promises";
 import net from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-
-import type { FoodleDatabase } from "@/server/db/client";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
 
 import { Pool } from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -25,6 +22,7 @@ import { shareImagePath } from "@/features/share-result/lib/result-share";
 import { hashSessionToken } from "@/server/session";
 import { viggleModelId } from "../fixtures/viggle-schema";
 import { fakeApiKey, fakeAssetHost, imageUrlFor, startFakeLeesfield } from "./fake-leesfield";
+import { applyLegacyMigrations } from "./migration-fixture";
 
 const adminDatabaseUrl =
   process.env.FOODLE_INTEGRATION_ADMIN_URL ??
@@ -206,22 +204,6 @@ function lastJob() {
 function legacyComboKey(selections: CookSelection[]) {
   const pairs = selections.map(({ slotId, optionId }) => [slotId, optionId]).sort();
   return createHash("sha256").update(JSON.stringify(pairs)).digest("hex");
-}
-
-async function applyLegacyMigrations(db: FoodleDatabase, count: number) {
-  const directory = await mkdtemp(join(tmpdir(), "foodle-legacy-"));
-  try {
-    const journal: { entries: Array<{ tag: string }> } = JSON.parse(
-      await readFile("drizzle/meta/_journal.json", "utf8"),
-    );
-    await mkdir(join(directory, "meta"));
-    const entries = journal.entries.slice(0, count);
-    await writeFile(join(directory, "meta", "_journal.json"), JSON.stringify({ ...journal, entries }));
-    await Promise.all(entries.map(({ tag }) => cp(`drizzle/${tag}.sql`, join(directory, `${tag}.sql`))));
-    await migrate(db, { migrationsFolder: directory });
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
 }
 
 function tokenFromCookie(cookie: string) {

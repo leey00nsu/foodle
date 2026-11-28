@@ -5,6 +5,8 @@ import { composeFoodTagPrompt, normalizeFoodTag } from "@/server/generation/food
 import type { OptionPrompts } from "@/server/generation/image-profile";
 import { toKstDate } from "@/shared/lib/kst-date";
 
+import type { GroundedRecipeSource } from "./recipe-sources";
+
 export type AuthoredRecipe = {
   publicData: PuzzlePublicData;
   answerRecipe: RecipeAnswer;
@@ -30,9 +32,12 @@ function koreanLabel(value: string): string | undefined {
   return label.length <= 60 && /[가-힣]/u.test(label) && koreanText.test(label) ? label : undefined;
 }
 
-export function parseAuthoredRecipe(payload: unknown): AuthoredRecipe | undefined {
+export function parseAuthoredRecipe(payload: unknown, source?: GroundedRecipeSource): AuthoredRecipe | undefined {
   const parsed = authoredRecipeSchema.safeParse(payload);
   if (!parsed.success) return undefined;
+  if (source && (parsed.data.menuName !== source.menuName || parsed.data.slots.length !== source.slots.length)) {
+    return undefined;
+  }
   const title = koreanLabel(parsed.data.menuName);
   if (!title) return undefined;
 
@@ -42,6 +47,13 @@ export function parseAuthoredRecipe(payload: unknown): AuthoredRecipe | undefine
   const slotLabels = new Set<string>();
 
   for (const [slotIndex, slot] of parsed.data.slots.entries()) {
+    if (source) {
+      const fixed = source.slots[slotIndex];
+      const answer = slot.options[slot.answerIndex];
+      if (slot.label !== fixed.label || answer.label !== fixed.answer.label || answer.foodTag !== fixed.answer.foodTag) {
+        return undefined;
+      }
+    }
     const slotId = `slot-${slotIndex + 1}`;
     const slotLabel = koreanLabel(slot.label);
     if (!slotLabel || slotLabel === title || slotLabels.has(slotLabel)) return undefined;

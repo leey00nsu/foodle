@@ -1,141 +1,50 @@
-# Implementation Plan: grounded-daily-puzzle-authoring
-
-> 스펙이 승인된 후 작성합니다.
-> canonical docs surface 밖의 unmanaged docs 산출물(예: `docs/plans/*`, `docs/superpowers/*`)이 있더라도, 아키텍처/파일/테스트 내용은 이 파일로 흡수하고 최종 SSOT는 여기로 유지합니다.
-
----
-
-## 개요
+# 실존 레시피 기반 자동 출제 계획
 
 - **기능 ID**: VKUNU5V2G26Y
-- **대상 레포**: foodle
-- **작성일**: 2026-11-28
-- **상태**: -
-  - 값: Draft | Review | Approved
-- **Plan 검수**: Pending
-  - 값: Pending | Running | Done
-- **Plan 검수 Evidence**: -
-  - 예: `docs/features/F001-foo/decisions.md` 또는 docs 루트 아래의 실제 리뷰 산출물
-- **Plan 검수 Decision**: -
-  - 형식: `결정: approve|changes_requested|blocked ...` 또는 `decision: ...`
-- **Plan 검수 Round**: -
-  - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Plan 검수 Spec Hash**: -
-  - `workflow-stage --json`이 반환한 정확한 `specHash`
-- **Plan 검수 Plan Hash**: -
-  - `workflow-stage --json`이 반환한 정확한 `planHash`
+- **상태**: Approved
+- **Plan 검수**: Done
+- **Plan 검수 Evidence**: docs/features/VKUNU5V2G26Y-grounded-daily-puzzle-authoring/artifacts/plan-review.json
+- **Plan 검수 Decision**: 결정: changes_requested
+- **Plan 검수 Round**: 1
+- **Plan 검수 Spec Hash**: 8d043638512e7aa63ac387c4d2c1d6d3f0be5a5828122f680917cae3f8be63a8
+- **Plan 검수 Plan Hash**: a9bd1af5216bb2c0969510a5e87c6c8c90d38a11668f01207264182e73f047b1
 
----
+## 흐름
 
-## 기술 스택
-
-| 구분 | 선택 | 이유 |
-| ---- | ---- | ---- |
-
----
-
-## 아키텍처
-
-(컴포넌트 구조, 데이터 흐름)
-
----
-
-## 파일 구조
-
-```
-src/
-├── ...
-```
-
----
+- 출제에 쓸 공개 레시피 자료를 프로젝트 안에서 관리한다. 각 엔트리는 안정적인 메뉴 키, 한국어 이름과 별칭, 실제 레시피 URL, 사진에 표현 가능한 정답 단서 다섯 개를 포함한다. 정답 태그는 출처의 조리 결과를 확인할 수 있는 짧은 구로 적는다. 슬롯 다섯 개를 만들기 어려운 소스는 쓰지 않는다.
+- PostgreSQL 출제 작업에 선택한 원본 레시피 스냅샷을 보존하는 nullable 컬럼을 추가한다. 기존 진행 중인 레시피와 초안은 읽을 수 있다. 레시피가 없는 작업은 OpenAI 호출 전에 메뉴 예약을 완료한다.
+- 대상 날짜와 기존 날짜의 차이가 나중 날짜의 캘린더상 직전 한 달에 해당하는 작업을 조회한다. 두 날짜를 정렬하고 뒤 날짜의 직전 달 동일 날짜를 계산해 월말로 보정한다. 출제 예약과 게임 테이블을 확인하고 서버 키·정규화 별칭으로 비교한다. 실패 후 이어갈 수 있도록 이미 확보한 예약은 해당 한 달 창에서 사용 중으로 판단한다. 같은 날짜에서 이미 반려한 메뉴는 다시 선택하지 않는다.
+- 서로 다른 날짜의 메뉴 예약은 같은 PostgreSQL 트랜잭션 advisory lock으로 직렬화한다. 행 처리와 스냅샷 저장을 완료한 뒤에 외부 호출을 실행한다. 사용 가능한 후보가 없으면 `menu_unavailable`을 반환한다. 같은 날짜의 반려는 정답, 원본 URL, 예약 스냅샷과 사유를 트랜잭션에 보존하고 활성 예약을 비운다. 재시도는 예약을 재사용한다.
+- GPT에는 예약한 메뉴와 단서만 제출한다. 정답을 바꾸거나 슬롯을 재배치한 응답을 거절한다. 공개 옵션 구조, 채점과 태그 모델은 기존 형식을 유지한다. `answer`는 출처 링크를 운영자에게 보여 주고 `hints`에는 반영하지 않는다. 출제와 플레이어용 프롬프트는 동일한 조합 함수를 사용한다.
 
 ## Curated Documentation Impact
 
-README 보호와 보조 산출물 위치는 `agents` 문서의 해당 규칙을 우선합니다. README 불일치는 수정 요청이 없으면 `decisions.md`의 경로·근거·보류 사유를 참조하는 `NONE`으로 기록할 수 있으며, 이 예외에 별도 후속 항목이나 수정 승인을 요구하지 않습니다. 보존할 Feature 보조 산출물은 활성 Feature의 `artifacts/`에 저장하고 상대경로로 연결합니다.
-
-발견한 문서 불일치는 `decisions.md`에만 남기고 종료하지 않습니다. 현재 사실의 명백한 오류가 승인 범위 안에 있으면 `UPDATE`/`ADD`와 task `Docs`로 연결합니다. 제품 의도 확인이나 범위 확장이 필요하면 충돌한 문서 경로·근거, 확인할 질문, 보류 이유와 실제 후속 task/Feature/issue 참조를 기록합니다. 없는 번호나 승인을 만들지 않습니다. 추적 항목 생성에 승인이 필요하면 사용자 확인 전 해결된 것으로 기록하지 않습니다. `NONE`의 근거에는 알려진 불일치가 없거나, 남은 불일치가 해당 후속 항목으로 추적되고 있음을 설명합니다. 코드나 OpenWiki에 맞추기 위해 미구현 PRD 요구를 삭제하지 않습니다.
-
-> 모든 결정이 `NONE`이어도 영향 판정을 완료합니다. `NONE`은 사람이 관리하는 상위 문서를 검토했지만 변경할 필요가 없다는 뜻입니다. 생성형 OpenWiki 동기화는 별도로 판정합니다.
-
 - **Schema**: 2
-- **Assessment**: Pending
-  - 값: Pending | Complete
-- **Product requirements**: -
-  - 값: NONE | UPDATE | ADD
-- **System architecture**: -
-  - 값: NONE | UPDATE | ADD
-- **Onboarding entrypoint**: -
-  - 값: NONE | UPDATE | ADD
-- **Operational/runtime contract**: -
-  - 값: NONE | UPDATE | ADD
-- **Reason**: -
-- **Targets**: -
-  - UPDATE 또는 ADD가 하나라도 있으면 쉼표로 구분한 `docs:<path>`와 `project:<path>` 대상을 기록합니다.
-  - `docs:<path>`는 설정된 docs 디렉터리 기준이고 `project:<path>`는 프로젝트 저장소 루트 기준입니다. 루트 이름을 반복하지 마세요(예: `docs:docs/agents/constitution.md`가 아니라 `docs:agents/constitution.md`).
-  - 모든 대상은 task `Docs` 목록에 연결하고 Feature 리뷰 전에 활성 Feature scope로 커밋합니다.
-
----
+- **Assessment**: Complete
+- **Product requirements**: UPDATE
+- **System architecture**: NONE
+- **Onboarding entrypoint**: NONE
+- **Operational/runtime contract**: UPDATE
+- **Reason**: 자동 출제와 날짜별 메뉴 검사의 사용자 요구 및 운영 동작이 추가된다. 런타임에는 기존 PostgreSQL과 공급자를 사용한다.
+- **Targets**: docs:prd/foodle-prd.md, docs:prd/runtime-contract.md
 
 ## Additional Curated Impacts
 
-> constitution/custom, 디자인 시스템, API·데이터, 보안, 배포, 관측성처럼 조건부로 존재하는 상위 문서를 판정합니다. 해당 영향이 없으면 `Decision: NONE`을 명시하고 표는 비워 둡니다.
-
-- **Assessment**: Pending
-- **Decision**: -
-  - 값: NONE | DECLARED
-
-| Kind | Decision | Target | Reason |
-| ---- | -------- | ------ | ------ |
-| -    | -        | -      | -      |
-
-허용 Kind: `engineering-agent-policy`, `design-system-ux`, `api-data-contract`, `security-privacy`, `release-deployment`, `observability`, `other-curated`
-
-`DECLARED` 행의 Decision은 `UPDATE` 또는 `ADD`이고, Target은 `docs:<path>` 또는 `project:<path>`여야 합니다. 모든 Target은 task `Docs` 목록에 연결합니다.
-`docs:<path>`는 설정된 docs 디렉터리에서, `project:<path>`는 프로젝트 저장소 루트에서 해석합니다.
-
----
+- **Assessment**: Complete
+- **Decision**: NONE
 
 ## Verification Contract
 
-Feature 완료 전 검사는 실제 `workflow.featureChecks`(컴포넌트 override 포함)를 기준으로 작성합니다. 추가 자동 검사는 실행 설정에도 등록하세요. build 포함 여부와 중복 생략 근거, 수동 검증 증거를 명시하세요.
+- **유형**: NEW_BEHAVIOR
+- **위험도**: MEDIUM
 
+| 계약 | 결정 | 수준 | 확인 조건 |
+| --- | --- | --- | --- |
+| AC-01·04 | UPDATE | 단위·HTTP 통합 | OpenAI 입력에 고정 레시피가 있고 이름·역할·정답 구문을 바꾼 응답은 탈락한다. 출처가 검수자 힌트·웹 API에 보이지 않고 운영자 조회에만 나온다. 동일 태그의 프롬프트 결과·시드가 기존 계약을 따른다. |
+| AC-02·03 | ADD | PostgreSQL 통합 | 윤년 2024-03-31에 02-29 포함, 02-28 제외를 예약 순서 양방향으로 확인한다. 2025-03-31의 02-28 포함, 별칭, 두 DB 연결에서 후보 한 개를 동시에 예약할 때 승자만 GPT 호출, 실패·재시도/반려, 소진 시 공급자 호출 없음도 검사한다. |
+| AC-01 | NONE | 출처 확인 | 출처마다 정답 단서 다섯 개의 한국어 표기와 영문 태그를 실제 재료·조리·완성 근거와 대조한다. 별칭을 정규화한 고유 메뉴 키 32종 이상을 확보한다. 월간 예약으로 후보가 더 일찍 소진되면 오류 상태로 보존한다. 완성 이미지 품질은 기존 블라인드 검수에서 확인한다. |
+| AC-04 | NONE | 마이그레이션·앱 | 구버전 스키마에 게시·초안·진행 중 작업을 저장한 뒤 마이그레이션을 적용해 공개 데이터와 기존 본문·요청 ID·멱등 키를 그대로 사용한다. 배포 시 이전 스케줄 호출을 멈추고 마이그레이션 뒤 새 버전만 예약을 실행한다. pnpm test, pnpm test:integration, pnpm build. |
 
-### 변경 분류
+외부 요청은 통합 테스트에서 루프백 공급자로 격리한다. DB와 명령을 실제 앱의 경로에서 실행한다.
 
-- **유형**: COPY | REFACTOR | BUG_FIX | NEW_BEHAVIOR | HIGH_RISK
-- **위험도**: LOW | MEDIUM | HIGH
-
-### 관찰 가능한 계약
-
-- **지원해야 하는 동작**:
-- **전제조건**:
-- **성공 후 보장**:
-- **중요한 실패 후 보장**:
-- **의도적으로 지원하지 않는 사례**:
-
-### 테스트 결정
-
-| 계약 / 요구사항 | 결정                  | 테스트 수준                     | 보호할 현실적인 회귀 | 독립적인 Oracle            |
-| --------------- | --------------------- | ------------------------------- | -------------------- | -------------------------- |
-| (AC/FR 참조)    | NONE \| UPDATE \| ADD | 단위 \| 통합 \| E2E \| 비테스트 | (방지할 실패)        | (스펙/출시 동작/외부 기준) |
-
-### 의도적으로 제외하는 테스트
-
-- (중복, 구현 세부사항, 비지원 합성 입력, 프레임워크 자체 동작 등)
-
-### 검증 실행
-
-성능 개선이 목적이거나 주장되는 변경은 `decisions.md`의 **성능 개선 근거 기록**에 맞춰 기준선 revision, 지표·단위·개선 방향·목표·부작용 한계, 재현 명령·환경·데이터·부하·캐시·워밍업·반복/표본·통계·원본 근거 저장 방식을 여기서 정합니다. 구현 전후 같은 절차를 사용하고 ADR의 `Performance Evidence`로 결과를 연결합니다. 측정이 불가능한 조건과 대체 근거의 한계를 명시하며 승인되지 않은 영구 테스트·벤치마크를 추가하지 않습니다.
-
-- **구현 중**:
-- **태스크 완료 전**:
-- **Feature 완료 전**:
-- **수동/UI 검증**:
-- **전체 테스트 필요 여부**: Yes | No — (이유)
-
----
-
-## 관련 문서
-
-- Spec: [spec.md](./spec.md)
-- Decisions: [decisions.md](./decisions.md)
+자동 게시 가시성 검사, KST 자정과 멱등성의 기존 통합 경로를 재실행한다. 첫 일주일 사람 검수는 실행 증거와 구분한다.

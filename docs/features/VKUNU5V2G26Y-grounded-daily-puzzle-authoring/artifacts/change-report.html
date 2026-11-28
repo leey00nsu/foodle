@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Foodle 자동 출제 변경 비교</title>
+<style>
+body{max-width:930px;margin:auto;padding:28px;background:#fff7ee;color:#48251b;font:16px/1.6 system-ui,sans-serif}h1,h2,p{margin:0 0 .65rem} main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}article,section{border:1px solid #e2cbb2;border-radius:14px;background:white;padding:20px}section{margin-top:14px}ol{padding-left:22px}li{padding:.16rem 0}code{padding:.12rem .3rem;background:#f8eadb;color:#50312a;overflow-wrap:anywhere}@media(max-width:680px){main{grid-template-columns:1fr}body{padding:15px}}
+</style>
+<h1>실존 레시피 기반 자동 출제</h1>
+<p>같은 날짜에 새 문제를 준비하는 시나리오</p>
+<main>
+<article><h2>현재</h2><ol><li>날짜와 최근 메뉴 이름을 GPT에 전달</li><li>GPT가 메뉴, 정답 태그, 오답을 한 번에 작성</li><li>태그 구조를 검사하고 목표 이미지를 생성</li><li>사람이 사진과 후보로 게임을 검수</li></ol></article>
+<article><h2>변경안</h2><ol><li>날짜별 직전 한 달과 다른 예약을 조회</li><li>출처를 가진 실제 레시피와 가시 단서 다섯 개를 확정</li><li>GPT가 슬롯별 오답 네 개를 작성</li><li>확정한 정답 태그로 Leesfield 목표 이미지를 생성하고 사람이 검수</li></ol></article>
+</main>
+<section><h2>같은 메뉴의 재등장</h2><p>예를 들어 3월 31일 문제를 만들 때 2월 마지막 날에 쓴 메뉴도 제외합니다. 사용할 수 있는 메뉴가 없으면 <code>menu_unavailable</code>이 되고 공급자를 호출하지 않습니다.</p><a href="../spec.md">인수 기준</a></section>
+</html>

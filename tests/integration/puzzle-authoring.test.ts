@@ -8,18 +8,33 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { runDailyPuzzleCommand } from "../../scripts/daily-puzzle";
 import { migrateDatabase } from "../../scripts/migrate";
 import { seedDailyPuzzle } from "../../scripts/seed-data";
-import { DEFAULT_IMAGE_OUTPUT, DEFAULT_LEESFIELD_MODEL } from "@/server/generation/image-profile";
-import { createDatabase } from "@/server/db/client";
 import { advancePuzzleAuthoring, handlePuzzleAuthoringRequest } from "@/server/authoring";
-import { getTodayPuzzle } from "@/server/play/game-service";
+import { lockMenuReservations } from "@/server/authoring/menu-reservation";
 import { OpenAIRecipeClient } from "@/server/authoring/openai-recipe";
-import { authoredAnswerPrompt, authoredPayload, completedRecipe } from "../fixtures/authored-puzzle";
+import { parseAuthoredRecipe } from "@/server/authoring/recipe-contract";
+import type { GroundedRecipeSource } from "@/server/authoring/recipe-sources";
+import { createDatabase } from "@/server/db/client";
+import { DEFAULT_IMAGE_OUTPUT, DEFAULT_LEESFIELD_MODEL } from "@/server/generation/image-profile";
+import { getTodayPuzzle } from "@/server/play/game-service";
+import { handleTodayPuzzleRequest } from "@/server/play/today-http";
+import { authoredAnswerPrompt, authoredPayload, authoredSource, completedRecipe } from "../fixtures/authored-puzzle";
 import { viggleModelId } from "../fixtures/viggle-schema";
 import { fakeApiKey, fakeAssetHost, imageUrlFor, startFakeLeesfield } from "./fake-leesfield";
+import { applyLegacyMigrations } from "./migration-fixture";
+
+const { sourceCatalog } = vi.hoisted(() => ({ sourceCatalog: [] as GroundedRecipeSource[] }));
+vi.mock("@/server/authoring/recipe-sources", () => ({ groundedRecipeSources: sourceCatalog }));
 
 const secret = "authoring-integration-only";
 const openaiKey = "openai-integration-only";
 const now = new Date("2032-06-10T03:00:00.000Z");
+const alternateSource: GroundedRecipeSource = {
+  ...authoredSource,
+  id: "grounded-rice-bowl-source",
+  menuName: "매콤 닭덮밥",
+  aliases: ["닭고기 덮밥"],
+  sourceUrl: "https://recipes.example.test/chicken-rice-bowl",
+};
 const adminUrl = process.env.FOODLE_INTEGRATION_ADMIN_URL ??
   "postgresql://foodle:foodle@127.0.0.1:55432/postgres";
 const databaseName = `foodle_authoring_${randomUUID().replaceAll("-", "")}`;
@@ -31,6 +46,12 @@ let openai: OpenAIRecipeClient;
 let provider: Awaited<ReturnType<typeof startFakeLeesfield>>;
 let testDb: ReturnType<typeof createDatabase>;
 let admin: Pool;
+
+function isolatedDatabaseUrl(name: string) {
+  const url = new URL(adminUrl);
+  url.pathname = `/${name}`;
+  return url.toString();
+}
 
 async function replyToOpenAI(request: IncomingMessage, response: ServerResponse) {
   const chunks: Buffer[] = [];
@@ -49,10 +70,9 @@ async function replyToOpenAI(request: IncomingMessage, response: ServerResponse)
 beforeAll(async () => {
   admin = new Pool({ connectionString: adminUrl });
   await admin.query(`create database "${databaseName}"`);
-  const isolatedUrl = new URL(adminUrl);
-  isolatedUrl.pathname = `/${databaseName}`;
-  testDb = createDatabase(isolatedUrl.toString());
-  await migrateDatabase(isolatedUrl.toString());
+  const isolatedUrl = isolatedDatabaseUrl(databaseName);
+  testDb = createDatabase(isolatedUrl);
+  await migrateDatabase(isolatedUrl);
 
   provider = await startFakeLeesfield();
   openaiServer = createServer((request, response) => {
@@ -85,7 +105,9 @@ afterAll(async () => {
   }
 });
 
-beforeEach(() => {
+beforeEach(async () => {
+  await testDb.pool.query("truncate daily_puzzle_authoring, daily_puzzles cascade");
+  sourceCatalog.splice(0, sourceCatalog.length, authoredSource);
   vi.stubEnv("FOODLE_AUTHORING_SECRET", secret);
   vi.stubEnv("OPENAI_API_KEY", openaiKey);
   vi.stubEnv("OPENAI_MODEL", "");
@@ -182,8 +204,11 @@ describe("daily puzzle authoring with local providers and PostgreSQL", () => {
       } },
     });
     expect(envelope).not.toHaveProperty("response_format");
-    expect(envelope.instructions).toContain("recently used menu names");
-    expect(JSON.parse(envelope.input)).toMatchObject({ puzzleDate: date, recentMenuNames: [] });
+    expect(envelope.instructions).toContain("preserving their order");
+    expect(JSON.parse(envelope.input)).toEqual({
+      puzzleDate: date,
+      recipe: { menuName: authoredSource.menuName, slots: authoredSource.slots },
+    });
 
     vi.stubEnv("OPENAI_MODEL", "different-model");
     vi.stubEnv("LEESFIELD_MODEL", "different-model");
@@ -202,6 +227,7 @@ describe("daily puzzle authoring with local providers and PostgreSQL", () => {
     });
     expect(prepared.openai_model).toBe("gpt-6-luna");
     expect(prepared.generation_model).toBe(DEFAULT_LEESFIELD_MODEL);
+    expect(prepared.recipe_source).toEqual(authoredSource);
     expect(provider.catalogQueries).toEqual([`?type=image&q=${DEFAULT_LEESFIELD_MODEL}`]);
     expect(provider.schemaCalls).toHaveLength(1);
     expect(provider.starts).toHaveLength(startCount);
@@ -237,6 +263,7 @@ describe("daily puzzle authoring with local providers and PostgreSQL", () => {
     const answer = await runDailyPuzzleCommand(testDb.db, ["answer", date], now);
     expect(answer).toMatchObject({
       answer: draft.answer_recipe, foodTags: draft.option_prompts, providerRequestId: job.requestId,
+      source: { id: authoredSource.id, sourceUrl: authoredSource.sourceUrl },
     });
 
     const approval = ["publish", date, "--blind", "--reviewer", "독립 검수자"];
@@ -269,8 +296,162 @@ describe("daily puzzle authoring with local providers and PostgreSQL", () => {
       id: draft.id, date, targetImageUrl: imageUrlFor(job), slots: draft.public_data.slots,
     } });
     expect(JSON.stringify(publicResult)).not.toContain("steamed white rice");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(boundary);
+      const publicResponse = await handleTodayPuzzleRequest(new Request("http://foodle.test/api/puzzles/today"), testDb.db);
+      expect(publicResponse.status).toBe(200);
+      const publicBody = await publicResponse.json();
+      expect(publicBody).toMatchObject({ status: "available", puzzle: { id: draft.id } });
+      const privateFields = [authoredSource.id, authoredSource.sourceUrl];
+      for (const value of [hints, publicResult, publicBody]) {
+        for (const field of privateFields) expect(JSON.stringify(value)).not.toContain(field);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
     expect(requests).toHaveLength(prior + 1);
     expect(await puzzleRows(date)).toHaveLength(1);
+  });
+
+  it.each([
+    ["2024-02-29", "2024-03-31", true],
+    ["2024-03-31", "2024-02-29", true],
+    ["2024-02-28", "2024-03-31", false],
+    ["2024-03-31", "2024-02-28", false],
+    ["2025-02-28", "2025-03-31", true],
+    ["2025-03-31", "2025-02-28", true],
+  ])("applies the clamped month when reserving %s before %s (blocked: %s)", async (first, second, blocked) => {
+    const clock = new Date("2024-01-01T00:00:00Z");
+    const prior = requests.length;
+    await expect(advancePuzzleAuthoring(testDb.db, first, clock, openai)).resolves.toEqual({
+      date: first, status: "pending",
+    });
+    await expect(advancePuzzleAuthoring(testDb.db, second, clock, openai)).resolves.toEqual(blocked
+      ? { date: second, status: "failed", reason: "menu_unavailable" }
+      : { date: second, status: "pending" });
+    expect(requests).toHaveLength(prior + (blocked ? 1 : 2));
+    expect((await jobFor(second)).recipe_source).toEqual(blocked ? null : authoredSource);
+  });
+
+  it("treats a published legacy recipe title with a normalized alias as the same menu", async () => {
+    const existingDate = "2032-05-12";
+    const date = "2032-06-11";
+    await seedDailyPuzzle(testDb.db, existingDate);
+    const alias = authoredSource.aliases[0].normalize("NFD").replace(" ", "－");
+    await testDb.pool.query(`
+      update daily_puzzles set answer_recipe = jsonb_set(answer_recipe, '{title}', to_jsonb($2::text))
+      where puzzle_date = $1
+    `, [existingDate, alias]);
+    const prior = requests.length;
+    const response = await request(date);
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ date, status: "failed", reason: "menu_unavailable" });
+    expect(requests).toHaveLength(prior);
+  });
+
+  it("gives only one connection the last available menu even with a repeatable-read database default", async () => {
+    const repeatableReadUrl = new URL(isolatedDatabaseUrl(databaseName));
+    repeatableReadUrl.searchParams.set("options", "-c default_transaction_isolation=repeatable\\ read");
+    const firstDb = createDatabase(repeatableReadUrl.toString());
+    const secondDb = createDatabase(repeatableReadUrl.toString());
+    const first = "2032-06-11";
+    const second = "2032-06-12";
+    const prior = [requests.length, provider.catalogQueries.length, provider.starts.length, provider.polls.length];
+    let unfreezeOpenAI!: () => void;
+    openaiHold = new Promise<void>((resolve) => { unfreezeOpenAI = resolve; });
+    let unlockReservations!: () => void;
+    const unlocked = new Promise<void>((resolve) => { unlockReservations = resolve; });
+    let confirmLocked!: () => void;
+    const locked = new Promise<void>((resolve) => { confirmLocked = resolve; });
+    const barrier = testDb.db.transaction(async (tx) => {
+      await lockMenuReservations(tx);
+      confirmLocked();
+      await unlocked;
+    });
+    await Promise.race([locked, barrier]);
+
+    let contenders: ReturnType<typeof advancePuzzleAuthoring>[] = [];
+    try {
+      for (const connection of [firstDb, secondDb]) {
+        const { rows } = await connection.pool.query("show default_transaction_isolation");
+        expect(rows).toEqual([{ default_transaction_isolation: "repeatable read" }]);
+      }
+      contenders = [
+        advancePuzzleAuthoring(firstDb.db, first, now, openai),
+        advancePuzzleAuthoring(secondDb.db, second, now, openai),
+      ];
+      await vi.waitFor(async () => {
+        const { rowCount } = await testDb.pool.query(`
+          select 1 from pg_locks where locktype = 'advisory' and not granted
+            and database = (select oid from pg_database where datname = current_database())
+        `);
+        expect(rowCount).toBe(2);
+      });
+      unlockReservations();
+      const loser = await Promise.race(contenders);
+      expect(loser).toMatchObject({ status: "failed", reason: "menu_unavailable" });
+      expect(await jobFor(loser.date)).toMatchObject({ recipe: null, recipe_source: null, failure: "menu_unavailable" });
+      await vi.waitFor(() => expect(requests).toHaveLength(prior[0] + 1));
+      const winnerDate = loser.date === first ? second : first;
+      expect(await jobFor(winnerDate)).toMatchObject({ status: "pending", recipe: null, recipe_source: authoredSource });
+      await expect(advance(loser.date)).resolves.toEqual(loser);
+      expect([requests.length, provider.catalogQueries.length, provider.starts.length, provider.polls.length])
+        .toEqual([prior[0] + 1, ...prior.slice(1)]);
+      unfreezeOpenAI();
+      expect(await Promise.all(contenders)).toContainEqual({ date: winnerDate, status: "pending" });
+    } finally {
+      unlockReservations();
+      unfreezeOpenAI();
+      await Promise.allSettled([barrier, ...contenders]);
+      await Promise.all([firstDb.pool.end(), secondDb.pool.end()]);
+    }
+  });
+
+  it("keeps the source reserved through a rejected OpenAI response and explicit retry", async () => {
+    const date = "2032-06-11";
+    const prior = requests.length;
+    const tampered = structuredClone(authoredPayload);
+    tampered.slots[0].options[tampered.slots[0].answerIndex].foodTag = "brown rice";
+    openaiResponse = completedRecipe(tampered);
+    const response = await request(date);
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ date, status: "failed", reason: "openai_invalid" });
+    const failed = await jobFor(date);
+    expect(failed).toMatchObject({ recipe: null, recipe_source: authoredSource, start_body: null });
+    await expect(advance("2032-06-12")).resolves.toMatchObject({ status: "failed", reason: "menu_unavailable" });
+    expect(requests).toHaveLength(prior + 1);
+    expect(await puzzleRows(date)).toHaveLength(0);
+
+    sourceCatalog.splice(0, sourceCatalog.length, alternateSource);
+    openaiResponse = completedRecipe();
+    await expect(runDailyPuzzleCommand(testDb.db, ["retry", date], now)).resolves.toEqual({ date, status: "pending" });
+    await expect(advance(date)).resolves.toEqual({ date, status: "pending" });
+    expect(await jobFor(date)).toMatchObject({
+      recipe_source: authoredSource, generation_id: failed.generation_id, generation_seed: failed.generation_seed,
+      recipe: { answerRecipe: { title: authoredSource.menuName }, generationPrompt: authoredAnswerPrompt },
+    });
+    expect(requests).toHaveLength(prior + 2);
+    expect(requests[prior + 1].body).toBe(requests[prior].body);
+  });
+
+  it("releases a pending reservation when the next request finds a manually saved puzzle", async () => {
+    const date = "2032-06-11";
+    await advance(date);
+    const manual = await seedDailyPuzzle(testDb.db, date);
+    await testDb.pool.query(`
+      update daily_puzzles set answer_recipe = jsonb_set(answer_recipe, '{title}', to_jsonb($2::text))
+      where id = $1
+    `, [manual.id, alternateSource.menuName]);
+    const prior = [requests.length, provider.catalogQueries.length, provider.starts.length];
+    await expect(advance(date)).resolves.toEqual({ date, status: "published", puzzleId: manual.id });
+    expect(await jobFor(date)).toMatchObject({
+      status: "occupied", puzzle_id: manual.id, recipe_source: authoredSource, lease_token: null,
+    });
+    expect([requests.length, provider.catalogQueries.length, provider.starts.length]).toEqual(prior);
+    const nextDate = "2032-06-12";
+    await expect(advance(nextDate)).resolves.toEqual({ date: nextDate, status: "pending" });
+    expect((await jobFor(nextDate)).recipe_source).toEqual(authoredSource);
   });
 
   it("replays the exact accepted request after receipt persistence fails", async () => {
@@ -396,7 +577,7 @@ describe("daily puzzle authoring with local providers and PostgreSQL", () => {
     expect(provider.starts.at(-1)).toMatchObject({ key: retry.generation_id, serialized: original.start_body });
     expect(requests).toHaveLength(beforeOpenAI);
 
-    const past = "2032-06-08";
+    const past = "2032-04-08";
     await seedDailyPuzzle(testDb.db, past);
     const existing = await puzzleRows(past);
     const interactions = [requests.length, provider.starts.length, provider.polls.length];
@@ -411,21 +592,34 @@ describe("daily puzzle authoring with local providers and PostgreSQL", () => {
     await makeDue(date);
     provider.holdNextPoll();
     const pendingPoll = advance(date);
+    let released = false;
     try {
       await vi.waitFor(() => expect(provider.polls.at(-1)).toBe(retriedJob.requestId));
       await seedDailyPuzzle(testDb.db, date);
+      await testDb.pool.query(`
+        update daily_puzzles set answer_recipe = jsonb_set(answer_recipe, '{title}', to_jsonb($2::text))
+        where puzzle_date = $1
+      `, [date, alternateSource.aliases[0]]);
       const seeded = await puzzleRows(date);
+      await expect(advance("2032-06-15")).resolves.toMatchObject({ status: "failed", reason: "menu_unavailable" });
       provider.releaseHeldResponse(retriedJob);
+      released = true;
       await expect(pendingPoll).resolves.toEqual({ date, status: "published", puzzleId: seeded[0].id });
       expect(await puzzleRows(date)).toEqual(seeded);
-      expect((await jobFor(date)).status).toBe("occupied");
+      expect(await jobFor(date)).toMatchObject({ status: "occupied", recipe_source: authoredSource });
+      await expect(advance("2032-06-17")).resolves.toMatchObject({ status: "pending" });
+      expect((await jobFor("2032-06-17")).recipe_source).toEqual(authoredSource);
+      sourceCatalog.splice(0, sourceCatalog.length, alternateSource);
+      await expect(advance("2032-06-18")).resolves.toMatchObject({ status: "failed", reason: "menu_unavailable" });
     } finally {
+      if (!released) provider.releaseHeldResponse(retriedJob);
       await pendingPoll;
     }
   });
 
   it("archives only a rejected draft and starts a new generation for the same date", async () => {
     const date = "2032-06-29";
+    sourceCatalog.push(alternateSource);
     await prepare(date);
     await advance(date);
     const old = await submittedJob(date);
@@ -442,24 +636,116 @@ describe("daily puzzle authoring with local providers and PostgreSQL", () => {
     expect(await puzzleRows(date)).toHaveLength(0);
     expect((await jobFor(date)).rejected_drafts).toMatchObject([
       { puzzleId: "puzzleId" in first ? first.puzzleId : null, targetImageUrl: imageUrlFor(old),
-        providerRequestId: old.requestId, reason: "비슷한 후보" },
+        providerRequestId: old.requestId, reason: "비슷한 후보", recipeSource: authoredSource,
+        recipe: { answerRecipe: { title: authoredSource.menuName } } },
     ]);
+    expect((await jobFor(date)).recipe_source).toBeNull();
+    openaiResponse = completedRecipe({ ...authoredPayload, menuName: alternateSource.menuName });
     await prepare(date);
     await advance(date);
     const next = await submittedJob(date);
     expect(next.requestId).not.toBe(old.requestId);
-    expect(JSON.parse(requests.at(-1)?.body ?? "{}").input).toContain(authoredPayload.menuName);
+    expect((await jobFor(date)).recipe_source).toEqual(alternateSource);
+    const { input } = JSON.parse(requests.at(-1)!.body);
+    expect(JSON.parse(input).recipe.menuName).toBe(alternateSource.menuName);
     next.status = "completed";
     next.result = { images: [{ url: imageUrlFor(next) }] };
     await makeDue(date);
     const replacement = await advance(date);
     expect(replacement.status).toBe("draft");
     expect((await puzzleRows(date))[0].target_image_url).toBe(imageUrlFor(next));
+    openaiResponse = completedRecipe();
+    const otherDate = "2032-06-30";
+    await expect(advance(otherDate)).resolves.toEqual({ date: otherDate, status: "pending" });
+    expect((await jobFor(otherDate)).recipe_source).toEqual(authoredSource);
     await runDailyPuzzleCommand(testDb.db, [
       "publish", date, "--blind", "--reviewer", "테스트 검수자", "--attempts", "2", "--evidence", "검수표",
     ], now);
     await expect(runDailyPuzzleCommand(testDb.db, ["reject", date, "--reason", "변경 시도"], now))
       .rejects.toThrow("draft_unavailable");
     expect((await puzzleRows(date))[0].status).toBe("published");
+    sourceCatalog.splice(0, sourceCatalog.length, { ...alternateSource, menuName: "고추장 치킨 라이스", aliases: [] });
+    const requestsBefore = requests.length;
+    await expect(advance("2032-07-01")).resolves.toMatchObject({ status: "failed", reason: "menu_unavailable" });
+    expect(requests).toHaveLength(requestsBefore);
+  });
+
+  it("migrates published, draft and in-flight legacy data and resumes the exact Leesfield inputs", async () => {
+    const legacyName = `foodle_legacy_${randomUUID().replaceAll("-", "")}`;
+    const legacyUrl = isolatedDatabaseUrl(legacyName);
+    await admin.query(`create database "${legacyName}"`);
+    const legacy = createDatabase(legacyUrl);
+    try {
+      await applyLegacyMigrations(legacy.db, 7);
+      const recipe = parseAuthoredRecipe(authoredPayload)!;
+      const publishedDate = "2032-06-11";
+      const draftDate = "2032-06-12";
+      const startDate = "2032-06-13";
+      const pollDate = "2032-06-14";
+      const [{ id: publishedId }, { id: draftId }] = (await legacy.pool.query<{ id: string }>(`
+        insert into daily_puzzles (puzzle_date, status, target_image_url, public_data, answer_recipe,
+          internal_menu_name, generation_prompt, generation_seed, generation_model, generation_output, option_prompts)
+        values ($1, 'published', $3, $4, $5, $6, $7, 123, $8, $9, $10),
+               ($2, 'draft', $3, $4, $5, $6, $7, 123, $8, $9, $10)
+        returning id
+      `, [publishedDate, draftDate, `https://${fakeAssetHost}/legacy.png`, recipe.publicData, recipe.answerRecipe,
+        authoredSource.menuName, recipe.generationPrompt, DEFAULT_LEESFIELD_MODEL, DEFAULT_IMAGE_OUTPUT, recipe.optionPrompts])).rows;
+      const body = JSON.stringify({
+        type: "image", model: viggleModelId, dynamicParams: { seed: 123, prompt: recipe.generationPrompt },
+      }, null, 2);
+      const replayKey = randomUUID();
+      const pollKey = randomUUID();
+      const receipt = "legacy-provider-request-id";
+      for (const row of [
+        [draftDate, "draft", draftId, randomUUID(), "legacy-draft-provider-id"],
+        [startDate, "pending", null, replayKey, null],
+        [pollDate, "pending", null, pollKey, receipt],
+      ]) {
+        await legacy.pool.query(`
+          insert into daily_puzzle_authoring (puzzle_date, status, puzzle_id, generation_id, provider_request_id,
+            recipe, start_body, openai_model, generation_model, generation_seed, generation_output, deadline_at)
+          values ($1, $2, $3, $4, $5, $6, $7, 'legacy-text-model', $8, 123, $9, now() + interval '30 minutes')
+        `, [...row, recipe, body, DEFAULT_LEESFIELD_MODEL, DEFAULT_IMAGE_OUTPUT]);
+      }
+      const originalPuzzles = await legacy.pool.query("select * from daily_puzzles order by puzzle_date");
+      const originalJobs = await legacy.pool.query(
+        "select to_jsonb(j) as data from daily_puzzle_authoring j order by puzzle_date",
+      );
+      await migrateDatabase(legacyUrl);
+      const migratedJobs = await legacy.pool.query(`
+        select to_jsonb(j) - 'recipe_source' as data, recipe_source from daily_puzzle_authoring j order by puzzle_date
+      `);
+      expect(migratedJobs.rows).toEqual(originalJobs.rows.map((row) => ({ ...row, recipe_source: null })));
+      expect((await legacy.pool.query("select * from daily_puzzles order by puzzle_date")).rows).toEqual(originalPuzzles.rows);
+      await expect(getTodayPuzzle(legacy.db, "legacy", new Date("2032-06-11T02:00:00Z"))).resolves.toMatchObject({
+        status: "available", puzzle: { id: publishedId, slots: recipe.publicData.slots },
+      });
+      await expect(getTodayPuzzle(legacy.db, "legacy", new Date("2032-06-12T02:00:00Z"))).resolves.toEqual({
+        status: "unavailable",
+      });
+      const answer = await runDailyPuzzleCommand(legacy.db, ["answer", draftDate], now);
+      expect(answer).toMatchObject({ answer: recipe.answerRecipe, providerRequestId: "legacy-draft-provider-id" });
+      expect(answer).not.toHaveProperty("source");
+
+      provider.jobs.set(pollKey, { type: "image", requestId: receipt, status: "pending" });
+      const prior = requests.length;
+      const beforePolls = provider.polls.length;
+      const beforeStarts = provider.starts.length;
+      await advancePuzzleAuthoring(legacy.db, startDate, now, openai);
+      await advancePuzzleAuthoring(legacy.db, pollDate, now, openai);
+      expect(provider.starts.slice(beforeStarts)).toMatchObject([{ key: replayKey, serialized: body }]);
+      expect(provider.polls.slice(beforePolls)).toEqual([receipt]);
+      expect(requests).toHaveLength(prior);
+      const { rows } = await legacy.pool.query(`
+        select generation_id, provider_request_id, start_body, recipe, recipe_source
+        from daily_puzzle_authoring where puzzle_date = $1
+      `, [pollDate]);
+      expect(rows).toEqual([{
+        generation_id: pollKey, provider_request_id: receipt, start_body: body, recipe, recipe_source: null,
+      }]);
+    } finally {
+      await legacy.pool.end();
+      await admin.query(`drop database "${legacyName}"`);
+    }
   });
 });

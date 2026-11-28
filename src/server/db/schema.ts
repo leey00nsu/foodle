@@ -24,6 +24,7 @@ import type {
 
 import type { ImageOutputProfile, OptionPrompts } from "@/server/generation/image-profile";
 import type { AuthoredRecipe, ReviewEvidence } from "@/server/authoring/recipe-contract";
+import type { GroundedRecipeSource } from "@/server/authoring/recipe-sources";
 
 export const dailyPuzzles = pgTable(
   "daily_puzzles",
@@ -195,6 +196,7 @@ export type ImageCache = typeof imageCache.$inferSelect;
 
 export type AuthoringFailure =
   | "deadline"
+  | "menu_unavailable"
   | "openai_invalid"
   | "openai_refused"
   | "openai_incomplete"
@@ -209,6 +211,7 @@ type RejectedAuthoringDraft = {
   targetImageUrl: string;
   providerRequestId: string;
   recipe: AuthoredRecipe;
+  recipeSource?: GroundedRecipeSource;
   reason: string;
   rejectedAt: string;
 };
@@ -222,6 +225,7 @@ export const dailyPuzzleAuthoring = pgTable(
     puzzleId: uuid("puzzle_id").references(() => dailyPuzzles.id),
     openaiModel: text("openai_model").notNull(),
     recipe: jsonb("recipe").$type<AuthoredRecipe>(),
+    recipeSource: jsonb("recipe_source").$type<GroundedRecipeSource>(),
     generationId: uuid("generation_id").notNull().defaultRandom(),
     generationModel: text("generation_model").notNull(),
     generationSeed: integer("generation_seed").notNull(),

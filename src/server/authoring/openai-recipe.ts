@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { authoredRecipeSchema, parseAuthoredRecipe } from "./recipe-contract";
+import type { GroundedRecipeSource } from "./recipe-sources";
 
 export const DEFAULT_OPENAI_MODEL = "gpt-6-luna";
 
@@ -8,19 +9,15 @@ const { $schema: _schemaVersion, ...recipeSchema } = z.toJSONSchema(authoredReci
   target: "draft-7",
 });
 
-const instructions = `Author one Korean daily food puzzle.
-Choose five distinct, food-specific slot roles based on what is visible in the finished dish.
+const instructions = `Complete one Korean daily food puzzle using the fixed recipe in the input.
+Copy menuName and the five food-specific slot roles exactly, preserving their order.
+For each slot, copy its fixed answer label and foodTag exactly into one option and point answerIndex to it.
 Return exactly five distinct choices per slot: one correct choice and four plausible distractors, with one 0-based answerIndex.
-Vary answer positions across slots and avoid the recently used menu names in the input, including near-duplicates.
-
-Adapt the slot roles to the dish. Example roles for a burger: bun, patty, cheese, vegetable layer, sauce.
-For pasta: noodle shape, sauce, protein, vegetable, garnish.
-For bingsu: shaved ice base, main topping, crunchy topping, drizzle, finishing garnish.
-For stew: broth, main ingredient, vegetable, add-in, garnish.
+Vary answer positions across slots.
 
 Each distractor must plausibly replace the correct choice in the same visible role and still belong in that dish.
 For a pasta noodle-shape slot, rigatoni tubes, fusilli spirals, farfalle bows, spaghetti strands, and conchiglie shells are interchangeable but visibly distinct.
-Give each correct choice a clue the player can point to in the target photo, such as the food's color, shape, surface texture, or visible cooking result.
+The fixed answer is the clue the player can point to in the target photo, such as the food's color, shape, surface texture, or visible cooking result.
 Avoid near-identical choices such as white sandwich bread and milk bread or two similar brown sauces.
 
 Use Korean for menuName, slot labels, and choice labels. Keep the menu name out of the public labels.
@@ -32,12 +29,12 @@ Exclude non-food details such as overhead shot, soft daylight, wooden tabletop, 
 Before returning the draft, substitute each distractor into just its own slot and keep the other four choices fixed.
 The substitution should change only that slot's visible clue and leave a coherent dish.
 For image review, compare with the same model, seed, and output settings.
-If the difference is ambiguous, revise only that slot and recheck the substitution.
+If the difference is ambiguous, revise the distractors in that slot and recheck the substitution.
 
 Before publication, an independent blind reviewer should get only the target photo and public Korean slot labels and choices.
 Give per-slot correctness feedback after each guess. Keep the answer key, menu name, English tags, and prompt hidden.
 The reviewer must solve the puzzle in at most three guesses and identify the visible clues.
-Revise any ambiguous slot and repeat the review before publishing.`;
+Repeat the review after replacing ambiguous distractors.`;
 
 const responseEnvelope = z.object({
   status: z.string(),
@@ -59,7 +56,7 @@ export class OpenAIRecipeError extends Error {
   }
 }
 
-export function readOpenAIRecipe(response: unknown) {
+export function readOpenAIRecipe(response: unknown, source: GroundedRecipeSource) {
   const envelope = responseEnvelope.safeParse(response);
   if (!envelope.success) throw new OpenAIRecipeError("openai_invalid");
   if (envelope.data.status !== "completed") throw new OpenAIRecipeError("openai_incomplete");
@@ -83,7 +80,7 @@ export function readOpenAIRecipe(response: unknown) {
   } catch {
     throw new OpenAIRecipeError("openai_invalid");
   }
-  const recipe = parseAuthoredRecipe(payload);
+  const recipe = parseAuthoredRecipe(payload, source);
   if (!recipe) throw new OpenAIRecipeError("openai_invalid");
   return recipe;
 }
@@ -91,7 +88,7 @@ export function readOpenAIRecipe(response: unknown) {
 export class OpenAIRecipeClient {
   constructor(private readonly request: typeof fetch = fetch) {}
 
-  async create(model: string, puzzleDate: string, recentMenuNames: string[], signal: AbortSignal) {
+  async create(model: string, puzzleDate: string, source: GroundedRecipeSource, signal: AbortSignal) {
     const apiKey = process.env.OPENAI_API_KEY;
     if (!apiKey?.trim()) throw new OpenAIRecipeError("openai_request");
 
@@ -103,7 +100,7 @@ export class OpenAIRecipeClient {
         body: JSON.stringify({
           model,
           instructions,
-          input: JSON.stringify({ puzzleDate, recentMenuNames }),
+          input: JSON.stringify({ puzzleDate, recipe: { menuName: source.menuName, slots: source.slots } }),
           store: false,
           text: { format: { type: "json_schema", name: "daily_food_puzzle", strict: true, schema: recipeSchema } },
         }),
@@ -131,6 +128,6 @@ export class OpenAIRecipeClient {
     } catch {
       throw new OpenAIRecipeError("openai_invalid");
     }
-    return readOpenAIRecipe(payload);
+    return readOpenAIRecipe(payload, source);
   }
 }
