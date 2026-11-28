@@ -142,3 +142,5 @@
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.
 
 <!-- lee-spec-kit:workflow-sync sha256:409a97f945d5991d43008c2e067637e1982daea0ce9825a1225927318e28c266 -->
+
+로컬 통합 `33b0937`과 작업 공간 정리를 확인했다. 통합 커밋이 두 태스크 전환을 한 커밋에 포함하므로, 각 태스크의 별도 완료 커밋은 보존된 Feature 이력 `35f6306`에서 확인한다. 통합 뒤 Compose PostgreSQL의 마이그레이션도 적용했다.
