@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>푸들 조리 결과 흐름</title>
+<style>
+body { background: #faf6ef; color: #342721; font: 1rem/1.55 system-ui, sans-serif; margin: 0; padding: 2rem; }
+main { max-width: 60rem; margin: auto; }
+section { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem; }
+article { background: white; border: 1px solid #e5d9ce; border-radius: 1rem; padding: 1.25rem; }
+.output { border-left: 4px solid #45854d; border-radius: 0.25rem; background: #eef6ee; padding: 1rem; }
+h2, p { margin-top: 0; }
+</style>
+<main>
+<h1>조리가 끝난 뒤 확인하는 결과</h1>
+<p>기존 동작과 변경 예정 흐름입니다.</p>
+<section>
+<article><h2>현재</h2><p>재도전이 가능한 경우 조리 창이 닫히면 태그 선택 화면으로 돌아갑니다. 결과 사진과 정오답은 시도 이력에서 엽니다.</p></article>
+<article><h2>변경 후</h2><div class="output"><strong>5개 중 3개 맞혔어요!</strong><br>남은 시도 2회<br>목표 요리 · 내 요리<br>맞힘 3개 · 틀림 2개<br>다시 도전</div><p>게임이 끝나는 시도는 기존 결과 화면에 맞힌 수를 표시합니다.</p></article>
+</section>
+</main>
+</html>

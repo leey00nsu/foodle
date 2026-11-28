@@ -24,6 +24,7 @@ type CookRequest = {
 export type PlaySession = Draft & {
   progress: PuzzleProgress;
   request?: CookRequest;
+  attemptResultId?: string;
   error?: string;
 };
 
@@ -90,7 +91,9 @@ export function restorePlay(today: TodayPuzzle, draft: Draft): PlaySession {
 }
 
 export function startCook(session: PlaySession, submissionId: string): PlaySession {
-  if (session.progress.completed || session.recovery || session.selections.length !== 5) return session;
+  if (session.progress.completed || session.recovery || session.attemptResultId || session.selections.length !== 5) {
+    return session;
+  }
 
   return {
     ...session,
@@ -98,6 +101,10 @@ export function startCook(session: PlaySession, submissionId: string): PlaySessi
     request: { method: "POST", delay: 0 },
     error: undefined,
   };
+}
+
+export function dismissAttemptResult(session: PlaySession): PlaySession {
+  return session.attemptResultId ? { ...session, attemptResultId: undefined } : session;
 }
 
 export function retryStatus(session: PlaySession): PlaySession {
@@ -110,12 +117,24 @@ export function retryMissingSubmission(session: PlaySession): PlaySession | unde
   return { ...session, request: { method: "POST", delay: 0 }, error: undefined };
 }
 
+export function applyCookError(session: PlaySession, error: string, kind: "uncertain" | "failed"): PlaySession {
+  if (kind === "uncertain") return { ...session, request: undefined, error };
+
+  return {
+    ...session,
+    recovery: undefined,
+    request: undefined,
+    progress: { ...session.progress, pending: undefined },
+    error,
+  };
+}
+
 export function applyCookResponse(
   puzzle: DailyPuzzle,
   session: PlaySession,
   response: CookResponse,
 ): PlaySession {
-  if (!session.recovery || session.progress.completed || response.puzzleId !== puzzle.id
+  if (!session.request || !session.recovery || session.progress.completed || response.puzzleId !== puzzle.id
     || response.submissionId !== session.recovery.submissionId) return session;
 
   if ("status" in response) {
@@ -140,7 +159,8 @@ export function applyCookResponse(
 
   return {
     progress,
-    selections: withLockedSelections(puzzle, progress, session.selections),
+    selections: withLockedSelections(puzzle, progress, session.recovery.selections ?? response.slots),
+    attemptResultId: response.completed ? undefined : response.submissionId,
   };
 }
 

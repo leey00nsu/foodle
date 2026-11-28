@@ -5,9 +5,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { CookResponse, DailyPuzzle, TodayPuzzle, TodayPuzzleResponse } from "@/entities/puzzle";
 import { msUntilNextKstDay, toKstDate } from "@/shared/lib/kst-date";
 import {
+  applyCookError,
   applyCookResponse,
   clearDates,
   consecutiveClears,
+  dismissAttemptResult,
   parseDraft,
   restorePlay,
   retryMissingSubmission,
@@ -226,7 +228,7 @@ export function usePlaySession(
       setSession((current) => current.request === request ? update(current) : current);
     }
     function uncertain(current: PlaySession): PlaySession {
-      return { ...current, request: undefined, error: STATUS_ERROR };
+      return applyCookError(current, STATUS_ERROR, "uncertain");
     }
     async function cook() {
       if (!isCurrent() || !request || !recovery) return;
@@ -280,13 +282,7 @@ export function usePlaySession(
 
           const message = code === "GENERATION_RATE_LIMITED" ? generationLimitMessage(error.retryAfter)
             : code ? FINAL_COOK_ERRORS[code] : undefined;
-          return message ? {
-            ...current,
-            recovery: undefined,
-            request: undefined,
-            progress: { ...current.progress, pending: undefined },
-            error: message,
-          } : uncertain(current);
+          return message ? applyCookError(current, message, "failed") : uncertain(current);
         });
       }
     }
@@ -317,7 +313,7 @@ export function usePlaySession(
     if (checkDay(date, signal)) setSession(retryStatus);
   }
 
-  return { session, choose, submit, recheck };
+  return { session, choose, submit, recheck, dismissResult: () => setSession(dismissAttemptResult) };
 }
 
 export { LOAD_ERROR };

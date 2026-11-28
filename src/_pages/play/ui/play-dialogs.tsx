@@ -1,15 +1,17 @@
 import { ArrowRight, Check, CircleHelp, Sparkles, Star, X } from "lucide-react";
 import Image from "next/image";
 import { motion } from "motion/react";
+import { useRef, type RefObject } from "react";
 import { useReducedMotionPreference } from "@/shared/lib/use-reduced-motion-preference";
 
-import type { DailyPuzzle, PuzzleProgress } from "@/entities/puzzle";
+import type { CookResult, DailyPuzzle, PuzzleProgress } from "@/entities/puzzle";
 import { ResultShareActions } from "@/features/share-result";
 import {
   Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger,
 } from "@/shared/ui/dialog";
 import { MotionButton } from "@/shared/ui/motion-button";
 
+import { AttemptComparison } from "./attempt-history";
 import { DishImage } from "./dish-image";
 import { Reveal } from "./play-motion";
 
@@ -33,12 +35,21 @@ export function HelpDialog() {
   );
 }
 
-export function CookingDialog({ open }: { open: boolean }) {
+export function CookingDialog({
+  open, returnFocus,
+}: {
+  open: boolean;
+  returnFocus: RefObject<HTMLButtonElement | null>;
+}) {
   const reduced = useReducedMotionPreference();
 
   return (
     <Dialog open={open} onOpenChange={(next, details) => { if (!next && open) details.cancel(); }}>
-      <DialogContent className="foodle-dialog foodle-cooking-dialog" showCloseButton={false}>
+      <DialogContent
+        className="foodle-dialog foodle-cooking-dialog"
+        showCloseButton={false}
+        finalFocus={open ? false : returnFocus}
+      >
         {open && (
           <>
             <Reveal>
@@ -72,6 +83,55 @@ export function CookingDialog({ open }: { open: boolean }) {
   );
 }
 
+function AttemptScore({ attempt }: { attempt: CookResult }) {
+  const correct = attempt.slots.filter((slot) => slot.correct).length;
+  return <strong className="foodle-attempt-score">{attempt.slots.length}개 중 {correct}개 맞혔어요</strong>;
+}
+
+function ResultClose({ buttonRef }: { buttonRef: RefObject<HTMLButtonElement | null> }) {
+  return (
+    <DialogClose ref={buttonRef} render={<MotionButton variant="ghost" size="icon-sm" className="foodle-result-close" aria-label="닫기" />}>
+      <X aria-hidden="true" />
+    </DialogClose>
+  );
+}
+
+export function AttemptResultDialog({
+  puzzle, attempt, open, onDismiss, cookButton,
+}: {
+  puzzle: DailyPuzzle;
+  attempt: CookResult;
+  open: boolean;
+  onDismiss: () => void;
+  cookButton: RefObject<HTMLButtonElement | null>;
+}) {
+  const closeButton = useRef<HTMLButtonElement>(null);
+
+  return (
+    <Dialog open={open} onOpenChange={(next) => { if (!next) onDismiss(); }}>
+      <DialogContent
+        className="foodle-dialog foodle-result-dialog foodle-attempt-dialog"
+        showCloseButton={false}
+        initialFocus={closeButton}
+        finalFocus={cookButton}
+      >
+        <ResultClose buttonRef={closeButton} />
+        <Reveal className="foodle-attempt-heading">
+          <DialogTitle className="foodle-dialog-title">{attempt.attemptNumber}회차 조리 결과</DialogTitle>
+          <DialogDescription>
+            <AttemptScore attempt={attempt} />
+            남은 시도 {attempt.remainingAttempts}회
+          </DialogDescription>
+        </Reveal>
+        <AttemptComparison attempt={attempt} puzzle={puzzle} order={1} />
+        <DialogClose render={<MotionButton className="foodle-dialog-close" />}>
+          다시 도전하기 <ArrowRight aria-hidden="true" />
+        </DialogClose>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function Stars({ count }: { count: number }) {
   return (
     <div className="foodle-stars" role="img" aria-label={"별 3개 중 " + count + "개"}>
@@ -91,22 +151,22 @@ function Confetti() {
 export function ResultDialog({ puzzle, progress }: { puzzle: DailyPuzzle; progress: PuzzleProgress }) {
   const { success, stars, recipe } = progress;
   const latest = progress.attempts.at(-1);
+  const closeButton = useRef<HTMLButtonElement>(null);
 
   return (
     <Dialog defaultOpen>
       <DialogTrigger render={<MotionButton className="foodle-cta" size="lg" />}>
         결과 보기 <ArrowRight aria-hidden="true" />
       </DialogTrigger>
-      <DialogContent className="foodle-dialog foodle-result-dialog" data-result={success ? "success" : "failure"} showCloseButton={false}>
-        <DialogClose render={<MotionButton variant="ghost" size="icon-sm" className="foodle-result-close" aria-label="닫기" />}>
-          <X aria-hidden="true" />
-        </DialogClose>
+      <DialogContent className="foodle-dialog foodle-result-dialog" data-result={success ? "success" : "failure"} showCloseButton={false} initialFocus={closeButton}>
+        <ResultClose buttonRef={closeButton} />
         <Reveal className="foodle-result-banner">
           {success && <Confetti />}
           <Image src={success ? "/foodle-art/chef-cheer.webp" : "/foodle-art/chef-retry.webp"} alt="" width={160} height={145} />
           <div className="foodle-result-heading">
             <DialogTitle className="foodle-ribbon foodle-ribbon--result">{success ? "클리어!" : "도전 종료"}</DialogTitle>
             <DialogDescription>
+              {latest && <AttemptScore attempt={latest} />}
               {success ? progress.attemptsUsed + "번 만에 정답을 맞혔어요!" : "오늘의 정답 레시피를 확인해 보세요."}
             </DialogDescription>
           </div>

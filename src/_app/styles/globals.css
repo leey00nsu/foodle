@@ -421,7 +421,7 @@ body {
 .foodle-mark { width: 1.35rem; height: 1.35rem; display: grid; place-items: center; border: 2px solid #fff1e8; border-radius: 50%; background: #c53540; color: white; }
 .foodle-mark[data-correct="true"] { background: #3f8b3b; border-color: #e7f2dc; }
 .foodle-mark svg { width: .83rem; height: .83rem; stroke-width: 3; }
-.foodle-history-detail { display: grid; grid-template-columns: 1.15fr 1fr; gap: .55rem; padding: .42rem; }
+.foodle-attempt-detail { display: grid; grid-template-columns: 1.15fr 1fr; gap: .55rem; padding: .42rem; }
 .foodle-comparison { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .45rem; min-width: 0; }
 .foodle-comparison figure { min-width: 0; margin: 0; text-align: center; }
 .foodle-comparison figcaption { font-size: .75rem; font-weight: 770; padding: .24rem 0; line-height: 1.2; }
@@ -463,6 +463,13 @@ body {
 
 .foodle-result-dialog { width: min(calc(100% - 1.6rem), 44rem); max-width: none; }
 .foodle-result-close { position: absolute; z-index: 3; top: .48rem; right: .44rem; }
+.foodle-attempt-heading { padding-inline-end: 2.25rem; }
+.foodle-attempt-score { display: block; color: #572c22; font-size: 1rem; }
+.foodle-attempt-dialog .foodle-attempt-detail {
+  background: #ffe8d5;
+  border: 1px solid #fff9ee;
+  border-radius: .78rem;
+}
 .foodle-result-banner {
   position: relative;
   display: grid;
@@ -580,7 +587,7 @@ body {
   .foodle-recipes .foodle-tag { min-height: 2.14rem; font-size: .72rem; }
   .foodle-slot-heading h2 { font-size: .84rem; }
   .foodle-history-wrap { padding: 0 .45rem .52rem; }
-  .foodle-history-detail { grid-template-columns: minmax(0,1fr); }
+  .foodle-attempt-detail { grid-template-columns: minmax(0,1fr); }
   .foodle-result-details { grid-template-columns: minmax(0,1fr); }
   .foodle-result-comparison .foodle-dish-frame { aspect-ratio: 1.17; }
   .foodle-answer dl { grid-template-columns: repeat(2,minmax(0,1fr)); }

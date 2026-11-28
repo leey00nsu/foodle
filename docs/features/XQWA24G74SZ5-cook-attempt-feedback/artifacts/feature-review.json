@@ -1,0 +1,10 @@
+{
+  "executor": "subagent",
+  "reviewer": "01a222aa-0b32-7433-8245-dcb9c64181cc",
+  "reviewRound": 1,
+  "targetSha": "e1144333093fe6d5376f5a67a5efd9dc0fae253f",
+  "targetTree": "2a0fae52b42c6cd649dab4adc27bebad9b818f84",
+  "baseSha": "5e3abcca26a4a5860e43cadf4c0a9e2cde355051",
+  "decision": "changes_requested",
+  "review": "Round 1 changes_requested. P2: Without a local draft, a server-restored pending result preserves only correct options, so Escape returns focus to body because Cook remains disabled. Restore the server-returned submitted choices. P3: Runtime contract should distinguish already-scored history from newly scored recovered pending submissions. Normal Escape verified. Reviewed head/tree match target."
+}

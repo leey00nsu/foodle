@@ -8,7 +8,7 @@ import {
 import Image from "next/image";
 import { MotionConfig, motion } from "motion/react";
 import { useReducedMotionPreference } from "@/shared/lib/use-reduced-motion-preference";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import type { DailyPuzzle, PuzzleProgress } from "@/entities/puzzle";
 import { correctSelections, LOAD_ERROR, useFoodleGame, usePlaySession } from "@/features/play-puzzle";
@@ -19,7 +19,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/shared/ui/toggle-group";
 
 import { AttemptHistory } from "./attempt-history";
 import { DishImage } from "./dish-image";
-import { CookingDialog, HelpDialog, ResultDialog } from "./play-dialogs";
+import { AttemptResultDialog, CookingDialog, HelpDialog, ResultDialog } from "./play-dialogs";
 import { Reveal } from "./play-motion";
 
 const dateFormatter = new Intl.DateTimeFormat("ko-KR", { timeZone: "UTC", month: "long", day: "numeric" });
@@ -120,11 +120,13 @@ function readStarted(puzzle: DailyPuzzle) {
 
 function PlayExperience({ screen, game }: { screen: Available; game: Game }) {
   const { puzzle } = screen.today;
-  const { session, choose, submit, recheck } = usePlaySession(screen, game);
-  const { selections, progress, recovery, request, error } = session;
+  const { session, choose, submit, recheck, dismissResult } = usePlaySession(screen, game);
+  const { selections, progress, recovery, request, error, attemptResultId } = session;
   const [started, setStarted] = useState(() => Boolean(progress.attemptsUsed || selections.length || recovery) || readStarted(puzzle));
+  const cookButton = useRef<HTMLButtonElement>(null);
   const locked = correctSelections(puzzle, progress);
   const latest = progress.attempts.at(-1);
+  const attemptResultOpen = Boolean(attemptResultId && latest?.submissionId === attemptResultId);
   const reduced = useReducedMotionPreference();
 
   function start() {
@@ -224,10 +226,10 @@ function PlayExperience({ screen, game }: { screen: Available; game: Game }) {
         {progress.completed ? (
           <ResultDialog key={latest?.submissionId} puzzle={puzzle} progress={progress} />
         ) : recovery && !request ? (
-          <MotionButton className="foodle-cta" size="lg" onClick={recheck}><RotateCw aria-hidden="true" /> 같은 제출 다시 확인</MotionButton>
+          <MotionButton ref={cookButton} className="foodle-cta" size="lg" onClick={recheck}><RotateCw aria-hidden="true" /> 같은 제출 다시 확인</MotionButton>
         ) : (
           <>
-            <MotionButton className="foodle-cta" size="lg" disabled={Boolean(request || recovery) || selections.length !== puzzle.slots.length} onClick={submit}>
+            <MotionButton ref={cookButton} className="foodle-cta" size="lg" disabled={Boolean(request || recovery) || selections.length !== puzzle.slots.length} onClick={submit}>
               <ChefHat aria-hidden="true" /> {request ? "요리 중" : "요리하기"}
             </MotionButton>
             <p role="status">{selections.length} / {puzzle.slots.length}가지 선택</p>
@@ -238,7 +240,20 @@ function PlayExperience({ screen, game }: { screen: Available; game: Game }) {
       <Reveal className="foodle-history-wrap" order={9}>
         <AttemptHistory key={latest?.submissionId} puzzle={puzzle} attempts={progress.attempts} />
       </Reveal>
-      <CookingDialog open={Boolean(request && !progress.completed)} />
+      {!progress.completed && latest && (
+        <AttemptResultDialog
+          key={latest.submissionId}
+          puzzle={puzzle}
+          attempt={latest}
+          open={attemptResultOpen}
+          onDismiss={dismissResult}
+          cookButton={cookButton}
+        />
+      )}
+      {/* Remove the cooking popup before the result popup takes focus. */}
+      {!progress.completed && !attemptResultOpen && (
+        <CookingDialog open={Boolean(request)} returnFocus={cookButton} />
+      )}
     </main>
   );
 }

@@ -23,6 +23,36 @@ function Marks({ attempt, puzzle }: { attempt: CookResult; puzzle: DailyPuzzle }
   );
 }
 
+export function AttemptComparison({ attempt, puzzle, order }: { attempt: CookResult; puzzle: DailyPuzzle; order?: number }) {
+  return (
+    <Reveal className="foodle-attempt-detail" order={order}>
+      <div className="foodle-comparison">
+        <figure>
+          <DishImage src={puzzle.targetImageUrl} alt="오늘의 목표 요리" />
+          <figcaption>목표 요리</figcaption>
+        </figure>
+        <figure>
+          <DishImage src={attempt.imageUrl} alt={attempt.attemptNumber + "번째 시도에서 만든 요리"} />
+          <figcaption>{attempt.attemptNumber}번째 요리</figcaption>
+        </figure>
+      </div>
+      <dl className="foodle-feedback">
+        {puzzle.slots.map((slot) => {
+          const result = attempt.slots.find(({ slotId }) => slotId === slot.id);
+          if (!result) return null;
+          const option = slot.options.find(({ id }) => id === result.optionId);
+          return (
+            <div key={slot.id} data-correct={result.correct}>
+              <dt>{slot.label}</dt>
+              <dd>{option?.label ?? result.optionId} <small>{result.correct ? "맞힘" : "틀림"}</small></dd>
+            </div>
+          );
+        })}
+      </dl>
+    </Reveal>
+  );
+}
+
 export function AttemptHistory({ puzzle, attempts }: { puzzle: DailyPuzzle; attempts: CookResult[] }) {
   const [viewing, setViewing] = useState<string | null>(null);
   const attempt = attempts.find(({ submissionId }) => submissionId === viewing);
@@ -55,33 +85,7 @@ export function AttemptHistory({ puzzle, attempts }: { puzzle: DailyPuzzle; atte
           ))}
         </ul>
       )}
-      {attempt && (
-        <Reveal key={attempt.submissionId} className="foodle-history-detail">
-          <div className="foodle-comparison">
-            <figure>
-              <DishImage src={puzzle.targetImageUrl} alt="오늘의 목표 요리" />
-              <figcaption>목표 요리</figcaption>
-            </figure>
-            <figure>
-              <DishImage src={attempt.imageUrl} alt={attempt.attemptNumber + "번째 시도에서 만든 요리"} />
-              <figcaption>{attempt.attemptNumber}번째 요리</figcaption>
-            </figure>
-          </div>
-          <dl className="foodle-feedback">
-            {puzzle.slots.map((slot) => {
-              const result = attempt.slots.find(({ slotId }) => slotId === slot.id);
-              if (!result) return null;
-              const option = slot.options.find(({ id }) => id === result.optionId);
-              return (
-                <div key={slot.id} data-correct={result.correct}>
-                  <dt>{slot.label}</dt>
-                  <dd>{option?.label ?? result.optionId} <small>{result.correct ? "맞힘" : "틀림"}</small></dd>
-                </div>
-              );
-            })}
-          </dl>
-        </Reveal>
-      )}
+      {attempt && <AttemptComparison key={attempt.submissionId} attempt={attempt} puzzle={puzzle} />}
     </section>
   );
 }

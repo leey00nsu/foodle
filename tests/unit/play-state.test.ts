@@ -4,10 +4,12 @@ import { fixturePublicData, fixtureRecipe } from "../../scripts/seed-data";
 import type { CookResult, DailyPuzzle, PuzzleProgress } from "@/entities/puzzle";
 import { msUntilNextKstDay, toKstDate } from "@/shared/lib/kst-date";
 import {
+  applyCookError,
   applyCookResponse,
   clearDates,
   consecutiveClears,
   correctSelections,
+  dismissAttemptResult,
   parseDraft,
   restorePlay,
   retryMissingSubmission,
@@ -137,10 +139,53 @@ describe("cook recovery", () => {
     const waiting = applyCookResponse(puzzle, replay!, pending);
     expect(waiting.request).toEqual({ method: "GET", delay: 2000 });
     expect(waiting.progress.remainingAttempts).toBe(3);
+    expect(waiting.attemptResultId).toBeUndefined();
     const scored = applyCookResponse(puzzle, waiting, firstAttempt);
     expect(scored.progress.remainingAttempts).toBe(2);
     expect(scored.recovery).toBeUndefined();
-    expect(restorePlay({ ...today, progress: scored.progress }, restored).request).toBeUndefined();
+    expect(scored.attemptResultId).toBe(submissionId);
+    expect(restorePlay({ ...today, progress: scored.progress }, restored)).toMatchObject({
+      request: undefined,
+      progress: scored.progress,
+    });
+    expect(restorePlay({ ...today, progress: scored.progress }, restored).attemptResultId).toBeUndefined();
+  });
+
+  it("shows a direct POST result once, then lets the next submission start", () => {
+    const submitting = startCook(restorePlay(today, draft), submissionId);
+    const scored = applyCookResponse(puzzle, submitting, firstAttempt);
+    expect(scored.attemptResultId).toBe(submissionId);
+    expect(scored.progress.attempts).toEqual([firstAttempt]);
+    expect(startCook(scored, earlierId)).toBe(scored);
+
+    const dismissed = dismissAttemptResult(scored);
+    expect(dismissed.attemptResultId).toBeUndefined();
+    expect(dismissed.progress).toBe(scored.progress);
+    expect(applyCookResponse(puzzle, dismissed, firstAttempt)).toBe(dismissed);
+
+    const next = startCook(dismissed, earlierId);
+    expect(next.recovery?.submissionId).toBe(earlierId);
+    expect(next.attemptResultId).toBeUndefined();
+    expect(applyCookResponse(puzzle, next, firstAttempt)).toBe(next);
+    const second = { ...firstAttempt, submissionId: earlierId, attemptNumber: 2, remainingAttempts: 1 };
+    expect(applyCookResponse(puzzle, next, second).attemptResultId).toBe(earlierId);
+  });
+
+  it("keeps result feedback closed after a request error", () => {
+    const submitting = startCook(restorePlay(today, draft), submissionId);
+    const waiting = applyCookResponse(puzzle, submitting, pending);
+    const uncertain = applyCookError(waiting, "연결 오류", "uncertain");
+    expect(uncertain.attemptResultId).toBeUndefined();
+    expect(uncertain.recovery).toBe(waiting.recovery);
+    expect(applyCookResponse(puzzle, uncertain, firstAttempt)).toBe(uncertain);
+    expect(applyCookResponse(puzzle, retryStatus(uncertain), firstAttempt).attemptResultId).toBe(submissionId);
+
+    const failed = applyCookError(waiting, "이미지 생성 오류", "failed");
+    expect(failed.attemptResultId).toBeUndefined();
+    expect(failed.recovery).toBeUndefined();
+    expect(failed.progress.pending).toBeUndefined();
+    expect(failed.progress.remainingAttempts).toBe(3);
+    expect(applyCookResponse(puzzle, failed, firstAttempt)).toBe(failed);
   });
 
   it("prioritizes server pending and ignores responses for a different day or submission", () => {
@@ -154,6 +199,15 @@ describe("cook recovery", () => {
     expect(applyCookResponse(puzzle, restored, { ...firstAttempt, attemptNumber: 0 })).toBe(restored);
   });
 
+  it("restores submitted choices from the score when no local draft exists", () => {
+    const restored = restorePlay({ ...today, progress: { ...progress, pending } }, { selections: [] });
+    expect(restored.selections).toEqual([]);
+    const scored = applyCookResponse(puzzle, restored, firstAttempt);
+    expect(scored.attemptResultId).toBe(submissionId);
+    expect(scored.selections).toEqual(selections);
+    expect(startCook(dismissAttemptResult(scored), earlierId).recovery?.selections).toEqual(selections);
+  });
+
   it("discards any in-progress recipe and exposes the server recipe after a terminal result", () => {
     const state = startCook(restorePlay(today, draft), submissionId);
     expect(applyCookResponse(puzzle, state, { ...firstAttempt, recipe: fixtureRecipe }).progress.recipe).toBeUndefined();
@@ -161,6 +215,7 @@ describe("cook recovery", () => {
       ...firstAttempt, completed: true, success: true, stars: 3, recipe: fixtureRecipe,
     });
     expect(ended.progress).toMatchObject({ completed: true, success: true, stars: 3, recipe: fixtureRecipe });
+    expect(ended.attemptResultId).toBeUndefined();
     expect(restorePlay({ ...today, progress: ended.progress }, state).request).toBeUndefined();
   });
 });
