@@ -52,3 +52,29 @@ export type PendingCook = {
 };
 
 export type CookResponse = CookResult | PendingCook;
+
+export type DailyPuzzle = {
+  id: string;
+  date: string;
+  targetImageUrl: string;
+  slots: PuzzleSlot[];
+};
+
+export type PuzzleProgress = {
+  attemptsUsed: number;
+  remainingAttempts: number;
+  completed: boolean;
+  success: boolean;
+  stars: number | null;
+  attempts: CookResult[];
+  pending?: PendingCook;
+  recipe?: RecipeAnswer;
+};
+
+export type TodayPuzzle = {
+  status: "available";
+  puzzle: DailyPuzzle;
+  progress: PuzzleProgress;
+};
+
+export type TodayPuzzleResponse = TodayPuzzle | { status: "unavailable" };

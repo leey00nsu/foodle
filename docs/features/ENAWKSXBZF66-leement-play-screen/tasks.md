@@ -21,22 +21,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: foodle
 - **브랜치**: `feat/ENAWKSXBZF66-leement-play-screen`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: docs/features/ENAWKSXBZF66-leement-play-screen/artifacts/feature-review.json
+- **Feature 리뷰 Decision**: 결정: changes_requested
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: 88164264710f95512f8cf76808ee612c9cd5026f
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: cd42a3572189be1a8e2cb4ec6f43404349f4f898
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -75,6 +75,42 @@
 
 ---
 
+- [DONE][PRD-FR-001][PRD-FR-002][PRD-FR-003][PRD-FR-006] T-ENAWKSXBZF66-leement-play-screen-01 Leement 플레이 화면과 풀이 상태 연결
+  - Date: 2026-11-28
+  - Acceptance:
+    - 목표 이미지, 슬롯별 선택과 3회 진행, 비동기 로딩, 시도 이력과 결과의 한 화면 흐름이 동작한다.
+    - 모바일과 데스크톱, 사용자별 복원과 네트워크 오류를 검증한다.
+  - Checklist:
+    - [x] 실제 Leement 테마와 registry 컴포넌트 및 셰프 브랜드 에셋을 적용한다.
+    - [x] 오늘 문제, 비동기 제출·조회, 상태 복원과 정답 결과를 연결한다.
+    - [x] 단위·통합·빌드와 두 화면 크기의 브라우저 검증을 완료한다.
+  - Docs:
+    - docs:prd/runtime-contract.md
+    - docs:designs/design-system.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-FR-004][PRD-FR-005][PRD-FR-008] T-ENAWKSXBZF66-leement-play-screen-02 요리 이미지 프롬프트를 음식 태그로 제한
+  - Date: 2026-11-28
+  - Acceptance:
+    - Leesfield에 보내는 prompt는 선택한 음식 태그를 슬롯 순서대로 쉼표로 이어 붙인 문자열과 정확히 일치한다.
+    - 새 생성과 캐시는 음식 태그 작성 규칙을 사용하고, 예전 요청의 조명·배경 등 공통 프롬프트를 재사용하지 않는다.
+  - Checklist:
+    - [x] 유저 생성, 정답 레시피 구성, 시드와 공용 음식 태그 조립 규칙을 연결한다.
+    - [x] 가짜 Leesfield의 실제 요청 본문을 검사하고 이전 캐시와 새 조합의 분리를 검증한다.
+    - [x] PRD와 런타임 계약에 출제와 생성의 음식 태그 규칙을 기록한다.
+  - Docs:
+    - docs:prd/foodle-prd.md
+    - docs:prd/runtime-contract.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Repository Knowledge (완료 비차단)
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -87,9 +123,9 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 구현과 검증 진행을 공유했고 사용자가 로컬 워크플로우 자동 진행을 승인함 <!-- lee-spec-kit:completion:final-outcome -->
 
 ### 테스트 실행 기록
 
@@ -98,6 +134,11 @@
 
 | 명령어                   | 마지막 실행(로컬, YYYY-MM-DD) | 결과               |
 | ------------------------ | ----------------------------- | ------------------ |
-| `{실행한 테스트 명령어}` | `-`                           | `{PASS/FAIL 요약}` |
+| `pnpm test` | 2026-11-28 | PASS. 단위 37건. 폐기된 정답 후보가 슬롯을 잠그지 않는지 확인했다. |
+| `pnpm test:integration` | 2026-11-28 | PASS. PostgreSQL·HTTP 25건. 정확한 음식 태그 본문, 잘못된 음식 태그 사전 차단, 레거시 생성 차단·이력 보존을 포함한다. |
+| `NEXT_TELEMETRY_DISABLED=1 pnpm build` | 2026-11-28 | PASS. 프로덕션 빌드와 타입 확인. |
+| 로컬 프로덕션 앱과 브라우저 검수 | 2026-11-28 | 1440px·390px 레이아웃과 이미지, 레시피 공개, 동일 제출 UUID의 시도 1회, 맞힌 슬롯 고정, 3회 실패, 준비 중, 재시도, 서버 날짜 변경을 확인했다. 키보드로 도움말·결과 대화상자, 태그 선택과 제출을 검증했다. 동작 줄이기는 CSS 확인, 이전 문제 응답 거절은 단위 검증으로 확인했으며 두 케이스의 브라우저 재현은 하지 않았다. |
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.
+
+<!-- lee-spec-kit:workflow-sync sha256:409a97f945d5991d43008c2e067637e1982daea0ce9825a1225927318e28c266 -->

@@ -30,6 +30,7 @@ export async function startFakeLeesfield() {
   const polls: string[] = [];
   const jobs = new Map<string, Job>();
   let nextStart: StartOutcome;
+  let holdPoll = false;
   let held: ServerResponse | undefined;
 
   async function route(request: IncomingMessage, response: ServerResponse) {
@@ -81,7 +82,13 @@ export async function startFakeLeesfield() {
       const id = url.pathname.split("/").at(-1)!;
       polls.push(id);
       const job = [...jobs.values()].find(({ requestId }) => requestId === id);
-      return job ? json(response, job) : json(response, { message: "not found" }, 404);
+      if (!job) return json(response, { message: "not found" }, 404);
+      if (holdPoll) {
+        holdPoll = false;
+        held = response;
+        return;
+      }
+      return json(response, job);
     }
 
     return json(response, { message: "unknown fake route" }, 404);
@@ -105,7 +112,10 @@ export async function startFakeLeesfield() {
     nextStart(outcome: StartOutcome) {
       nextStart = outcome;
     },
-    releaseStart(payload: Job) {
+    holdNextPoll() {
+      holdPoll = true;
+    },
+    releaseHeldResponse(payload: Job) {
       if (!held) throw new Error("No held fake response");
       if (!held.destroyed) json(held, payload);
       held = undefined;

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Foodle 플레이 화면 변경 비교</title>
+<style>
+:root{font:16px/1.55 system-ui,sans-serif;color:#233022;background:#f8faf6}
+*{box-sizing:border-box}body{max-width:1120px;margin:auto;padding:clamp(1rem,5vw,3rem)}h1{font-size:clamp(1.7rem,5vw,2.65rem);margin:.1rem 0}.compare{display:grid;grid-template-columns:1fr 1.6fr;gap:1rem}
+section{border:1px solid #b1bdad;border-radius:.85rem;background:white;padding:1rem;min-width:0}h2{font-size:1.1rem;margin:.2rem 0 .8rem}.window{background:#f5f7f2;border:1px solid #c9d0c6;border-radius:10px;min-height:16.5rem;padding:.85rem}.before .window{background:white;color:#434b43}
+.board{display:grid;grid-template-columns:1fr 1.15fr;gap:.8rem}.brand{font-weight:800;color:#23452b;margin-bottom:.9rem}.panel{background:#fff;border:1px solid #cdd4c9;border-radius:.6rem;padding:.75rem;min-width:0}.media{display:grid;place-items:center;aspect-ratio:16/9;background:#d4e0d2;border-radius:.4rem;color:#324732;text-align:center}.chips{display:flex;gap:.25rem;flex-wrap:wrap}.chips span{border:1px solid #aeb9ab;border-radius:999px;font-size:.82rem;padding:.18rem .45rem}.chips span:first-child{background:#e0f0da}.cta{color:#fff;background:#245b36;padding:.45rem .7rem;border-radius:.4rem;margin-top:.7rem;text-align:center}small{display:block;margin-top:.65rem;color:#49534a}a{color:#245b36}
+@media(max-width:760px){.compare{grid-template-columns:1fr}}@media(max-width:460px){.board{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<h1>오늘의 요리를 맞히는 화면</h1>
+<p>같은 루트에서 목표 요리를 보고 태그를 선택할 수 있게 합니다.</p>
+<main class="compare">
+<section class="before"><h2>현재 · 저장소의 시작 화면</h2><div class="window"><p>오늘의 요리 추리 게임</p><strong>Foodle</strong><p>로컬 앱이 정상적으로 실행 중입니다.</p><small>문제 조회와 제출은 API에서 가능하며 브라우저 조작 화면이 없습니다.</small></div></section>
+<section><h2>제안 · 플레이 화면 목업</h2><div class="window"><div class="brand">푸들 Foodle <small>오늘의 요리 · 남은 기회 3회</small></div><div class="board"><div class="panel"><div class="media">목표 요리 사진</div><small>내 요리와 이전 시도</small></div><div class="panel"><strong>태그 고르기</strong><p><small>주재료</small></p><div class="chips"><span>소고기</span><span>닭고기</span><span>새우</span><span>버섯</span><span>두부</span></div><small>나머지 슬롯도 한 가지씩 고릅니다.</small><div class="cta">요리하기</div></div></div></div></section>
+</main>
+<p><strong>확인할 상태</strong> · 이미지 생성 중에는 마스코트와 진행 상태를 표시합니다. 3회 종료 뒤 결과를 열면 레시피를 볼 수 있습니다.</p>
+<section><h2>요리 생성 프롬프트 비교 · AC-07 · AC-08</h2>
+<p>현재 구현은 구도·조명·배경을 지정하는 공통 영문 문구를 음식 태그 앞에 붙입니다.</p>
+<p>제안한 새 입력에는 사용자가 고른 음식 태그만 들어갑니다.</p>
+<p><code>thin wheat noodles, grilled chicken, julienned carrots, dark soy sauce, shredded cheese</code></p>
+</section>
+<p>제안 화면은 구현 전 배치 목업입니다. <a href="../spec.md">Spec의 인수 조건</a></p>
+</body>
+</html>

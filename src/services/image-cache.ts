@@ -6,6 +6,7 @@ import type { FoodleDatabase } from "@/db/client";
 import { imageCache, pendingCooks, type DailyPuzzle, type ImageCache } from "@/db/schema";
 import { normalizeSelections } from "@/lib/cook-input";
 import type { CookSelection } from "@/lib/contracts";
+import { composeFoodTagPrompt, FOOD_TAG_PROMPT_VERSION } from "@/lib/food-tag-prompt";
 import {
   LEESFIELD_POLL_INTERVAL_MS,
   Leesfield,
@@ -42,10 +43,9 @@ export async function getOrCreateImageCache(
   puzzleId: string,
   selections: CookSelection[],
 ) {
+  const orderedIds = normalizeSelections(selections).map(({ slotId, optionId }) => [slotId, optionId]);
   const comboKey = createHash("sha256")
-    .update(JSON.stringify(normalizeSelections(selections).map(({ slotId, optionId }) =>
-      [slotId, optionId],
-    )))
+    .update(JSON.stringify([FOOD_TAG_PROMPT_VERSION, orderedIds]))
     .digest("hex");
   const filter = and(eq(imageCache.puzzleId, puzzleId), eq(imageCache.comboKey, comboKey));
 
@@ -141,15 +141,14 @@ async function checkProvider(
 
   let body = lease.startBody;
   if (body === null) {
-    const options = selections.map(({ slotId, optionId }) => puzzle.optionPrompts?.[slotId]?.[optionId]);
-    if (!puzzle.generationModel || !puzzle.generationOutput ||
-      options.some((option) => typeof option !== "string" || !option.trim())) {
+    const prompt = composeFoodTagPrompt(puzzle.publicData.slots, selections, puzzle.optionPrompts);
+    if (!puzzle.generationModel || !puzzle.generationOutput || !prompt) {
       throw new LeesfieldError();
     }
 
     const input = await provider.prepare(puzzle.generationModel, {
       ...puzzle.generationOutput,
-      prompt: [puzzle.generationPrompt, ...options].join(", ") + ".",
+      prompt,
       seed: puzzle.generationSeed,
       randomize_seed: false,
       enhance: "Off",

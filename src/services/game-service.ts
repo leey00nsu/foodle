@@ -18,7 +18,9 @@ import type {
   CookSelection,
   PendingCook,
   PuzzlePublicData,
+  TodayPuzzleResponse,
 } from "@/lib/contracts";
+import { composeFoodTagPrompt } from "@/lib/food-tag-prompt";
 import { GameError } from "@/lib/game-errors";
 import { toKstDate } from "@/lib/kst-date";
 import { scoreSelections, starsForSuccess } from "@/lib/scoring";
@@ -27,6 +29,13 @@ import { hashSessionToken } from "@/lib/session";
 import { advanceGeneration, countImageUse, getOrCreateImageCache } from "@/services/image-cache";
 
 const MAX_ATTEMPTS = 3;
+
+function imageGenerationFailed() {
+  return new GameError(
+    "IMAGE_GENERATION_FAILED",
+    "이미지를 만들지 못했습니다. 새 제출로 다시 시도해 주세요.",
+  );
+}
 
 function selectionsMatch(left: CookSelection[], right: CookSelection[]): boolean {
   const optionsBySlot = new Map(left.map(({ slotId, optionId }) => [slotId, optionId]));
@@ -110,10 +119,7 @@ async function findSubmission(
   const { pending, cache } = row;
   checkReplaySelections(pending.selections, selections);
   if (pending.failed || cache.status === "failed" || cache.generationId !== pending.generationId) {
-    throw new GameError(
-      "IMAGE_GENERATION_FAILED",
-      "이미지를 만들지 못했습니다. 새 제출로 다시 시도해 주세요.",
-    );
+    throw imageGenerationFailed();
   }
   if (cache.imageUrl !== null) {
     const slots = scoreSelections(pending.selections, puzzle.answerRecipe);
@@ -176,7 +182,7 @@ export async function getTodayPuzzle(
   database: FoodleDatabase,
   sessionToken: string,
   now = new Date(),
-) {
+): Promise<TodayPuzzleResponse> {
   const rows = await database
     .select({
       puzzle: {
@@ -304,6 +310,10 @@ export async function submitCook(
     const slots = scoreSelections(orderedSelections, puzzle.answerRecipe);
     if (slots.every(({ correct }) => correct)) {
       return recordAttempt(tx, submission, orderedSelections, slots, puzzle.targetImageUrl);
+    }
+
+    if (!composeFoodTagPrompt(puzzle.publicData.slots, orderedSelections, puzzle.optionPrompts)) {
+      throw imageGenerationFailed();
     }
 
     const cache = await getOrCreateImageCache(tx, puzzle.id, orderedSelections);

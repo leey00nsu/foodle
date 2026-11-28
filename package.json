@@ -14,23 +14,38 @@
     "db:seed": "tsx scripts/seed.ts"
   },
   "dependencies": {
+    "@base-ui/react": "1.7.0",
+    "@leement/theme": "0.3.1",
+    "@radix-ui/react-slot": "1.2.4",
+    "class-variance-authority": "0.7.1",
+    "clsx": "2.1.1",
     "dotenv": "17.2.3",
     "drizzle-orm": "0.45.4",
+    "lucide-react": "0.562.0",
+    "motion": "13.1.0",
     "next": "16.4.6",
     "pg": "8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "tailwind-merge": "3.4.0",
     "zod": "4.1.13"
   },
   "devDependencies": {
+    "@tailwindcss/postcss": "4.1.18",
     "@types/node": "24.10.1",
     "@types/pg": "8.15.6",
     "@types/react": "19.2.7",
     "@types/react-dom": "19.2.3",
     "drizzle-kit": "0.31.11",
+    "tailwindcss": "4.1.18",
     "tsx": "4.21.0",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
+  },
+  "postcss": {
+    "plugins": {
+      "@tailwindcss/postcss": {}
+    }
   },
   "packageManager": "pnpm@10.34.5"
 }

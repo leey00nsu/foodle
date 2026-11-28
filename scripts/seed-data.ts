@@ -2,14 +2,13 @@ import { eq } from "drizzle-orm";
 
 import type { FoodleDatabase } from "../src/db/client";
 import { dailyPuzzles } from "../src/db/schema";
+import { composeFoodTagPrompt } from "../src/lib/food-tag-prompt";
 import {
   DEFAULT_LEESFIELD_MODEL,
   type ImageOutputProfile,
   type OptionPrompts,
 } from "../src/lib/image-profile";
 
-export const fixtureGenerationPrompt =
-  "A realistic overhead food photograph of a single plated meal, soft daylight, neutral tabletop";
 export const fixtureGenerationOutput: ImageOutputProfile = {
   size_label: "16:9 · 1376×768 (1024² area)",
   custom_width: 1376,
@@ -142,6 +141,9 @@ export const fixtureRecipe = {
 };
 
 export async function seedDailyPuzzle(database: FoodleDatabase, puzzleDate: string) {
+  const generationPrompt = composeFoodTagPrompt(fixturePublicData.slots, fixtureRecipe.slots, fixtureOptionPrompts);
+  if (!generationPrompt) throw new Error("검수 문제의 정답 음식 태그를 확인해 주세요.");
+
   const inserted = await database
     .insert(dailyPuzzles)
     .values({
@@ -151,7 +153,7 @@ export async function seedDailyPuzzle(database: FoodleDatabase, puzzleDate: stri
       publicData: fixturePublicData,
       answerRecipe: fixtureRecipe,
       internalMenuName: "fixture-beef-bibimbap",
-      generationPrompt: fixtureGenerationPrompt,
+      generationPrompt,
       generationModel: process.env.LEESFIELD_MODEL?.trim() || DEFAULT_LEESFIELD_MODEL,
       generationOutput: fixtureGenerationOutput,
       optionPrompts: fixtureOptionPrompts,
