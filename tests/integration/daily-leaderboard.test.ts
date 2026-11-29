@@ -4,11 +4,12 @@ import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { DAILY_LEADERBOARD_LIMIT } from "@/entities/puzzle";
+import { DAILY_LEADERBOARD_LIMIT, type CookSelection } from "@/entities/puzzle";
 import { createDatabase } from "@/server/db/client";
 import { handleGetLeaderboard, handleRegisterLeaderboard } from "@/server/leaderboard/leaderboard-http";
+import { handleCookRequest, handleCookStatus } from "@/server/play";
 import { hashSessionToken, SESSION_COOKIE_NAME } from "@/server/session";
-import { seedDailyPuzzle } from "../../scripts/seed-data";
+import { fixtureRecipe, seedDailyPuzzle } from "../../scripts/seed-data";
 import { applyLegacyMigrations } from "./migration-fixture";
 
 const adminUrl = process.env.FOODLE_INTEGRATION_ADMIN_URL ??
@@ -20,9 +21,16 @@ databaseUrl.pathname = `/${databaseName}`;
 const { db, pool } = createDatabase(databaseUrl.toString());
 const beforeMidnight = new Date("2026-01-12T14:59:59.999Z");
 const afterMidnight = new Date("2026-01-12T15:00:00.000Z");
+const oldDay = new Date("2026-01-11T14:00:00.000Z");
 const emptyDay = new Date("2026-01-14T00:00:00.000Z");
 const crowdedDay = new Date("2026-01-15T00:00:00.000Z");
+const rankingDay = new Date("2026-01-16T14:00:00.000Z");
 const endpoint = "http://foodle.test/api/leaderboard";
+const cookEndpoint = "http://foodle.test/api/cook";
+const correctSelections = fixtureRecipe.slots.map(({ slotId, optionId }) => ({ slotId, optionId }));
+const wrongSelections = correctSelections.map((selection) =>
+  selection.slotId === "base" ? { ...selection, optionId: "noodle" } : selection,
+);
 
 type SessionFixture = Awaited<ReturnType<typeof addSession>>;
 
@@ -31,6 +39,7 @@ let currentPuzzle: string;
 let draftPuzzle: string;
 let oldPuzzle: string;
 let crowdedPuzzle: string;
+let rankingPuzzle: string;
 let first: SessionFixture;
 let second: SessionFixture;
 let third: SessionFixture;
@@ -41,13 +50,15 @@ let generationError: SessionFixture;
 let yesterday: SessionFixture;
 let draft: SessionFixture;
 
-async function addSession(puzzleId: string, attempts: number, completed: boolean, success: boolean) {
+async function addSession(
+  puzzleId: string, attempts: number, completed: boolean, success: boolean, updatedAt = beforeMidnight,
+) {
   const token = randomUUID();
   const tokenHash = hashSessionToken(token);
   const { rows: [session] } = await pool.query<{ id: string }>(`
-    insert into game_sessions (puzzle_id, token_hash, attempt_count, completed, success, stars)
-    values ($1, $2, $3, $4, $5, $6) returning id
-  `, [puzzleId, tokenHash, attempts, completed, success, completed ? (success ? 4 - attempts : 0) : null]);
+    insert into game_sessions (puzzle_id, token_hash, attempt_count, completed, success, stars, updated_at)
+    values ($1, $2, $3, $4, $5, $6, $7) returning id
+  `, [puzzleId, tokenHash, attempts, completed, success, completed ? (success ? 4 - attempts : 0) : null, updatedAt]);
   return { id: session.id, tokenHash, cookie: `${SESSION_COOKIE_NAME}=${token}` };
 }
 
@@ -63,6 +74,14 @@ function register(now: Date, body: unknown, cookie?: string) {
   }), db, now);
 }
 
+function cook(session: SessionFixture, submissionId: string, now: Date, selections: CookSelection[] = correctSelections) {
+  return handleCookRequest(new Request(cookEndpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", cookie: session.cookie },
+    body: JSON.stringify({ puzzleId: rankingPuzzle, submissionId, selections, submittedAt: "2000-01-01T00:00:00Z" }),
+  }), db, now);
+}
+
 async function expectError(response: Response, status: number, code: string) {
   expect(response.status).toBe(status);
   expect(response.headers.get("cache-control")).toBe("private, no-store");
@@ -74,20 +93,23 @@ async function legacyState() {
     select
       (select jsonb_agg(to_jsonb(p) order by p.id) from daily_puzzles p) as puzzles,
       (select jsonb_agg(to_jsonb(s) order by s.id) from game_sessions s) as sessions,
-      (select jsonb_agg(to_jsonb(c) order by c.id) from pending_cooks c) as pending
+      (select jsonb_agg(to_jsonb(c) - 'submitted_at' order by c.id) from pending_cooks c) as pending,
+      (select jsonb_agg(to_jsonb(a) - 'submitted_at' order by a.id) from cook_attempts a) as attempts,
+      (select jsonb_agg(to_jsonb(e) order by e.session_id) from leaderboard_entries e) as registrations
   `)).rows;
 }
 
 beforeAll(async () => {
   await admin.query(`create database "${databaseName}"`);
   databaseCreated = true;
-  await applyLegacyMigrations(db, 10);
+  await applyLegacyMigrations(db, 11);
   currentPuzzle = (await seedDailyPuzzle(db, "2026-01-12")).id;
   oldPuzzle = (await seedDailyPuzzle(db, "2026-01-11")).id;
   draftPuzzle = (await seedDailyPuzzle(db, "2026-01-13")).id;
   await pool.query("update daily_puzzles set status = 'draft' where id = $1", [draftPuzzle]);
   await seedDailyPuzzle(db, "2026-01-14");
   crowdedPuzzle = (await seedDailyPuzzle(db, "2026-01-15")).id;
+  rankingPuzzle = (await seedDailyPuzzle(db, "2026-01-16")).id;
 
   first = await addSession(currentPuzzle, 1, true, true);
   second = await addSession(currentPuzzle, 1, true, true);
@@ -96,8 +118,20 @@ beforeAll(async () => {
   failed = await addSession(currentPuzzle, 3, true, false);
   ongoing = await addSession(currentPuzzle, 1, false, false);
   generationError = await addSession(currentPuzzle, 0, false, false);
-  yesterday = await addSession(oldPuzzle, 1, true, true);
+  yesterday = await addSession(oldPuzzle, 2, true, true, new Date("2026-01-11T00:00:00Z"));
+  const sessionOnly = await addSession(oldPuzzle, 2, true, true, new Date("2026-01-11T02:00:00Z"));
   draft = await addSession(draftPuzzle, 1, true, true);
+
+  await pool.query(`
+    insert into cook_attempts (session_id, client_submission_id, attempt_number, selections, result, created_at)
+    values ($1, $2, 1, $3, '{"success":false}', '2026-01-11T01:00:00Z'),
+      ($1, $4, 2, $5, '{"success":true}', '2026-01-11T03:00:00Z')
+  `, [yesterday.id, randomUUID(), JSON.stringify(wrongSelections), randomUUID(), JSON.stringify(correctSelections)]);
+  await pool.query(`
+    insert into leaderboard_entries (session_id, nickname, registered_at)
+    values ($1, 'Legacy attempt', '2026-01-11T04:00:00Z'),
+      ($2, 'Legacy session', '2026-01-11T05:00:00Z')
+  `, [yesterday.id, sessionOnly.id]);
 
   // An errored generation leaves a pending_cooks record without completing the session.
   const generationId = randomUUID();
@@ -113,6 +147,11 @@ beforeAll(async () => {
   const original = await legacyState();
   await migrate(db, { migrationsFolder: "drizzle" });
   expect(await legacyState()).toEqual(original);
+  const { rows: [legacyTimestamps] } = await pool.query(`
+    select (select array_agg(submitted_at) from cook_attempts) as attempts,
+      (select array_agg(submitted_at) from pending_cooks) as pending
+  `);
+  expect(legacyTimestamps).toEqual({ attempts: [null, null], pending: [null] });
 });
 
 afterAll(async () => {
@@ -159,6 +198,7 @@ describe("daily leaderboard against PostgreSQL", () => {
       { ...payload, nickname: "b".repeat(21) },
       { ...payload, puzzleId: "invalid" },
       { ...payload, attempts: 1, stars: 3, sessionId: first.id },
+      { ...payload, submittedAt: "2000-01-01T00:00:00Z", registeredAt: "2000-01-01T00:00:00Z" },
     ]) {
       await expectError(await register(beforeMidnight, invalid, first.cookie), 400, "INVALID_REGISTRATION");
     }
@@ -170,7 +210,7 @@ describe("daily leaderboard against PostgreSQL", () => {
     await expectError(await register(afterMidnight, payload, first.cookie), 409, "REGISTRATION_CLOSED");
     await expectError(await read(afterMidnight, draft.cookie), 404, "PUZZLE_UNAVAILABLE");
     await expectError(await register(afterMidnight, { ...payload, puzzleId: draftPuzzle }, draft.cookie), 409, "REGISTRATION_CLOSED");
-    expect((await pool.query("select count(*)::int as count from leaderboard_entries")).rows[0].count).toBe(0);
+    expect((await (await read(beforeMidnight)).json()).registeredCount).toBe(0);
   });
 
   it("persists one immutable registration per successful session and returns 1, 1, 3 with a private row", async () => {
@@ -181,7 +221,10 @@ describe("daily leaderboard against PostgreSQL", () => {
     const names = await Promise.all(responses.map(async (response) => (await response.json()).myEntry.nickname));
     expect(names[0]).toMatch(/^푸들 #[0-7]$/);
     expect(new Set(names).size).toBe(1);
-    const persisted = await pool.query("select session_id, nickname from leaderboard_entries");
+    const persisted = await pool.query(`
+      select e.session_id, e.nickname from leaderboard_entries e
+      join game_sessions s on s.id = e.session_id where s.puzzle_id = $1
+    `, [currentPuzzle]);
     expect(persisted.rows).toEqual([{ session_id: first.id, nickname: names[0] }]);
 
     const duplicate = await register(beforeMidnight, { puzzleId: currentPuzzle, nickname: "New name" }, first.cookie);
@@ -234,5 +277,116 @@ describe("daily leaderboard against PostgreSQL", () => {
     expect(other.entries).toEqual(body.entries);
     const anonymous = await (await read(crowdedDay)).json();
     expect(anonymous).toEqual({ ...body, myEntry: null });
+  });
+
+  it("keeps legacy registrations ranked by completion attempt creation or session update", async () => {
+    const response = await read(oldDay, yesterday.cookie);
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    const legacySession = { rank: 1, nickname: "Legacy session", attempts: 2, stars: 2 };
+    const legacyAttempt = { rank: 2, nickname: "Legacy attempt", attempts: 2, stars: 2 };
+    expect(body.entries).toEqual([legacySession, legacyAttempt]);
+    expect(body.myEntry).toEqual({ ...legacyAttempt, topIndex: 1 });
+    expect(body.registeredCount).toBe(2);
+  });
+
+  it("ranks real submissions by attempt count and accepted time, using session ID to display exact ties", async () => {
+    const later = await addSession(rankingPuzzle, 0, false, false);
+    const tieA = await addSession(rankingPuzzle, 0, false, false);
+    const tieB = await addSession(rankingPuzzle, 0, false, false);
+    const twoTries = await addSession(rankingPuzzle, 0, false, false);
+    const cached = await addSession(rankingPuzzle, 0, false, false);
+    const wrongAt = new Date("2026-01-16T00:00:00Z");
+    const cachedAt = new Date("2026-01-16T00:30:00Z");
+    const cachedWinAt = new Date("2026-01-16T01:00:00Z");
+    const twoTryWinAt = new Date("2026-01-16T02:00:00Z");
+    const tiedAt = new Date("2026-01-16T03:00:00.123Z");
+    const laterAt = new Date("2026-01-16T04:00:00Z");
+
+    const pendingId = randomUUID();
+    const pending = await cook(twoTries, pendingId, wrongAt, wrongSelections);
+    expect(pending.status).toBe(202);
+    const pendingBody = { status: "pending", puzzleId: rankingPuzzle, submissionId: pendingId };
+    expect(await pending.json()).toEqual(pendingBody);
+    const pendingReplay = await cook(twoTries, pendingId, cachedAt, wrongSelections);
+    expect(pendingReplay.status).toBe(202);
+    expect(await pendingReplay.json()).toEqual(pendingBody);
+    const { rows: [reserved] } = await pool.query(
+      "select submitted_at::text as accepted_at, cache_id from pending_cooks where client_submission_id = $1",
+      [pendingId],
+    );
+    expect(new Date(reserved.accepted_at)).toEqual(wrongAt);
+
+    // Make a provider result available without an external call, then resolve it through GET.
+    await pool.query(`
+      update image_cache set status = 'ready', image_url = '/fixture-cook.webp', provider_request_id = 'fixture'
+      where id = $1
+    `, [reserved.cache_id]);
+    const poll = await handleCookStatus(new Request(`${cookEndpoint}/${pendingId}?puzzleId=${rankingPuzzle}`, {
+      headers: { cookie: twoTries.cookie },
+    }), db, pendingId);
+    expect(poll.status).toBe(200);
+    const pollBody = await poll.json();
+    expect(pollBody).toMatchObject({ attemptNumber: 1, success: false });
+    expect(pollBody).not.toHaveProperty("submittedAt");
+    const completedWrongReplay = await cook(twoTries, pendingId, rankingDay, wrongSelections);
+    expect(completedWrongReplay.status).toBe(200);
+    expect(await completedWrongReplay.json()).toEqual(pollBody);
+    expect((await pool.query("select id from pending_cooks where client_submission_id = $1", [pendingId])).rows).toEqual([]);
+
+    const cachedWrongId = randomUUID();
+    const cachedWrong = await cook(cached, cachedWrongId, cachedAt, wrongSelections);
+    expect(cachedWrong.status).toBe(200);
+    expect(await cachedWrong.json()).toMatchObject({ attemptNumber: 1, success: false, imageUrl: "/fixture-cook.webp" });
+
+    // Write the later results first so neither row insertion nor the database clock can decide rank.
+    const solutions = [
+      { session: later, time: laterAt, nickname: "Later", attempts: 1 },
+      { session: twoTries, time: twoTryWinAt, nickname: "Two attempts", attempts: 2 },
+      { session: cached, time: cachedWinAt, nickname: "Cached", attempts: 2 },
+      { session: tieA, time: tiedAt, nickname: "Tie A", attempts: 1 },
+      { session: tieB, time: tiedAt, nickname: "Tie B", attempts: 1 },
+    ].map((solution) => ({ ...solution, submissionId: randomUUID() }));
+    for (const { session, submissionId, time, attempts } of solutions) {
+      const response = await cook(session, submissionId, time);
+      expect(response.status).toBe(200);
+      const body = await response.json();
+      expect(body).toMatchObject({ attemptNumber: attempts, completed: true, success: true });
+      expect(body).not.toHaveProperty("submittedAt");
+      const replay = await cook(session, submissionId, rankingDay);
+      expect(replay.status).toBe(200);
+      expect(await replay.json()).toEqual(body);
+    }
+    const { rows: timestamps } = await pool.query<{ client_submission_id: string; submitted_at: Date }>(`
+      select client_submission_id, submitted_at from cook_attempts where client_submission_id = any($1::uuid[])
+    `, [[pendingId, cachedWrongId, ...solutions.map(({ submissionId }) => submissionId)]]);
+    expect(new Map(timestamps.map(({ client_submission_id, submitted_at }) => [client_submission_id, submitted_at])))
+      .toEqual(new Map([[pendingId, wrongAt], [cachedWrongId, cachedAt], ...solutions.map(({ submissionId, time }) => [submissionId, time] as const)]));
+
+    const tied = solutions.filter(({ time }) => time === tiedAt)
+      .sort((a, b) => a.session.id < b.session.id ? -1 : 1);
+    const [lastRegistered, firstRegistered] = tied;
+    const [laterSolution, twoTrySolution, cachedSolution] = solutions;
+    for (const { session, nickname } of [twoTrySolution, cachedSolution, laterSolution, firstRegistered, lastRegistered]) {
+      expect((await register(rankingDay, { puzzleId: rankingPuzzle, nickname }, session.cookie)).status).toBe(200);
+    }
+
+    const response = await read(rankingDay, lastRegistered.session.cookie);
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    const entries = [
+      ...tied.map(({ nickname }) => ({ rank: 1, nickname, attempts: 1, stars: 3 })),
+      { rank: 3, nickname: "Later", attempts: 1, stars: 3 },
+      { rank: 4, nickname: "Cached", attempts: 2, stars: 2 },
+      { rank: 5, nickname: "Two attempts", attempts: 2, stars: 2 },
+    ];
+    expect(body).toEqual({
+      date: "2026-01-16",
+      stats: { completed: 5, successRate: 100, distribution: { firstTry: 3, secondTry: 2, thirdTry: 0, failed: 0 } },
+      registeredCount: 5,
+      entries,
+      myEntry: { ...entries[0], topIndex: 0 },
+    });
+    expect(await (await read(rankingDay)).json()).toEqual({ ...body, myEntry: null });
   });
 });

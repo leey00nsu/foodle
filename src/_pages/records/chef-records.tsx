@@ -3,17 +3,21 @@
 import Image from "next/image";
 import Link from "next/link";
 import {
-  BookOpen, Bullseye, CalendarDays, Chart, ChefHat, ChevronLeft, ChevronRight, CupTrophy, Flame, Star, X,
+  BookOpen, Bullseye, CalendarDays, Chart, ChefHat, ChevronLeft, ChevronRight, CupTrophy, Refresh, Star, X,
 } from "reicon-react";
 import { useEffect, useRef, useState } from "react";
 
+import { useArchiveRefresh } from "@/features/browse-puzzle-archive";
 import { recordStats, useChefHistory } from "@/features/chef-history";
 import { Card } from "@/shared/ui/card";
-import { MotionButton } from "@/shared/ui/motion-button";
+import { FoodleButton } from "@/shared/ui/foodle-button";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { HistoryHeader } from "@/widgets/foodle-navigation";
 
+import { ArchiveDialog } from "./archive-dialog";
+
 const monthLabel = new Intl.DateTimeFormat("ko-KR", { timeZone: "UTC", year: "numeric", month: "long" });
+const dateLabel = new Intl.DateTimeFormat("ko-KR", { timeZone: "UTC", dateStyle: "long" });
 const percent = new Intl.NumberFormat("ko-KR", { style: "percent", maximumFractionDigits: 1 });
 
 function offsetMonth(month: string, offset: number) {
@@ -22,11 +26,18 @@ function offsetMonth(month: string, offset: number) {
   return date.toISOString().slice(0, 7);
 }
 
-function SuccessCalendar({ dates, today }: {
+function SuccessCalendar({ dates, today, publishedDates, retry, loading }: {
   dates: Map<string, "success" | "failure">;
   today: string;
+  publishedDates: string[] | null;
+  retry: () => void;
+  loading: boolean;
 }) {
   const [view, setView] = useState<string>();
+  const [selection, setSelection] = useState<{ date: string; visit: number }>();
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  const archiveTrigger = useRef<HTMLButtonElement>(null);
+  const published = new Set(publishedDates);
   const currentMonth = today.slice(0, 7);
   const month = view ?? currentMonth;
   const first = new Date(month + "-01T00:00:00Z");
@@ -43,13 +54,13 @@ function SuccessCalendar({ dates, today }: {
         <div className="foodle-calendar-header">
           <h2 id="calendar-title"><CalendarDays weight="Filled" aria-hidden="true" /> 연속 성공 달력</h2>
           <div className="foodle-calendar-switch">
-            <MotionButton className="foodle-round-button" variant="outline" size="icon-sm" aria-label="이전 달" onClick={() => setView(offsetMonth(month, -1))}>
+            <FoodleButton appearance="icon" aria-label="이전 달" onClick={() => setView(offsetMonth(month, -1))}>
               <ChevronLeft weight="Filled" aria-hidden="true" />
-            </MotionButton>
+            </FoodleButton>
             <p aria-live="polite">{caption}</p>
-            <MotionButton className="foodle-round-button" variant="outline" size="icon-sm" aria-label="다음 달" disabled={month >= currentMonth} onClick={() => setView(offsetMonth(month, 1))}>
+            <FoodleButton appearance="icon" aria-label="다음 달" disabled={month >= currentMonth} onClick={() => setView(offsetMonth(month, 1))}>
               <ChevronRight weight="Filled" aria-hidden="true" />
-            </MotionButton>
+            </FoodleButton>
           </div>
         </div>
         <table aria-label={caption + " 연속 성공 달력"}>
@@ -64,14 +75,39 @@ function SuccessCalendar({ dates, today }: {
                   if (day < 1 || day > days) return <td key={column} />;
                   const date = month + "-" + String(day).padStart(2, "0");
                   const outcome = dates.get(date);
+                  const statusLabel = outcome === "success" ? "성공" : "실패";
+                  const markers = (
+                    <>
+                      {outcome && <span className="sr-only">일 {statusLabel}</span>}
+                      {outcome === "success" && <Star weight="Filled" aria-hidden="true" />}
+                      {outcome === "failure" && <X weight="Filled" aria-hidden="true" />}
+                    </>
+                  );
+                  const current = date === today ? "date" : undefined;
                   return (
                     <td key={column}>
-                      <time dateTime={date} className="foodle-calendar-day" aria-current={date === today ? "date" : undefined} data-outcome={outcome} data-future={date > today}>
-                        {day}
-                        {outcome && <span className="sr-only">{outcome === "success" ? "일 성공" : "일 실패"}</span>}
-                        {outcome === "success" && <Star weight="Filled" aria-hidden="true" />}
-                        {outcome === "failure" && <X weight="Filled" aria-hidden="true" />}
-                      </time>
+                      {date <= today && published.has(date) ? (
+                        <FoodleButton
+                          appearance="day" className="foodle-calendar-day"
+                          aria-haspopup="dialog"
+                          aria-current={current}
+                          aria-label={`${dateLabel.format(new Date(date + "T00:00:00Z"))}${outcome ? ", " + statusLabel : ""} 요리와 순위 보기`}
+                          data-outcome={outcome}
+                          onClick={(event) => {
+                            archiveTrigger.current = event.currentTarget;
+                            setSelection((previous) => ({ date, visit: (previous?.visit ?? 0) + 1 }));
+                            setArchiveOpen(true);
+                          }}
+                        >
+                          <time dateTime={date}>{day}</time>
+                          {markers}
+                        </FoodleButton>
+                      ) : (
+                        <time dateTime={date} className="foodle-calendar-day" aria-current={current} data-outcome={outcome} data-future={date > today}>
+                          {day}
+                          {markers}
+                        </time>
+                      )}
                     </td>
                   );
                 })}
@@ -79,12 +115,36 @@ function SuccessCalendar({ dates, today }: {
             ))}
           </tbody>
         </table>
+        {publishedDates === null && (
+          <div className="foodle-archive-retry">
+            <p role="status">공개 요리 날짜를 불러오지 못했어요.</p>
+            <FoodleButton appearance="cream" aria-disabled={loading || undefined}
+              aria-busy={loading || undefined} onClick={() => { if (!loading) retry(); }}>
+              <Refresh weight="Filled" aria-hidden="true" /> 공개 날짜 다시 불러오기
+            </FoodleButton>
+          </div>
+        )}
       </section>
+      {selection && (
+        <ArchiveDialog
+          key={selection.visit}
+          date={selection.date}
+          label={dateLabel.format(new Date(selection.date + "T00:00:00Z"))}
+          open={archiveOpen}
+          onOpenChange={setArchiveOpen}
+          returnFocus={archiveTrigger}
+        />
+      )}
     </Card>
   );
 }
 
-function RecordsContent({ history }: { history: NonNullable<ReturnType<typeof useChefHistory>> }) {
+function RecordsContent({ history, publishedDates, retry, loading }: {
+  history: NonNullable<ReturnType<typeof useChefHistory>>;
+  publishedDates: string[] | null;
+  retry: () => void;
+  loading: boolean;
+}) {
   const { today, legacyClears, records } = history;
   const { dates, total, wins, distribution, current, best, averageAttempts, successRate } = recordStats(records, legacyClears, today);
   const metrics = [
@@ -99,10 +159,6 @@ function RecordsContent({ history }: { history: NonNullable<ReturnType<typeof us
       <section className="foodle-records-cheer" aria-label="현재 연속 성공">
         <Image src="/foodle-art/chef-cheer.webp" width={400} height={362} alt="" priority />
         <p><strong>푸들 셰프님!</strong><br />{current ? `${current}일 연속 요리 성공 중이에요!` : "오늘의 요리로 연속 성공에 도전해 보세요!"}</p>
-        <div className="foodle-streak-badge">
-          <Flame weight="Filled" aria-hidden="true" />
-          <strong>{current}일 연속</strong>
-        </div>
       </section>
 
       <dl className="foodle-record-metrics">
@@ -115,7 +171,7 @@ function RecordsContent({ history }: { history: NonNullable<ReturnType<typeof us
       </dl>
 
       <div className="foodle-record-panels">
-        <SuccessCalendar dates={dates} today={today} />
+        <SuccessCalendar dates={dates} today={today} publishedDates={publishedDates} retry={retry} loading={loading} />
         <Card className="foodle-journal-card foodle-distribution">
           <section aria-labelledby="distribution-title">
             <h2 id="distribution-title"><Chart weight="Filled" aria-hidden="true" /> <span>시도 횟수 분포 <small>(성공 기준)</small></span></h2>
@@ -131,18 +187,22 @@ function RecordsContent({ history }: { history: NonNullable<ReturnType<typeof us
           </section>
         </Card>
         <p className="foodle-best-streak"><Star weight="Filled" aria-hidden="true" /> 최고 연속 성공 기록 <strong>{best}일</strong></p>
-        <MotionButton className="foodle-cookbook-link" variant="outline" asChild>
+        <FoodleButton appearance="cream" asChild>
           <Link href="/cookbook">
             <BookOpen weight="Filled" aria-hidden="true" /> 나의 요리 도감 보기 <ChevronRight weight="Filled" aria-hidden="true" />
           </Link>
-        </MotionButton>
+        </FoodleButton>
       </div>
     </>
   );
 }
 
-export function ChefRecords() {
+export function ChefRecords({ publishedDates, snapshotDate }: {
+  publishedDates: string[] | null;
+  snapshotDate: string;
+}) {
   const history = useChefHistory();
+  const { loading, refresh } = useArchiveRefresh(snapshotDate, history?.today);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (document.activeElement === document.body) heading.current?.focus({ preventScroll: true });
@@ -151,13 +211,13 @@ export function ChefRecords() {
   return (
     <div className="foodle-shell">
       <div className="foodle-page foodle-journal">
-        <HistoryHeader date={history?.today} current="records">
-          <h1 id="records-title" ref={heading} tabIndex={-1} className="foodle-records-title">
+        <HistoryHeader current="records">
+          <h1 id="records-title" ref={heading} tabIndex={-1} className="foodle-page-title">
             <ChefHat weight="Filled" aria-hidden="true" /> 나의 셰프 기록
           </h1>
         </HistoryHeader>
         <main className="foodle-journal-body" aria-labelledby="records-title">
-          {history ? <RecordsContent history={history} /> : <Skeleton className="foodle-journal-loading" aria-label="기록을 불러오는 중" role="status" />}
+          {history ? <RecordsContent history={history} publishedDates={publishedDates} retry={refresh} loading={loading} /> : <Skeleton className="foodle-journal-loading" aria-label="기록을 불러오는 중" role="status" />}
         </main>
       </div>
     </div>

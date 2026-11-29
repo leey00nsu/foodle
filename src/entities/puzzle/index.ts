@@ -18,5 +18,6 @@ export { SHARE_IMAGE_ROLES } from "./model/share-image-role";
 export type { ShareImageRole } from "./model/share-image-role";
 export { cookbookCategories, isCookbookCategory } from "./model/cookbook-catalog";
 export type { CatalogMenu, CatalogTotals, CookbookCategory } from "./model/cookbook-catalog";
+export type { ArchiveDetail, CookbookDish } from "./model/archive";
 export { DAILY_LEADERBOARD_LIMIT, LEADERBOARD_NICKNAME_LIMIT } from "./model/leaderboard";
 export type { DailyLeaderboard, DailyPlayStats, LeaderboardEntry, LeaderboardErrorCode } from "./model/leaderboard";

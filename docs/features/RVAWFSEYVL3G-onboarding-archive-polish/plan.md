@@ -1,141 +1,67 @@
-# Implementation Plan: onboarding-archive-polish
-
-> 스펙이 승인된 후 작성합니다.
-> canonical docs surface 밖의 unmanaged docs 산출물(예: `docs/plans/*`, `docs/superpowers/*`)이 있더라도, 아키텍처/파일/테스트 내용은 이 파일로 흡수하고 최종 SSOT는 여기로 유지합니다.
-
----
-
-## 개요
+# 온보딩·도감 구현 계획
 
 - **기능 ID**: RVAWFSEYVL3G
-- **대상 레포**: foodle
-- **작성일**: 2026-11-29
-- **상태**: -
-  - 값: Draft | Review | Approved
-- **Plan 검수**: Pending
-  - 값: Pending | Running | Done
-- **Plan 검수 Evidence**: -
-  - 예: `docs/features/F001-foo/decisions.md` 또는 docs 루트 아래의 실제 리뷰 산출물
-- **Plan 검수 Decision**: -
-  - 형식: `결정: approve|changes_requested|blocked ...` 또는 `decision: ...`
-- **Plan 검수 Round**: -
-  - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Plan 검수 Spec Hash**: -
-  - `workflow-stage --json`이 반환한 정확한 `specHash`
-- **Plan 검수 Plan Hash**: -
-  - `workflow-stage --json`이 반환한 정확한 `planHash`
+- **상태**: Approved
+- **Plan 검수**: Done
+- **Plan 검수 Evidence**: docs/features/RVAWFSEYVL3G-onboarding-archive-polish/artifacts/plan-review.json
+- **Plan 검수 Decision**: 결정: changes_requested
+- **Plan 검수 Round**: 1
+- **Plan 검수 Spec Hash**: 9a0b50c29f83be5ab5d94141dfe65503b681161ff7ef8a5eab51e960909df9cf
+- **Plan 검수 Plan Hash**: 16a5817de48badda215cede17197277f7aa54456cad355e1c664fb4af8ebb846
 
----
+## 구현
 
-## 기술 스택
+- 투명 일러스트 4장을 온보딩에 적용하고 모바일·PC에서 내용, 에셋, 시작/연기, 닫기 배치를 확인한다.
+- Leement/Motion 버튼과 Reicon Filled 기반으로 호버 및 키보드 포커스를 통일한다. 게임·결과·도감에 기록과 같은 제목 스타일을 적용하고 결과 공유는 텍스트 복사만 화면에 둔다.
+- 아직 공개되지 않은 문제를 빼고 날짜별 실제 게시된 문제를 도감에서 읽는다. 원본 메뉴 제목·목표 이미지·날짜와 선택적인 개인 성적을 표시한다. 애초에 카테고리를 지정한 요리만 기존 카테고리 필터에 포함하고 전체에는 전부 나열한다.
+- 기록 달력의 게시일을 표시하고 요청 시 날짜별 요리와 기존 랭킹 집계를 읽는 모달을 연다. KST 오늘은 익명 서버 세션이 완료한 경우에만 날짜의 상세 응답을 노출한다. 응답은 날짜·제목·사진과 공개 순위 및 쿠키 소유 행만 포함한다. 이전 클라이언트 기록이나 rank API의 기존 계약에는 마이그레이션이 없다.
 
-| 구분 | 선택 | 이유 |
-| ---- | ---- | ---- |
+- 시작 화면 하단의 날짜·재료·도전 안내 아이콘을 독립 투명 WebP 일러스트로 교체한다. 안내 문구와 세 칸 순서, 화면 등장 모션을 보존한다.
 
----
+- Leement MotionButton의 공통 변형으로 모든 일반 버튼을 정리하고, 선택 태그·필터·날짜·목록은 해당 상호작용의 상태와 레이아웃을 갖는다. 랭킹 연기 분기를 삭제하고 미등록 상태에서도 순위 열기를 제공한다.
+- 공동 순위 계산을 재사용한다. 순위표 둥근 프레임에 금·은·동 표식을 적용한다. 날짜별 상세는 공개 가능한 경우에만 표시용 한국어 태그를 반환하고 사진 바로 아래 읽기 전용 태그를 표시한다.
 
-## 아키텍처
+- 성공 제출의 서버 시간을 저장하고 같은 시도 횟수에서 오름차순으로 정렬한다. 이전 시도에 새 시각이 없으면 기존 시도 생성 시각, 시도 기록도 없으면 세션 갱신 시각을 사용한다. 공개 응답에는 종전 순위 필드만 포함한다.
+- 공통 헤더 제목을 화면 중앙에 두고 날짜와 정보에 아이콘을 사용한다. 상세 정보는 실제 게임 데이터 안내로 작성한다. 랭킹 카드와 모달의 액션을 정렬하고 모달의 왼쪽 캐릭터는 제거한다.
 
-(컴포넌트 구조, 데이터 흐름)
-
----
-
-## 파일 구조
-
-```
-src/
-├── ...
-```
-
----
+- 랭킹 등록 전후에 공통 카드 겉모양과 제목 스타일을 쓴다. 등록 후에는 왼쪽에 투명 트로피 WebP를 사용한다. 순위, 닉네임, 초점과 모달 동작을 보존한다.
 
 ## Curated Documentation Impact
 
-README 보호와 보조 산출물 위치는 `agents` 문서의 해당 규칙을 우선합니다. README 불일치는 수정 요청이 없으면 `decisions.md`의 경로·근거·보류 사유를 참조하는 `NONE`으로 기록할 수 있으며, 이 예외에 별도 후속 항목이나 수정 승인을 요구하지 않습니다. 보존할 Feature 보조 산출물은 활성 Feature의 `artifacts/`에 저장하고 상대경로로 연결합니다.
-
-발견한 문서 불일치는 `decisions.md`에만 남기고 종료하지 않습니다. 현재 사실의 명백한 오류가 승인 범위 안에 있으면 `UPDATE`/`ADD`와 task `Docs`로 연결합니다. 제품 의도 확인이나 범위 확장이 필요하면 충돌한 문서 경로·근거, 확인할 질문, 보류 이유와 실제 후속 task/Feature/issue 참조를 기록합니다. 없는 번호나 승인을 만들지 않습니다. 추적 항목 생성에 승인이 필요하면 사용자 확인 전 해결된 것으로 기록하지 않습니다. `NONE`의 근거에는 알려진 불일치가 없거나, 남은 불일치가 해당 후속 항목으로 추적되고 있음을 설명합니다. 코드나 OpenWiki에 맞추기 위해 미구현 PRD 요구를 삭제하지 않습니다.
-
-> 모든 결정이 `NONE`이어도 영향 판정을 완료합니다. `NONE`은 사람이 관리하는 상위 문서를 검토했지만 변경할 필요가 없다는 뜻입니다. 생성형 OpenWiki 동기화는 별도로 판정합니다.
-
 - **Schema**: 2
-- **Assessment**: Pending
-  - 값: Pending | Complete
-- **Product requirements**: -
-  - 값: NONE | UPDATE | ADD
-- **System architecture**: -
-  - 값: NONE | UPDATE | ADD
-- **Onboarding entrypoint**: -
-  - 값: NONE | UPDATE | ADD
-- **Operational/runtime contract**: -
-  - 값: NONE | UPDATE | ADD
-- **Reason**: -
-- **Targets**: -
-  - UPDATE 또는 ADD가 하나라도 있으면 쉼표로 구분한 `docs:<path>`와 `project:<path>` 대상을 기록합니다.
-  - `docs:<path>`는 설정된 docs 디렉터리 기준이고 `project:<path>`는 프로젝트 저장소 루트 기준입니다. 루트 이름을 반복하지 마세요(예: `docs:docs/agents/constitution.md`가 아니라 `docs:agents/constitution.md`).
-  - 모든 대상은 task `Docs` 목록에 연결하고 Feature 리뷰 전에 활성 Feature scope로 커밋합니다.
-
----
+- **Assessment**: Complete
+- **Product requirements**: UPDATE
+- **System architecture**: NONE
+- **Onboarding entrypoint**: NONE
+- **Operational/runtime contract**: UPDATE
+- **Reason**: 온보딩 UI, 기록과 도감의 공개 데이터, 공유 노출 범위를 반영한다.
+- **Targets**: docs:prd/foodle-prd.md, docs:prd/runtime-contract.md
 
 ## Additional Curated Impacts
 
-> constitution/custom, 디자인 시스템, API·데이터, 보안, 배포, 관측성처럼 조건부로 존재하는 상위 문서를 판정합니다. 해당 영향이 없으면 `Decision: NONE`을 명시하고 표는 비워 둡니다.
-
-- **Assessment**: Pending
-- **Decision**: -
-  - 값: NONE | DECLARED
+- **Assessment**: Complete
+- **Decision**: DECLARED
 
 | Kind | Decision | Target | Reason |
-| ---- | -------- | ------ | ------ |
-| -    | -        | -      | -      |
-
-허용 Kind: `engineering-agent-policy`, `design-system-ux`, `api-data-contract`, `security-privacy`, `release-deployment`, `observability`, `other-curated`
-
-`DECLARED` 행의 Decision은 `UPDATE` 또는 `ADD`이고, Target은 `docs:<path>` 또는 `project:<path>`여야 합니다. 모든 Target은 task `Docs` 목록에 연결합니다.
-`docs:<path>`는 설정된 docs 디렉터리에서, `project:<path>`는 프로젝트 저장소 루트에서 해석합니다.
-
----
+| --- | --- | --- | --- |
+| design-system-ux | UPDATE | docs:designs/design-system.md | 제목, 일러스트와 보조 버튼 상태를 기록한다. |
 
 ## Verification Contract
 
-Feature 완료 전 검사는 실제 `workflow.featureChecks`(컴포넌트 override 포함)를 기준으로 작성합니다. 추가 자동 검사는 실행 설정에도 등록하세요. build 포함 여부와 중복 생략 근거, 수동 검증 증거를 명시하세요.
+- **유형**: NEW_BEHAVIOR
+- **위험도**: MEDIUM
 
+| 계약 | 결정 | 수준 | 확인 조건 |
+| --- | --- | --- | --- |
+| AC-04~05 | ADD | PostgreSQL 통합 | 잘못된 날짜·초안·미래·오늘 미완료는 상세가 공개되지 않는다. 지난 공개 요리 제목·표지·순위가 표시된다. 현재 문제는 도감에서 빠지고, 다른 날짜 또는 미완료 쿠키로는 오늘 상세를 읽을 수 없다. 일치한 완료 세션은 본인 순위와 함께 상세를 읽는다. |
+| AC-01~05 | NONE | 실제 Chromium 및 앱 검증 | 모바일·데스크톱의 에셋 4장, 버튼 정렬과 호버·포커스, 도감의 게시 건수, 달력의 이미지와 순위, 닫기와 빈 상태를 확인한다. 재료 수·3회 안내, 시작과 연기의 시각 순서, 순위 폼과 연기 위치, 제거한 문구·저장 버튼, 이전 시도 제목, 비활성 대비, 오류 후 다시 읽기를 확인한다. 도감의 날짜순 목록과 로그인 없이 기록한 별점을 대조한다. 단위·통합 테스트와 빌드를 실행하고 기존 이미지 조회 경로를 확인한다. |
 
-### 변경 분류
+| AC-06 | NONE | 실제 Chromium | 320·390·1440px에서 세 이미지의 렌더링, 텍스트, 정렬, 넘침과 대체 텍스트를 확인한다. |
 
-- **유형**: COPY | REFACTOR | BUG_FIX | NEW_BEHAVIOR | HIGH_RISK
-- **위험도**: LOW | MEDIUM | HIGH
+| AC-07~08 | UPDATE | Chromium과 PostgreSQL 통합 | 모바일·데스크톱 버튼 계열, 키보드·포커스·비활성·처리 중, 미등록 순위 열기, 둥근 프레임과 금·은·동, 과거 및 당일 권한과 표시용 재료 이름만 포함하는 응답을 확인한다. |
 
-### 관찰 가능한 계약
+| AC-09~10 | UPDATE | Chromium과 PostgreSQL 통합 | 접수 시각과 등록 시각의 순서를 뒤집어도 랭킹을 제대로 매기고, 시도 우선·동시각 공동 순위·오래된 데이터와 마이그레이션을 확인한다. 모바일과 PC의 헤더 가운데 정렬, 아이콘만 있는 날짜 링크, 개인정보 안내와 키보드 복귀, 랭킹 버튼 위치와 정렬을 확인한다. |
 
-- **지원해야 하는 동작**:
-- **전제조건**:
-- **성공 후 보장**:
-- **중요한 실패 후 보장**:
-- **의도적으로 지원하지 않는 사례**:
+| AC-11 | NONE | Chromium | 320·390·1440px에서 등록 전후 배경과 제목, 트로피 파일 로딩과 왼쪽 배치, 순위·닉네임, 순위 버튼과 초점 복귀를 확인한다. |
 
-### 테스트 결정
-
-| 계약 / 요구사항 | 결정                  | 테스트 수준                     | 보호할 현실적인 회귀 | 독립적인 Oracle            |
-| --------------- | --------------------- | ------------------------------- | -------------------- | -------------------------- |
-| (AC/FR 참조)    | NONE \| UPDATE \| ADD | 단위 \| 통합 \| E2E \| 비테스트 | (방지할 실패)        | (스펙/출시 동작/외부 기준) |
-
-### 의도적으로 제외하는 테스트
-
-- (중복, 구현 세부사항, 비지원 합성 입력, 프레임워크 자체 동작 등)
-
-### 검증 실행
-
-성능 개선이 목적이거나 주장되는 변경은 `decisions.md`의 **성능 개선 근거 기록**에 맞춰 기준선 revision, 지표·단위·개선 방향·목표·부작용 한계, 재현 명령·환경·데이터·부하·캐시·워밍업·반복/표본·통계·원본 근거 저장 방식을 여기서 정합니다. 구현 전후 같은 절차를 사용하고 ADR의 `Performance Evidence`로 결과를 연결합니다. 측정이 불가능한 조건과 대체 근거의 한계를 명시하며 승인되지 않은 영구 테스트·벤치마크를 추가하지 않습니다.
-
-- **구현 중**:
-- **태스크 완료 전**:
-- **Feature 완료 전**:
-- **수동/UI 검증**:
-- **전체 테스트 필요 여부**: Yes | No — (이유)
-
----
-
-## 관련 문서
-
-- Spec: [spec.md](./spec.md)
-- Decisions: [decisions.md](./decisions.md)
+- 확인 데이터는 기존 로컬 데이터 또는 독립 통합 fixture를 사용한다. 이미지 생성 API를 테스트에서 호출하지 않는다. 롤백 시에는 이전 앱을 사용하며 저장 형식은 동일하다.

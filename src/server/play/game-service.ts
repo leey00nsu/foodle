@@ -154,7 +154,7 @@ async function findSubmission(
   }
   if (cache.imageUrl !== null) {
     const slots = scoreSelections(pending.selections, publicPuzzleRecipe(puzzle.publicData, puzzle.answerRecipe));
-    const result = await recordAttempt(tx, submission, pending.selections, slots, cache.imageUrl);
+    const result = await recordAttempt(tx, submission, pending.selections, slots, cache.imageUrl, pending.submittedAt);
     await countImageUse(tx, cache.id);
     await tx.delete(pendingCooks).where(eq(pendingCooks.id, pending.id));
     return result;
@@ -173,6 +173,7 @@ async function recordAttempt(
   selections: CookSelection[],
   slots: CookResult["slots"],
   imageUrl: string,
+  submittedAt: Date | null,
 ): Promise<CookResult> {
   const attemptNumber = session.attemptCount + 1;
   const success = slots.every((slot) => slot.correct);
@@ -199,6 +200,7 @@ async function recordAttempt(
     attemptNumber,
     selections: normalizeSelections(selections),
     result,
+    submittedAt,
   });
   await tx.update(gameSessions)
     .set({ attemptCount: attemptNumber, completed, success, stars, updatedAt: new Date() })
@@ -347,7 +349,7 @@ export async function submitCook(
     const submission = { puzzle, session, submissionId: input.submissionId };
     const slots = scoreSelections(orderedSelections, publicPuzzleRecipe(puzzle.publicData, puzzle.answerRecipe));
     if (slots.every(({ correct }) => correct)) {
-      return recordAttempt(tx, submission, orderedSelections, slots, puzzle.targetImageUrl);
+      return recordAttempt(tx, submission, orderedSelections, slots, puzzle.targetImageUrl, now);
     }
 
     if (!composePuzzleFoodTagPrompt(
@@ -358,7 +360,7 @@ export async function submitCook(
 
     const { cache, isNewGeneration } = await getOrCreateImageCache(tx, puzzle, orderedSelections);
     if (cache.imageUrl !== null) {
-      const result = await recordAttempt(tx, submission, orderedSelections, slots, cache.imageUrl);
+      const result = await recordAttempt(tx, submission, orderedSelections, slots, cache.imageUrl, now);
       await countImageUse(tx, cache.id);
       return result;
     }
@@ -370,6 +372,7 @@ export async function submitCook(
       selections: orderedSelections,
       cacheId: cache.id,
       generationId: cache.generationId,
+      submittedAt: now,
     });
     return pendingResponse(puzzle.id, input.submissionId);
   });

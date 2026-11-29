@@ -2,7 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 
 import { DAILY_LEADERBOARD_LIMIT, type DailyLeaderboard, type LeaderboardEntry } from "@/entities/puzzle";
 import type { FoodleDatabase } from "@/server/db/client";
-import { dailyPuzzles, gameSessions, leaderboardEntries } from "@/server/db/schema";
+import { cookAttempts, dailyPuzzles, gameSessions, leaderboardEntries } from "@/server/db/schema";
 
 type LeaderboardRow = {
   completed: number;
@@ -31,7 +31,7 @@ export async function getLeaderboard(
     with puzzle as (
       select id from ${dailyPuzzles} where puzzle_date = ${date} and status = 'published'
     ), completed_sessions as (
-      select s.id, s.token_hash, s.success, s.attempt_count, s.stars
+      select s.id, s.token_hash, s.success, s.attempt_count, s.stars, s.updated_at
       from ${gameSessions} s join puzzle p on p.id = s.puzzle_id
       where s.completed
     ), stats as (
@@ -41,13 +41,18 @@ export async function getLeaderboard(
         count(*) filter (where success and attempt_count = 3)::int as third_try,
         count(*) filter (where not success)::int as failed
       from completed_sessions
-    ), ranked as (
-      select rank() over (order by s.attempt_count)::int as rank,
-        row_number() over (order by s.attempt_count, e.registered_at, e.session_id)::int as position,
-        count(*) over ()::int as registered_count,
-        e.nickname, s.attempt_count as attempts, s.stars,
-        coalesce(s.token_hash = ${tokenHash ?? null}, false) as mine
+    ), registered_sessions as (
+      select s.id, s.token_hash, s.attempt_count, s.stars, e.nickname,
+        coalesce(a.submitted_at, a.created_at, s.updated_at) as accepted_at
       from completed_sessions s join ${leaderboardEntries} e on e.session_id = s.id
+      left join ${cookAttempts} a on a.session_id = s.id and a.attempt_number = s.attempt_count
+    ), ranked as (
+      select rank() over (order by attempt_count, accepted_at)::int as rank,
+        row_number() over (order by attempt_count, accepted_at, id)::int as position,
+        count(*) over ()::int as registered_count,
+        nickname, attempt_count as attempts, stars,
+        coalesce(token_hash = ${tokenHash ?? null}, false) as mine
+      from registered_sessions
     )
     select stats.*, ranked.*
     from puzzle cross join stats

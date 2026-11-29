@@ -117,6 +117,7 @@ export const cookAttempts = pgTable(
     attemptNumber: integer("attempt_number").notNull(),
     selections: jsonb("selections").$type<CookSelection[]>().notNull(),
     result: jsonb("result").$type<CookResult>().notNull(),
+    submittedAt: timestamp("submitted_at", { withTimezone: true, mode: "date" }),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
       .notNull()
       .defaultNow(),
@@ -196,6 +197,7 @@ export const pendingCooks = pgTable(
       .references(() => imageCache.id, { onDelete: "cascade" }),
     generationId: uuid("generation_id").notNull(),
     failed: boolean("failed").notNull().default(false),
+    submittedAt: timestamp("submitted_at", { withTimezone: true, mode: "date" }),
   },
   (table) => [
     uniqueIndex("pending_cooks_session_submission_unique").on(

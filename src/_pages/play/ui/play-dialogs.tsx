@@ -8,7 +8,7 @@ import type { CookResult, DailyPuzzle } from "@/entities/puzzle";
 import {
   Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle,
 } from "@/shared/ui/dialog";
-import { MotionButton } from "@/shared/ui/motion-button";
+import { FoodleButton } from "@/shared/ui/foodle-button";
 
 import { AttemptComparison } from "./attempt-history";
 import { Reveal } from "./play-motion";
@@ -68,7 +68,7 @@ function AttemptScore({ attempt }: { attempt: CookResult }) {
 
 function ResultClose({ buttonRef }: { buttonRef: RefObject<HTMLButtonElement | null> }) {
   return (
-    <DialogClose ref={buttonRef} render={<MotionButton variant="ghost" size="icon-sm" className="foodle-result-close" aria-label="닫기" />}>
+    <DialogClose ref={buttonRef} render={<FoodleButton appearance="icon" className="foodle-result-close" aria-label="닫기" />}>
       <X weight="Filled" aria-hidden="true" />
     </DialogClose>
   );
@@ -102,7 +102,7 @@ export function AttemptResultDialog({
           </DialogDescription>
         </Reveal>
         <AttemptComparison attempt={attempt} puzzle={puzzle} order={1} />
-        <DialogClose render={<MotionButton className="foodle-dialog-close" />}>
+        <DialogClose render={<FoodleButton appearance="cocoa" className="foodle-dialog-close" />}>
           다시 도전하기 <ArrowRight weight="Filled" aria-hidden="true" />
         </DialogClose>
       </DialogContent>

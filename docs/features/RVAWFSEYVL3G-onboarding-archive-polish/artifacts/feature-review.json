@@ -1,0 +1,10 @@
+{
+  "executor": "subagent",
+  "reviewer": "01a2268a-bc50-7a31-a529-7a71bc8b7787",
+  "decision": "changes_requested",
+  "reviewRound": 1,
+  "baseSha": "b85faa36ba2b73a64985e237d6dab9ae53adbfe0",
+  "targetSha": "ba9ab04cb4e135d164f3ffa6e3f7f362eaa74351",
+  "targetTree": "6d5009eca8a428abb3e692235a1ed4e6c10094a1",
+  "review": "Feature review round 1, changes_requested. Exact reviewed span b85faa36ba2b73a64985e237d6dab9ae53adbfe0..ba9ab04cb4e135d164f3ffa6e3f7f362eaa74351 and target tree 6d5009eca8a428abb3e692235a1ed4e6c10094a1 confirmed.\n1. Open tabs advance the client date at KST midnight, but their original server dataset can be stale. Refresh the archive/cookbook dataset and verify open-tab rollover.\n2. Preserve browser-local Records if the published date query fails. Allow retry for the dates independently of the detail dialog.\n3. Keep focus with aria-disabled during ranking submission, while visually indicating pending and suppressing the press animation.\nAuthorization, cookie-owned private row, compatibility, modal focus, and comparison report reviewed. Prior test summaries were accepted without rerunning them inside the review.\n"
+}

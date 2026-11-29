@@ -1,5 +1,5 @@
 import {
-  ArrowRight, ChefHat, CheckCircle, Clock, Eye, Heart, HelpCircle, RotateRight, Sliders, TriangleWarning, X,
+  ArrowRight, CheckCircle, Clock, HelpCircle, RotateRight, TriangleWarning, X,
 } from "reicon-react";
 import Image from "next/image";
 import { useRef, type ReactNode, type RefObject } from "react";
@@ -7,16 +7,14 @@ import { useRef, type ReactNode, type RefObject } from "react";
 import type { DailyPuzzle } from "@/entities/puzzle";
 import { requiredSelectionCount, type CookFailure } from "@/features/play-puzzle";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/shared/ui/dialog";
-import { MotionButton } from "@/shared/ui/motion-button";
-
-import { DishImage } from "@/shared/ui/dish-image";
+import { FoodleButton } from "@/shared/ui/foodle-button";
 
 export function HelpTrigger({ buttonRef, className = "" }: {
   buttonRef: RefObject<HTMLButtonElement | null>;
   className?: string;
 }) {
   return (
-    <DialogTrigger ref={buttonRef} render={<MotionButton variant="outline" size="icon-sm" className={"foodle-help " + className} aria-label="게임 방법" />}>
+    <DialogTrigger ref={buttonRef} render={<FoodleButton appearance="icon" className={className} aria-label="게임 방법" />}>
       <HelpCircle weight="Filled" aria-hidden="true" />
     </DialogTrigger>
   );
@@ -24,7 +22,7 @@ export function HelpTrigger({ buttonRef, className = "" }: {
 
 function GuidanceClose() {
   return (
-    <DialogClose render={<MotionButton variant="ghost" size="icon-sm" className="foodle-result-close" aria-label="닫기" />}>
+    <DialogClose render={<FoodleButton appearance="icon" className="foodle-result-close" aria-label="닫기" />}>
       <X weight="Filled" aria-hidden="true" />
     </DialogClose>
   );
@@ -40,12 +38,12 @@ export function HelpDialog({ puzzle, open, onOpenChange, onStart, returnFocus, c
 }) {
   const startButton = useRef<HTMLButtonElement>(null);
   const steps = [
-    { title: "요리를 관찰하세요", Icon: Eye, description: "오늘의 목표 요리 사진을 자세히 살펴보세요." },
-    { title: "재료를 선택하세요", Icon: Sliders, description: puzzle.ingredients
+    { title: "요리를 관찰하세요", image: "observe", description: "오늘의 목표 요리 사진을 자세히 살펴보세요." },
+    { title: "재료를 선택하세요", image: "choose", description: puzzle.ingredients
       ? `${puzzle.ingredients.length}개 중 재료 ${requiredSelectionCount(puzzle)}개를 골라요.`
       : "슬롯마다 태그를 하나씩 골라요." },
-    { title: "직접 요리하세요", Icon: ChefHat, description: "푸들 셰프가 만든 요리를 목표 사진과 비교해요." },
-    { title: "정답을 추리하세요", Icon: Heart, description: puzzle.ingredients
+    { title: "직접 요리하세요", image: "cook", description: "푸들 셰프가 만든 요리를 목표 사진과 비교해요." },
+    { title: "정답을 추리하세요", image: "guess", description: puzzle.ingredients
       ? "최대 3회 도전할 수 있어요. 맞힌 재료는 고정되고 틀린 재료는 다시 고를 수 없어요."
       : "최대 3회 도전할 수 있어요. 맞힌 태그는 고정되고 틀린 태그는 바꿀 수 있어요." },
   ];
@@ -63,21 +61,21 @@ export function HelpDialog({ puzzle, open, onOpenChange, onStart, returnFocus, c
           </div>
         </div>
         <ol className="foodle-help-steps">
-          {steps.map(({ title, Icon, description }, index) => (
+          {steps.map(({ title, image, description }, index) => (
             <li key={title}>
               <h3><span aria-hidden="true">{index + 1}</span>{title}</h3>
               <div className="foodle-help-step-body">
                 <p>{description}</p>
-                {index === 0 ? <DishImage src={puzzle.targetImageUrl} alt="" /> : <Icon weight="Filled" aria-hidden="true" />}
+                <Image className="foodle-help-art" src={`/foodle-art/guide-${image}.webp`} alt="" width={440} height={440} unoptimized />
               </div>
             </li>
           ))}
         </ol>
-        <div className="foodle-guidance-actions">
-          <MotionButton ref={startButton} className="foodle-cta foodle-cta--gold" onClick={onStart}>
+        <div className="foodle-welcome-actions">
+          <FoodleButton ref={startButton} appearance="gold" onClick={onStart}>
             게임 시작하기 <ArrowRight weight="Filled" aria-hidden="true" />
-          </MotionButton>
-          <DialogClose render={<MotionButton variant="outline" />}>
+          </FoodleButton>
+          <DialogClose render={<FoodleButton appearance="cream" />}>
             <Clock weight="Filled" aria-hidden="true" /> 다음에 다시 보기
           </DialogClose>
         </div>
@@ -124,11 +122,11 @@ export function FailureDialog({ failure, open, onDismiss, action, returnFocus }:
         </div>
         <div className="foodle-guidance-actions">
           {action && (
-            <MotionButton ref={actionButton} className="foodle-cta foodle-cta--gold" onClick={action.run}>
+            <FoodleButton ref={actionButton} appearance="cocoa" onClick={action.run}>
               <RotateRight weight="Filled" aria-hidden="true" /> {action.label}
-            </MotionButton>
+            </FoodleButton>
           )}
-          <DialogClose ref={closeButton} render={<MotionButton variant="outline" />}>
+          <DialogClose ref={closeButton} render={<FoodleButton appearance="cream" />}>
             {load ? "닫기" : "게임으로 돌아가기"}
           </DialogClose>
         </div>

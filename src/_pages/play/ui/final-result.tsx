@@ -6,10 +6,10 @@ import type { DailyPuzzle, PuzzleProgress, RecipeAnswer } from "@/entities/puzzl
 import { ResultShareActions } from "@/features/share-result";
 import { msUntilNextKstDay } from "@/shared/lib/kst-date";
 import { DishImage } from "@/shared/ui/dish-image";
-import { MotionButton } from "@/shared/ui/motion-button";
+import { FoodleButton } from "@/shared/ui/foodle-button";
 
 import { DailyLeaderboardResult } from "./daily-leaderboard";
-import { Stars } from "./result-stars";
+import { Stars } from "@/shared/ui/result-stars";
 import { slotIcon } from "./play-icons";
 import { Reveal } from "./play-motion";
 
@@ -156,9 +156,9 @@ export function FinalResult({ puzzle, progress, header, onBack }: {
         {recipe && <Reveal order={3}><FinalRecipe recipe={recipe} ingredientMode={Boolean(puzzle.ingredients)} /></Reveal>}
         <Reveal className="foodle-final-actions" order={4}>
           <ResultShareActions puzzle={puzzle} progress={progress} />
-          <MotionButton variant="outline" className="foodle-result-pill" onClick={onBack}>
+          <FoodleButton appearance="cream" onClick={onBack}>
             <ArrowLeft weight="Filled" aria-hidden="true" /> <span>게임판으로 돌아가기</span>
-          </MotionButton>
+          </FoodleButton>
         </Reveal>
       </div>
     </main>
