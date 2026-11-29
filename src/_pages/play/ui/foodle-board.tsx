@@ -1,8 +1,8 @@
 "use client";
 
 import {
-  ArrowSwapHorizontal, Bone, Cake, CalendarDays, ChefHat, Check, Crown, Flame, FoodTray, ForkKnife,
-  Heart, Layers, Leaf, Play, RotateRight, Sliders, Sparkles, User, X,
+  ArrowRight, ArrowSwapHorizontal, CalendarDays, ChefHat, Check, Crown, Flame, ForkKnife,
+  Heart, Play, RotateRight, Sliders, Sparkles, User, X,
 } from "reicon-react";
 import Image from "next/image";
 import { MotionConfig, motion } from "motion/react";
@@ -23,21 +23,14 @@ import { ToggleGroup, ToggleGroupItem } from "@/shared/ui/toggle-group";
 
 import { AttemptHistory } from "./attempt-history";
 import { DishImage } from "@/shared/ui/dish-image";
-import { AttemptResultDialog, CookingDialog, ResultDialog } from "./play-dialogs";
+import { FinalResult } from "./final-result";
+import { AttemptResultDialog, CookingDialog } from "./play-dialogs";
 import { FailureDialog, HelpDialog, HelpTrigger } from "./play-guidance";
+import { slotIcon } from "./play-icons";
 import { Reveal } from "./play-motion";
 
 const MotionTag = motion.create(ToggleGroupItem);
 const WELCOME_KEY = "foodle:onboarding:v1";
-
-function slotIcon(label: string) {
-  if (/채소|잎|과일|허브/.test(label)) return Leaf;
-  if (/얼음|빙수|크림 토핑/.test(label)) return Cake;
-  if (/소스|양념|국물|시럽/.test(label)) return FoodTray;
-  if (/밥|면|번|빵|베이스/.test(label)) return Layers;
-  if (/재료|고기|패티|해산물/.test(label)) return Bone;
-  return Sparkles;
-}
 
 type Game = ReturnType<typeof useFoodleGame>;
 type Available = Extract<Game["screen"], { status: "available" }>;
@@ -266,12 +259,14 @@ function PlayExperience({ screen, game, streak, welcomePending, deferWelcome, co
   const { session, retryBlocked, choose, chooseIngredients, submit, recheck, dismissResult } = usePlaySession(screen, game, recordCompletedCook);
   const { selections, progress, recovery, request, error, attemptResultId } = session;
   const [started, setStarted] = useState(() => !hasHomeStartRequest()
-    && (Boolean(progress.attemptsUsed || selections.length || recovery) || readStarted(puzzle)));
+    && (Boolean(progress.completed || progress.attemptsUsed || selections.length || recovery) || readStarted(puzzle)));
+  const [showHistory, setShowHistory] = useState(false);
   const [manualHelp, setManualHelp] = useState(false);
   const [dismissedFailure, setDismissedFailure] = useState<CookFailure>();
   const startButton = useRef<HTMLButtonElement>(null);
   const cookButton = useRef<HTMLButtonElement>(null);
   const helpButton = useRef<HTMLButtonElement>(null);
+  const resultButton = useRef<HTMLButtonElement>(null);
   const playTitle = useRef<HTMLHeadingElement>(null);
   const choices = useRef<HTMLDivElement>(null);
   const enteringFromWelcome = useRef(false);
@@ -296,6 +291,13 @@ function PlayExperience({ screen, game, streak, welcomePending, deferWelcome, co
     if (record) saveCompletedRecord(record);
   }, [progress, puzzle]);
 
+  useEffect(() => {
+    if (showHistory && started) {
+      resultButton.current?.scrollIntoView({ block: "center" });
+      resultButton.current?.focus({ preventScroll: true });
+    }
+  }, [showHistory, started]);
+
   function focusAfterAttempt() {
     if (cookButton.current && !cookButton.current.disabled) return cookButton.current;
     const enabledChoice = choices.current?.querySelector<HTMLButtonElement>(
@@ -316,6 +318,7 @@ function PlayExperience({ screen, game, streak, welcomePending, deferWelcome, co
   function back() {
     returningToStart.current = true;
     setStarted(false);
+    setShowHistory(false);
     try {
       window.sessionStorage.removeItem(startedKey(puzzle));
     } catch {
@@ -339,6 +342,17 @@ function PlayExperience({ screen, game, streak, welcomePending, deferWelcome, co
     const focusTarget = enteringFromWelcome.current ? playTitle.current : helpButton.current;
     enteringFromWelcome.current = false;
     return focusTarget ?? true;
+  }
+
+  if (started && progress.completed && !showHistory) {
+    return (
+      <FinalResult
+        puzzle={puzzle}
+        progress={progress}
+        header={<PlayHeader date={puzzle.date} streak={streak} back={back} />}
+        onBack={() => setShowHistory(true)}
+      />
+    );
   }
 
   return (
@@ -389,7 +403,9 @@ function PlayExperience({ screen, game, streak, welcomePending, deferWelcome, co
           <Reveal className="foodle-actions" order={3 + pickerReveals}>
             {error && !failureOpen && <p className="foodle-error" role="alert">{error.message}</p>}
             {progress.completed ? (
-              <ResultDialog key={latest?.submissionId} puzzle={puzzle} progress={progress} />
+              <MotionButton ref={resultButton} className="foodle-cta" size="lg" onClick={() => setShowHistory(false)}>
+                결과 보기 <ArrowRight weight="Filled" aria-hidden="true" />
+              </MotionButton>
             ) : recovery && !request ? (
               <MotionButton ref={cookButton} className="foodle-cta" size="lg" onClick={recheck}><RotateRight weight="Filled" aria-hidden="true" /> 같은 제출 다시 확인</MotionButton>
             ) : (

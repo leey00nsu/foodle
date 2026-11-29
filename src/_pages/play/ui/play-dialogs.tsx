@@ -1,18 +1,16 @@
-import { ArrowRight, Check, Sparkles, Star, X } from "reicon-react";
+import { ArrowRight, Sparkles, X } from "reicon-react";
 import Image from "next/image";
 import { motion } from "motion/react";
 import { useRef, type RefObject } from "react";
 import { useReducedMotionPreference } from "@/shared/lib/use-reduced-motion-preference";
 
-import type { CookResult, DailyPuzzle, PuzzleProgress } from "@/entities/puzzle";
-import { ResultShareActions } from "@/features/share-result";
+import type { CookResult, DailyPuzzle } from "@/entities/puzzle";
 import {
-  Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger,
+  Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle,
 } from "@/shared/ui/dialog";
 import { MotionButton } from "@/shared/ui/motion-button";
 
-import { AttemptComparison, IngredientFeedback } from "./attempt-history";
-import { DishImage } from "@/shared/ui/dish-image";
+import { AttemptComparison } from "./attempt-history";
 import { Reveal } from "./play-motion";
 
 export function CookingDialog({
@@ -107,98 +105,6 @@ export function AttemptResultDialog({
         <DialogClose render={<MotionButton className="foodle-dialog-close" />}>
           다시 도전하기 <ArrowRight weight="Filled" aria-hidden="true" />
         </DialogClose>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function Stars({ count }: { count: number }) {
-  return (
-    <div className="foodle-stars" role="img" aria-label={"별 3개 중 " + count + "개"}>
-      {[1, 2, 3].map((value) => <Star weight="Filled" key={value} data-earned={value <= count} aria-hidden="true" />)}
-    </div>
-  );
-}
-
-function Confetti() {
-  return (
-    <div className="foodle-confetti" aria-hidden="true">
-      {Array.from({ length: 12 }, (_, i) => <span key={i} />)}
-    </div>
-  );
-}
-
-export function ResultDialog({ puzzle, progress }: { puzzle: DailyPuzzle; progress: PuzzleProgress }) {
-  const { success, stars, recipe } = progress;
-  const latest = progress.attempts.at(-1);
-  const resultButton = useRef<HTMLButtonElement>(null);
-  const closeButton = useRef<HTMLButtonElement>(null);
-
-  return (
-    <Dialog defaultOpen>
-      <DialogTrigger ref={resultButton} render={<MotionButton className="foodle-cta" size="lg" />}>
-        결과 보기 <ArrowRight weight="Filled" aria-hidden="true" />
-      </DialogTrigger>
-      <DialogContent
-        className="foodle-dialog foodle-result-dialog"
-        data-result={success ? "success" : "failure"}
-        showCloseButton={false}
-        initialFocus={closeButton}
-        finalFocus={resultButton}
-      >
-        <ResultClose buttonRef={closeButton} />
-        <Reveal className="foodle-result-banner">
-          {success && <Confetti />}
-          <Image src={success ? "/foodle-art/chef-cheer.webp" : "/foodle-art/chef-failure.webp"} alt="" width={160} height={success ? 145 : 160} />
-          <div className="foodle-result-heading">
-            <DialogTitle className="foodle-ribbon foodle-ribbon--result">{success ? "클리어!" : "도전 종료"}</DialogTitle>
-            <DialogDescription>
-              {latest && <AttemptScore attempt={latest} />}
-              {success ? progress.attemptsUsed + "번 만에 정답을 맞혔어요!" : "오늘의 정답 레시피를 확인해 보세요."}
-            </DialogDescription>
-          </div>
-          <Stars count={stars ?? 0} />
-        </Reveal>
-        <Reveal className="foodle-result-details" order={1}>
-          <div className="foodle-comparison foodle-result-comparison">
-            <figure>
-              <figcaption>원본 요리 <small>오늘의 정답</small></figcaption>
-              <DishImage src={puzzle.targetImageUrl} alt="오늘의 목표 요리" />
-            </figure>
-            <figure>
-              <figcaption>내가 만든 요리 <small>{latest?.attemptNumber ? latest.attemptNumber + "회차" : ""}</small></figcaption>
-              <DishImage src={latest?.imageUrl} alt="내가 마지막으로 만든 요리" />
-            </figure>
-          </div>
-          {puzzle.ingredients ? (
-            <div className="foodle-result-ingredients">
-              {latest && <IngredientFeedback puzzle={puzzle} attempt={latest} />}
-              {recipe && (
-                <section className="foodle-answer" aria-label="정답 레시피">
-                  <h3>정답 레시피</h3>
-                  <p>{recipe.title}</p>
-                  <ul>{recipe.slots.map((slot) => <li key={slot.optionId}>{slot.optionLabel}</li>)}</ul>
-                </section>
-              )}
-            </div>
-          ) : recipe && (
-            <section className="foodle-answer" aria-label="정답 레시피">
-              <h3>정답 레시피</h3>
-              <p>{recipe.title}</p>
-              <dl>
-                {recipe.slots.map((slot) => (
-                  <div key={slot.slotId}>
-                    <dt>{slot.slotLabel}</dt>
-                    <dd>{slot.optionLabel} <Check weight="Filled" aria-hidden="true" /></dd>
-                  </div>
-                ))}
-              </dl>
-            </section>
-          )}
-        </Reveal>
-        <Reveal order={2}>
-          <ResultShareActions puzzle={puzzle} progress={progress} />
-        </Reveal>
       </DialogContent>
     </Dialog>
   );

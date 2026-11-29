@@ -36,7 +36,7 @@ function Marks({ attempt, puzzle }: { attempt: CookResult; puzzle: DailyPuzzle }
   );
 }
 
-export function IngredientFeedback({ puzzle, attempt }: { puzzle: DailyPuzzle; attempt: CookResult }) {
+function IngredientFeedback({ puzzle, attempt }: { puzzle: DailyPuzzle; attempt: CookResult }) {
   return (
     <ul className="foodle-feedback foodle-ingredient-feedback" aria-label="선택한 재료 채점">
       {ingredientResults(puzzle, attempt).map(({ id, label, correct }) => (

@@ -1,0 +1,10 @@
+{
+  "executor": "subagent",
+  "reviewer": "01a22623-0017-7522-b437-361db901ca81",
+  "decision": "changes_requested",
+  "reviewRound": 1,
+  "baseSha": "f2160a8bb1249259e1c1ffa38177fb7b32e9ccc1",
+  "targetSha": "3f9633a9de411943cc445bd6811d0e5f8e1c306f",
+  "targetTree": "93e9b585514922e688ec6a16e12fce50d5985399",
+  "review": "**Decision `changes_requested`** · Feature review round 1 · Codex, read-only reviewer\n\n- **[P2] PNG export failure drops keyboard focus.** In Chromium, activating **비교 이미지 저장** with Enter and receiving a 502 moved focus to `<body>`. The next Tab skipped the re-enabled download button and landed on **게임판으로 돌아가기**, making the suggested retry harder to reach. Keep the download button focusable while saving, guard against duplicate activation, and verify that Enter can retry after a recoverable failure. [result-share-actions.tsx](/Volumes/sn850x/programming-2/foodle/.worktrees/feat-Q9A4GFLV2U99-daily-result-review/src/features/share-result/ui/result-share-actions.tsx:69)\n\nAll 113 unit tests passed. Independent browser checks passed for legacy recipe rendering, focus after final submission and board return, clipboard denial, and loading the same completed fixture in the previous local app. No files changed.\n\n- **Pre-PR Reviewed Head** `3f9633a9de411943cc445bd6811d0e5f8e1c306f`\n- **Pre-PR Reviewed Tree** `93e9b585514922e688ec6a16e12fce50d5985399`\n"
+}
