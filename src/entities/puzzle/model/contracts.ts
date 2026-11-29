@@ -1,3 +1,5 @@
+import type { CatalogMenu } from "./cookbook-catalog";
+
 export type PuzzleOption = {
   id: string;
   label: string;
@@ -45,6 +47,7 @@ export type CookResult = {
   success: boolean;
   stars: number | null;
   recipe?: RecipeAnswer;
+  catalogMenu?: CatalogMenu;
   imageUrl?: string;
 };
 
@@ -73,6 +76,7 @@ export type PuzzleProgress = {
   attempts: CookResult[];
   pending?: PendingCook;
   recipe?: RecipeAnswer;
+  catalogMenu?: CatalogMenu;
 };
 
 export type TodayPuzzle = {

@@ -9,7 +9,9 @@ import { MotionConfig, motion } from "motion/react";
 import { useReducedMotionPreference } from "@/shared/lib/use-reduced-motion-preference";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
-import type { DailyPuzzle, PuzzleProgress } from "@/entities/puzzle";
+import type { CookResult, DailyPuzzle, PuzzleProgress } from "@/entities/puzzle";
+import { completedPuzzleRecord, recordStats, saveCompletedRecord, useChefHistory } from "@/features/chef-history";
+import { clearHomeStartRequest, hasHomeStartRequest, HomeLogo, PageControls } from "@/widgets/foodle-navigation";
 import {
   correctSelections, LOAD_ERROR, missedIngredientIds, requiredSelectionCount, useFoodleGame, usePlaySession,
   type CookFailure,
@@ -20,12 +22,11 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/shared/ui/toggle-group";
 
 import { AttemptHistory } from "./attempt-history";
-import { DishImage } from "./dish-image";
+import { DishImage } from "@/shared/ui/dish-image";
 import { AttemptResultDialog, CookingDialog, ResultDialog } from "./play-dialogs";
 import { FailureDialog, HelpDialog, HelpTrigger } from "./play-guidance";
 import { Reveal } from "./play-motion";
 
-const dateFormatter = new Intl.DateTimeFormat("ko-KR", { timeZone: "UTC", month: "long", day: "numeric" });
 const MotionTag = motion.create(ToggleGroupItem);
 const WELCOME_KEY = "foodle:onboarding:v1";
 
@@ -41,17 +42,6 @@ function slotIcon(label: string) {
 type Game = ReturnType<typeof useFoodleGame>;
 type Available = Extract<Game["screen"], { status: "available" }>;
 
-function DateTicket({ date }: { date: string }) {
-  const dayLabel = dateFormatter.format(new Date(date + "T00:00:00Z")).replace(/일$/, " 일");
-
-  return (
-    <span className="foodle-ticket">
-      <CalendarDays weight="Filled" aria-hidden="true" />
-      <span><time dateTime={date}>{dayLabel}</time>의 요리</span>
-    </span>
-  );
-}
-
 function StartScreen({ puzzle, start, startButton, help }: {
   puzzle: DailyPuzzle;
   start: () => void;
@@ -62,7 +52,7 @@ function StartScreen({ puzzle, start, startButton, help }: {
     <main className="foodle-page foodle-start-page">
       <section className="foodle-start" aria-labelledby="start-title">
         {help}
-        <Reveal className="foodle-start-date"><DateTicket date={puzzle.date} /></Reveal>
+        <Reveal className="foodle-start-date"><PageControls date={puzzle.date} /></Reveal>
         <Reveal className="foodle-start-brand" order={1}>
           <h1 id="start-title"><Image src="/foodle-art/logo.webp" alt="푸들 Foodle" width={700} height={513} priority /></h1>
           <p className="foodle-ribbon foodle-ribbon--intro"><Sparkles weight="Filled" aria-hidden="true" /> AI 요리 추리 게임 <Sparkles weight="Filled" aria-hidden="true" /></p>
@@ -108,19 +98,11 @@ function PlayHeader({ date, streak, help, back }: {
   help?: ReactNode;
   back?: () => void;
 }) {
-  const logo = <Image src="/foodle-art/logo.webp" alt={back ? "" : "푸들 Foodle"} width={142} height={104} priority />;
-
   return (
     <Reveal className="foodle-header">
-      <div className="foodle-header-logo">
-        {back ? (
-          <MotionButton aria-label="푸들 Foodle 시작 화면" className="foodle-brand-button" variant="ghost" onClick={back}>
-            {logo}
-          </MotionButton>
-        ) : logo}
-      </div>
+      <div className="foodle-header-logo"><HomeLogo onReturn={back} /></div>
       <div className="foodle-header-meta">
-        <DateTicket date={date} />
+        <PageControls date={date} />
         <span className="foodle-ticket foodle-streak"><Flame weight="Filled" aria-hidden="true" /> <span>연속 성공 <strong>{streak}일</strong></span></span>
         {help}
       </div>
@@ -260,9 +242,19 @@ function LegacySlotPicker({ puzzle, session, choose }: {
   );
 }
 
-function PlayExperience({ screen, game, welcomePending, deferWelcome, completeWelcome }: {
+function recordCompletedCook(puzzle: DailyPuzzle, result: CookResult) {
+  const record = completedPuzzleRecord(puzzle, {
+    attempts: [result], attemptsUsed: result.attemptNumber, remainingAttempts: result.remainingAttempts,
+    completed: result.completed, success: result.success, stars: result.stars,
+    recipe: result.recipe, catalogMenu: result.catalogMenu,
+  });
+  if (record) saveCompletedRecord(record);
+}
+
+function PlayExperience({ screen, game, streak, welcomePending, deferWelcome, completeWelcome }: {
   screen: Available;
   game: Game;
+  streak: number;
   welcomePending: boolean;
   deferWelcome: () => void;
   completeWelcome: () => void;
@@ -271,9 +263,10 @@ function PlayExperience({ screen, game, welcomePending, deferWelcome, completeWe
   const ingredientMode = Boolean(puzzle.ingredients);
   const selectionCount = requiredSelectionCount(puzzle);
   const pickerReveals = ingredientMode ? 1 : puzzle.slots.length;
-  const { session, retryBlocked, choose, chooseIngredients, submit, recheck, dismissResult } = usePlaySession(screen, game);
+  const { session, retryBlocked, choose, chooseIngredients, submit, recheck, dismissResult } = usePlaySession(screen, game, recordCompletedCook);
   const { selections, progress, recovery, request, error, attemptResultId } = session;
-  const [started, setStarted] = useState(() => Boolean(progress.attemptsUsed || selections.length || recovery) || readStarted(puzzle));
+  const [started, setStarted] = useState(() => !hasHomeStartRequest()
+    && (Boolean(progress.attemptsUsed || selections.length || recovery) || readStarted(puzzle)));
   const [manualHelp, setManualHelp] = useState(false);
   const [dismissedFailure, setDismissedFailure] = useState<CookFailure>();
   const startButton = useRef<HTMLButtonElement>(null);
@@ -282,7 +275,7 @@ function PlayExperience({ screen, game, welcomePending, deferWelcome, completeWe
   const playTitle = useRef<HTMLHeadingElement>(null);
   const choices = useRef<HTMLDivElement>(null);
   const enteringFromWelcome = useRef(false);
-  const returningToStart = useRef(false);
+  const returningToStart = useRef(hasHomeStartRequest());
   const latest = progress.attempts.at(-1);
   const attemptResultOpen = Boolean(attemptResultId && latest?.submissionId === attemptResultId);
   const welcomeOpen = manualHelp || (welcomePending && !request && !error && !attemptResultOpen && !progress.completed);
@@ -292,10 +285,16 @@ function PlayExperience({ screen, game, welcomePending, deferWelcome, completeWe
 
   useEffect(() => {
     if (!started && returningToStart.current) {
+      clearHomeStartRequest();
       returningToStart.current = false;
       startButton.current?.focus();
     }
   }, [started]);
+
+  useEffect(() => {
+    const record = completedPuzzleRecord(puzzle, progress);
+    if (record) saveCompletedRecord(record);
+  }, [progress, puzzle]);
 
   function focusAfterAttempt() {
     if (cookButton.current && !cookButton.current.disabled) return cookButton.current;
@@ -350,7 +349,7 @@ function PlayExperience({ screen, game, welcomePending, deferWelcome, completeWe
         <main className="foodle-page foodle-play">
           <PlayHeader
             date={puzzle.date}
-            streak={game.streak}
+            streak={streak}
             help={<HelpTrigger buttonRef={helpButton} />}
             back={back}
           />
@@ -456,14 +455,14 @@ function PuzzleLoadFailure({ reload }: { reload: () => void }) {
   );
 }
 
-function BoardFallback({ screen, reload }: { screen: Exclude<Game["screen"], Available>; reload: () => void }) {
+function BoardFallback({ screen, reload, streak }: { screen: Exclude<Game["screen"], Available>; reload: () => void; streak: number }) {
   if (screen.status === "loading") {
     return <div className="foodle-page foodle-fallback" role="status"><span className="sr-only">오늘의 문제를 불러오는 중</span><Skeleton className="foodle-loading-photo" /></div>;
   }
 
   return (
     <main className="foodle-page foodle-play foodle-fallback">
-      <PlayHeader date={screen.date} streak={0} />
+      <PlayHeader date={screen.date} streak={streak} />
       {screen.status === "error" ? <PuzzleLoadFailure reload={reload} /> : (
         <Card className="foodle-unavailable">
           <Image src="/foodle-art/chef-retry.webp" alt="" width={100} height={108} />
@@ -479,6 +478,8 @@ function BoardFallback({ screen, reload }: { screen: Exclude<Game["screen"], Ava
 export function FoodleBoard() {
   const game = useFoodleGame();
   const { screen } = game;
+  const history = useChefHistory();
+  const streak = history ? recordStats(history.records, history.legacyClears, history.today).current : 0;
   const [welcomePending, setWelcomePending] = useState(false);
 
   useEffect(() => {
@@ -506,8 +507,8 @@ export function FoodleBoard() {
     <MotionConfig reducedMotion="user">
       <div className="foodle-shell">
         {screen.status === "available"
-          ? <PlayExperience key={screen.today.puzzle.id} screen={screen} game={game} welcomePending={welcomePending} deferWelcome={deferWelcome} completeWelcome={completeWelcome} />
-          : <BoardFallback screen={screen} reload={game.reloadToday} />}
+          ? <PlayExperience key={screen.today.puzzle.id} screen={screen} game={game} streak={streak} welcomePending={welcomePending} deferWelcome={deferWelcome} completeWelcome={completeWelcome} />
+          : <BoardFallback screen={screen} reload={game.reloadToday} streak={streak} />}
       </div>
     </MotionConfig>
   );

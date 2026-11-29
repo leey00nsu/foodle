@@ -8,6 +8,7 @@ import type {
   PuzzlePublicData,
   TodayPuzzleResponse,
 } from "@/entities/puzzle";
+import { findCookbookMenu } from "@/server/cookbook-catalog";
 import type { FoodleDatabase } from "@/server/db/client";
 import {
   cookAttempts,
@@ -177,6 +178,7 @@ async function recordAttempt(
   const success = slots.every((slot) => slot.correct);
   const completed = success || attemptNumber === MAX_ATTEMPTS;
   const stars = success ? starsForSuccess(attemptNumber) : completed ? 0 : null;
+  const catalogMenu = success ? findCookbookMenu(puzzle.internalMenuName, puzzle.answerRecipe.title) : undefined;
   const result: CookResult = {
     puzzleId: puzzle.id,
     submissionId,
@@ -188,6 +190,7 @@ async function recordAttempt(
     stars,
     imageUrl,
     ...(completed ? { recipe: publicPuzzleRecipe(puzzle.publicData, puzzle.answerRecipe) } : {}),
+    ...(catalogMenu ? { catalogMenu } : {}),
   };
 
   await tx.insert(cookAttempts).values({
@@ -221,6 +224,7 @@ export async function getTodayPuzzle(
         targetImageUrl: dailyPuzzles.targetImageUrl,
         publicData: dailyPuzzles.publicData,
         answerRecipe: dailyPuzzles.answerRecipe,
+        internalMenuName: dailyPuzzles.internalMenuName,
       },
       session: {
         attemptCount: gameSessions.attemptCount,
@@ -257,6 +261,8 @@ export async function getTodayPuzzle(
   const { puzzle, session, pending } = rows[0];
   const attempts = rows.flatMap(({ attempt }) => attempt ? [attempt.result] : []);
   const attemptsUsed = session?.attemptCount ?? 0;
+  const catalogMenu = session?.completed && session.success
+    ? findCookbookMenu(puzzle.internalMenuName, puzzle.answerRecipe.title) : undefined;
 
   return {
     status: "available" as const,
@@ -275,6 +281,7 @@ export async function getTodayPuzzle(
       attempts,
       ...(pending ? { pending: pendingResponse(puzzle.id, pending.submissionId) } : {}),
       ...(session?.completed ? { recipe: publicPuzzleRecipe(puzzle.publicData, puzzle.answerRecipe) } : {}),
+      ...(catalogMenu ? { catalogMenu } : {}),
     },
   };
 }

@@ -1,141 +1,49 @@
-# Implementation Plan: chef-records-and-cookbook
-
-> 스펙이 승인된 후 작성합니다.
-> canonical docs surface 밖의 unmanaged docs 산출물(예: `docs/plans/*`, `docs/superpowers/*`)이 있더라도, 아키텍처/파일/테스트 내용은 이 파일로 흡수하고 최종 SSOT는 여기로 유지합니다.
-
----
-
-## 개요
+# 구현과 검증 계획
 
 - **기능 ID**: STDZCZMTJTXH
-- **대상 레포**: foodle
-- **작성일**: 2026-11-29
-- **상태**: -
-  - 값: Draft | Review | Approved
-- **Plan 검수**: Pending
-  - 값: Pending | Running | Done
-- **Plan 검수 Evidence**: -
-  - 예: `docs/features/F001-foo/decisions.md` 또는 docs 루트 아래의 실제 리뷰 산출물
-- **Plan 검수 Decision**: -
-  - 형식: `결정: approve|changes_requested|blocked ...` 또는 `decision: ...`
-- **Plan 검수 Round**: -
-  - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Plan 검수 Spec Hash**: -
-  - `workflow-stage --json`이 반환한 정확한 `specHash`
-- **Plan 검수 Plan Hash**: -
-  - `workflow-stage --json`이 반환한 정확한 `planHash`
+- **상태**: Approved
+- **Plan 검수**: Done
+- **Plan 검수 Evidence**: docs/features/STDZCZMTJTXH-chef-records-and-cookbook/artifacts/plan-review.json
+- **Plan 검수 Decision**: 결정: changes_requested
+- **Plan 검수 Round**: 1
+- **Plan 검수 Spec Hash**: 6079231ebc8b9aebd39335220474764d04eb82552ee10b08c245c26fb6c7ce5c
+- **Plan 검수 Plan Hash**: 576cc27a2d95b52c4c1e52ee723852d3375b39d14cf632e1c1b5286e1140b65d
 
----
+## 구현
 
-## 기술 스택
-
-| 구분 | 선택 | 이유 |
-| ---- | ---- | ---- |
-
----
-
-## 아키텍처
-
-(컴포넌트 구조, 데이터 흐름)
-
----
-
-## 파일 구조
-
-```
-src/
-├── ...
-```
-
----
+- 완료 상태만 저장하며 루트·기록·도감에서 저장 변화와 날짜를 일관되게 읽는다. 기록과 도감은 Next 앱 경로와 FSD 페이지로 구성한다. 공개 카탈로그라면 유효한 분류와 개수만 전송하고 날짜·정답·미발견 이름을 노출하지 않는다. 기존 출제 목록의 유효한 메뉴 ID·분류를 사용하고 이전 정답은 별칭을 대조한다. 헤더 배지와 링크는 새 실제 경로를 연다.
+- 현재 버튼의 둥근 형태, Reicon Filled, Leement, reduced-motion을 적용한다. 서버 데이터와 기록을 위한 fixture를 사용해 검증한다. 이상이 발생하면 기능 커밋을 되돌리고 기존 플레이 로드와 완료를 재현한다.
 
 ## Curated Documentation Impact
 
-README 보호와 보조 산출물 위치는 `agents` 문서의 해당 규칙을 우선합니다. README 불일치는 수정 요청이 없으면 `decisions.md`의 경로·근거·보류 사유를 참조하는 `NONE`으로 기록할 수 있으며, 이 예외에 별도 후속 항목이나 수정 승인을 요구하지 않습니다. 보존할 Feature 보조 산출물은 활성 Feature의 `artifacts/`에 저장하고 상대경로로 연결합니다.
-
-발견한 문서 불일치는 `decisions.md`에만 남기고 종료하지 않습니다. 현재 사실의 명백한 오류가 승인 범위 안에 있으면 `UPDATE`/`ADD`와 task `Docs`로 연결합니다. 제품 의도 확인이나 범위 확장이 필요하면 충돌한 문서 경로·근거, 확인할 질문, 보류 이유와 실제 후속 task/Feature/issue 참조를 기록합니다. 없는 번호나 승인을 만들지 않습니다. 추적 항목 생성에 승인이 필요하면 사용자 확인 전 해결된 것으로 기록하지 않습니다. `NONE`의 근거에는 알려진 불일치가 없거나, 남은 불일치가 해당 후속 항목으로 추적되고 있음을 설명합니다. 코드나 OpenWiki에 맞추기 위해 미구현 PRD 요구를 삭제하지 않습니다.
-
-> 모든 결정이 `NONE`이어도 영향 판정을 완료합니다. `NONE`은 사람이 관리하는 상위 문서를 검토했지만 변경할 필요가 없다는 뜻입니다. 생성형 OpenWiki 동기화는 별도로 판정합니다.
-
 - **Schema**: 2
-- **Assessment**: Pending
-  - 값: Pending | Complete
-- **Product requirements**: -
-  - 값: NONE | UPDATE | ADD
-- **System architecture**: -
-  - 값: NONE | UPDATE | ADD
-- **Onboarding entrypoint**: -
-  - 값: NONE | UPDATE | ADD
-- **Operational/runtime contract**: -
-  - 값: NONE | UPDATE | ADD
-- **Reason**: -
-- **Targets**: -
-  - UPDATE 또는 ADD가 하나라도 있으면 쉼표로 구분한 `docs:<path>`와 `project:<path>` 대상을 기록합니다.
-  - `docs:<path>`는 설정된 docs 디렉터리 기준이고 `project:<path>`는 프로젝트 저장소 루트 기준입니다. 루트 이름을 반복하지 마세요(예: `docs:docs/agents/constitution.md`가 아니라 `docs:agents/constitution.md`).
-  - 모든 대상은 task `Docs` 목록에 연결하고 Feature 리뷰 전에 활성 Feature scope로 커밋합니다.
-
----
+- **Assessment**: Complete
+- **Product requirements**: UPDATE
+- **System architecture**: NONE
+- **Onboarding entrypoint**: NONE
+- **Operational/runtime contract**: UPDATE
+- **Reason**: 신규 사용자 화면과 표시 데이터의 계약을 추가한다.
+- **Targets**: docs:prd/foodle-prd.md, docs:prd/runtime-contract.md
 
 ## Additional Curated Impacts
 
-> constitution/custom, 디자인 시스템, API·데이터, 보안, 배포, 관측성처럼 조건부로 존재하는 상위 문서를 판정합니다. 해당 영향이 없으면 `Decision: NONE`을 명시하고 표는 비워 둡니다.
-
-- **Assessment**: Pending
-- **Decision**: -
-  - 값: NONE | DECLARED
+- **Assessment**: Complete
+- **Decision**: DECLARED
 
 | Kind | Decision | Target | Reason |
-| ---- | -------- | ------ | ------ |
-| -    | -        | -      | -      |
-
-허용 Kind: `engineering-agent-policy`, `design-system-ux`, `api-data-contract`, `security-privacy`, `release-deployment`, `observability`, `other-curated`
-
-`DECLARED` 행의 Decision은 `UPDATE` 또는 `ADD`이고, Target은 `docs:<path>` 또는 `project:<path>`여야 합니다. 모든 Target은 task `Docs` 목록에 연결합니다.
-`docs:<path>`는 설정된 docs 디렉터리에서, `project:<path>`는 프로젝트 저장소 루트에서 해석합니다.
-
----
+| --- | --- | --- | --- |
+| design-system-ux | UPDATE | docs:designs/design-system.md | 새 화면과 제어의 적용 원칙을 기록한다. |
 
 ## Verification Contract
 
-Feature 완료 전 검사는 실제 `workflow.featureChecks`(컴포넌트 override 포함)를 기준으로 작성합니다. 추가 자동 검사는 실행 설정에도 등록하세요. build 포함 여부와 중복 생략 근거, 수동 검증 증거를 명시하세요.
+- **유형**: NEW_BEHAVIOR
+- **위험도**: MEDIUM
 
+| 계약 | 결정 | 수준 | 확인 조건 |
+| --- | --- | --- | --- |
+| AC-01~04 | NONE | 브라우저 | 신규·기존 성공 날짜·손상된 저장소·두 탭·완료 저장 재실행을 확인한다. 월 이동, 성공률/평균/최고 기록, 도감 중복과 잠금, 헤더 및 로고·페이지 전환과 브라우저 뒤로 가기를 모바일·데스크톱에서 확인한다. |
+| AC-01~04 | NONE | 앱 | `pnpm test`, `pnpm build`, `git diff --check`. 브라우저는 재현 가능한 mock 결과 또는 로컬 기록을 사용하고 이미지 공급자를 호출하지 않는다. |
 
-### 변경 분류
-
-- **유형**: COPY | REFACTOR | BUG_FIX | NEW_BEHAVIOR | HIGH_RISK
-- **위험도**: LOW | MEDIUM | HIGH
-
-### 관찰 가능한 계약
-
-- **지원해야 하는 동작**:
-- **전제조건**:
-- **성공 후 보장**:
-- **중요한 실패 후 보장**:
-- **의도적으로 지원하지 않는 사례**:
-
-### 테스트 결정
-
-| 계약 / 요구사항 | 결정                  | 테스트 수준                     | 보호할 현실적인 회귀 | 독립적인 Oracle            |
-| --------------- | --------------------- | ------------------------------- | -------------------- | -------------------------- |
-| (AC/FR 참조)    | NONE \| UPDATE \| ADD | 단위 \| 통합 \| E2E \| 비테스트 | (방지할 실패)        | (스펙/출시 동작/외부 기준) |
-
-### 의도적으로 제외하는 테스트
-
-- (중복, 구현 세부사항, 비지원 합성 입력, 프레임워크 자체 동작 등)
-
-### 검증 실행
-
-성능 개선이 목적이거나 주장되는 변경은 `decisions.md`의 **성능 개선 근거 기록**에 맞춰 기준선 revision, 지표·단위·개선 방향·목표·부작용 한계, 재현 명령·환경·데이터·부하·캐시·워밍업·반복/표본·통계·원본 근거 저장 방식을 여기서 정합니다. 구현 전후 같은 절차를 사용하고 ADR의 `Performance Evidence`로 결과를 연결합니다. 측정이 불가능한 조건과 대체 근거의 한계를 명시하며 승인되지 않은 영구 테스트·벤치마크를 추가하지 않습니다.
-
-- **구현 중**:
-- **태스크 완료 전**:
-- **Feature 완료 전**:
-- **수동/UI 검증**:
-- **전체 테스트 필요 여부**: Yes | No — (이유)
-
----
-
-## 관련 문서
-
-- Spec: [spec.md](./spec.md)
-- Decisions: [decisions.md](./decisions.md)
+- 고정 KST 기준과 1·2·3회 성공, 실패, 기존 성공 날짜를 알고 있는 fixture에서 총계와 달력 및 최신·최고 streak를 독립 계산해 대조한다. 동일한 완료와 서로 다른 문제의 두 탭 저장 결과, 저장 예외와 손상, 메뉴 중복 및 최대 별점을 확인한다. 완료 정보가 없는 기존 성공을 상세 집계에 넣지 않는다.
+- 요리 카탈로그가 서버에서 온다면 이름·사진·날짜 대응을 공개하지 않는 정보 경계를 응답 검사로 확인한다. 진행 중 선택을 만든 뒤 헤더의 링크·메뉴를 키보드로 열고 로고로 돌아와 같은 선택을 복원한다.
+- 집중 확인에는 집계와 파싱의 회귀를 막는 최소 단위 테스트를 추가한다. 브라우저의 일시 fixture는 저장 경계·네비게이션·카드 표시에 사용한다. 앱 검사는 기존 전체 테스트와 Build를 실행하며, 롤백 검사는 완료 데이터가 있어도 이전 앱에서 게임을 열 수 있는지 확인한다.

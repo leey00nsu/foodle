@@ -12,7 +12,7 @@ import {
 import { MotionButton } from "@/shared/ui/motion-button";
 
 import { AttemptComparison, IngredientFeedback } from "./attempt-history";
-import { DishImage } from "./dish-image";
+import { DishImage } from "@/shared/ui/dish-image";
 import { Reveal } from "./play-motion";
 
 export function CookingDialog({

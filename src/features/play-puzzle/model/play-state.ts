@@ -34,7 +34,6 @@ export type PlaySession = Draft & {
 };
 
 export const POLL_INTERVAL = 2_000;
-const DAY_MS = 86_400_000;
 const INGREDIENT_SELECTION_COUNT = 3;
 const RECOVERY_ID = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i;
 
@@ -215,6 +214,7 @@ export function applyCookResponse(
     success: response.success,
     stars: response.stars,
     recipe: response.completed ? response.recipe : undefined,
+    ...(response.completed && response.catalogMenu ? { catalogMenu: response.catalogMenu } : {}),
   };
 
   return {
@@ -226,28 +226,4 @@ export function applyCookResponse(
   };
 }
 
-function parseDate(date: string): number {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return NaN;
-  const time = Date.parse(date + "T00:00:00Z");
-  return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === date ? time : NaN;
-}
-
-export function clearDates(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  return [...new Set(value.filter((date): date is string =>
-    typeof date === "string" && Number.isFinite(parseDate(date)),
-  ))].sort();
-}
-
-export function consecutiveClears(dates: string[], today: string): number {
-  const days = new Set(dates.map(parseDate));
-  let day = parseDate(today);
-  if (!days.has(day)) day -= DAY_MS;
-
-  let count = 0;
-  while (days.has(day) && Number.isFinite(day)) {
-    count += 1;
-    day -= DAY_MS;
-  }
-  return count;
-}
+export { clearDates, consecutiveClears } from "@/shared/lib/kst-date";

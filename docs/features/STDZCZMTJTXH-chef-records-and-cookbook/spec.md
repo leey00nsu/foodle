@@ -1,90 +1,22 @@
-# Feature Spec: chef-records-and-cookbook
-
-> 기술 스택은 plan.md에서 다룹니다.
-
----
-
-## 개요
+# 나의 셰프 기록과 요리 도감
 
 - **기능 ID**: STDZCZMTJTXH
-- **기능명**: chef-records-and-cookbook
-- **대상 레포**: foodle
 - **작성일**: 2026-11-29
-- **상태**: -
-  - 값: Draft | Review | Approved
-
----
-
-## 목적
-
-첨부 4·5의 로컬 기록과 요리 도감, 날짜 배지와 헤더 메뉴 이동을 구현한다.
-
-(이 기능이 왜 필요한지, 어떤 문제를 해결하는지)
-
----
+- **상태**: Approved
 
 ## Spec 결정 확인
 
-- **Clarification Status**: Pending
-- **Clarification Summary**: -
+- **Clarification Status**: Complete
+- **Clarification Summary**: 사용자가 첨부 화면과 원래 게임 규칙을 대조한 변경안대로 진행을 요청했고 이후 메인 화면과 공통 이동을 구체화했다. 결과와 기록, 공개 순위는 합의된 데이터 기준을 적용한다.
 
-상태 값은 Pending | Complete이며 필드명과 값은 영문 그대로 유지합니다. Complete 전에는 조사와 기존 답변으로 추가 질문이 불필요한 이유 또는 기록된 결정을 범위·인수 조건에 어떻게 반영했는지 요약합니다. 자리표시자 요약으로 완료하지 않습니다.
+## 인수 기준
 
-질문은 [decisions.md](decisions.md)에 실제 `## SC-01: 제목`으로 기록합니다(`###`도 허용). D001 ADR과 번호를 분리하며 OPEN 질문은 완료를 막습니다. RESOLVED·DELEGATED·DEFERRED 기록마다 구체적인 Answer, Decision, Spec Refs가 필요합니다. 각각 실제 사용자 답변, 명시적 사용자 위임과 에이전트의 선택·범위, 명시적 사용자 보류 합의와 제외 범위·후속 조치를 기록합니다. 침묵이나 시간 초과는 동의가 아닙니다.
+- **AC-01** 동일 문제의 완료 데이터를 versioned localStorage에 한 건만 기록하고 성공·실패 상태, KST 날짜·시도 횟수·별점·요리명·사진을 포함한다. 저장 불가나 손상에도 화면이 동작한다.
+- **AC-02** 나의 셰프 기록에서 완료·성공·성공률·성공 평균 회차, 현·최고 연속, 월 달력, 1~3회 성공 분포를 표시한다. 기존 성공 날짜를 달력과 연속에 반영한다.
+- **AC-03** 도감에는 성공한 요리만 메뉴 단위로 등록하고 최고 별점을 유지한다. 실제 카탈로그 기준 분류·수집률, 발생 가능한 카테고리와 잠금 상태를 표시한다. 미발견의 정답 이름·사진은 표시하지 않는다.
+- **AC-04** 푸들 로고는 첫 화면으로 이동하고 진행을 보존한다. 날짜 왼쪽에서 기록·도감이 열리는 접근 가능한 페이지 이동 버튼을 제공한다. 날짜 배지는 나의 셰프 기록을 연다.
 
-먼저 사실을 조사하고 제품·범위·인수 조건·호환성에 관한 독립적인 선택을 한 번에 clarificationPolicy.maxQuestionsPerRound개까지(설정 workflow.specClarification.maxQuestionsPerRound, 기본 3) 선택지·권고안·장단점과 함께 질문합니다. 필요한 답변을 기다린 뒤 종속 질문을 이어가며 기존 답변을 재사용하고 일상적인 구현 세부사항은 묻지 않습니다. 답변과 인수 조건은 같은 턴에 반영합니다. 새 범위·동작의 중대한 변경은 관련 선택을 다시 열고 Pending으로 되돌립니다. 질문 중 HTML 보고서는 초안이며 기존 Spec 승인 전에 갱신합니다. 리뷰 maxRounds로 질문을 자동 완료하지 않습니다.
+## 변경 비교
 
----
-
-## 변경 전후 비교
-
-- **비교 보고서**: [As-Is / To-Be](artifacts/change-report.html)
-- Spec 검토 전에 보고서를 작성하고 함께 제시합니다. 작성 기준은 `npx lee-spec-kit docs get create-feature --json`을 따릅니다.
-- 같은 사용자 시나리오를 기준으로 현재 상태와 변경 후 동작을 비교합니다. 신규 기능이면 현재의 부재 또는 수동 대체 절차를 설명합니다.
-
-| 비교 항목 | As-Is: 현재 상태와 근거 | To-Be: 제안 동작 | 관련 요구사항 / 확인 방법 |
-| --- | --- | --- | --- |
-| {핵심 시나리오} | {현재 코드·화면·관찰 근거 또는 미확인} | {변경 후 기대 동작} | {US/FR/AC 및 검증 방법} |
-
----
-
-## 사용자 스토리
-
-### US-1: {스토리 제목}
-
-**As a** {사용자 유형}
-**I want** {원하는 것}
-**So that** {이유/가치}
-
-**Acceptance Criteria:**
-
-- [ ] (검증 조건)
-
----
-
-## 기능 요구사항
-
-### FR-1: {요구사항 제목}
-
-(상세 설명)
-
----
-
-## 비기능 요구사항
-
-- **성능**:
-- **보안**:
-
----
-
-## 관련 문서
-
-- PRD: `../../prd/`
-- PRD Refs: - (예: `PRD-FR-001`, `PRD-US-002`, `PRD-SCOPE-V1-DESKTOP-EDITOR`)
-  - 이미 원문 요구사항 문서에 정의된 ID만 적으세요. `spec.md`나 `tasks.md`에서 임의로 PRD ID를 만들지 않습니다.
-  - 레거시 요구사항 문서에 아직 PRD ID가 없다면, 먼저 원문에 ID를 backfill한 뒤 이 필드와 `tasks.md` 태스크 태그를 함께 갱신하세요.
-  - 요구사항/스코프 변경 시 PRD 문서 + 이 필드 + `tasks.md` 태스크 태그를 함께 갱신하세요.
-  - 구현 중 더 나은 사용자 동작이 발견되어 최종 요구사항이 바뀌었다면, 이를 영구적인 `[NON-PRD]` 예외로 두지 말고 PRD 업데이트로 취급하세요.
-- Design Refs: - (선택 사항, 명시적인 UI/UX 디자인 작업에만 프로젝트 루트 기준 경로 사용)
-  - Design System: - (예: `docs/designs/design-system.md`)
-  - Visual Brief: - (예: `docs/designs/<feature-visual-brief>.md`)
+- [화면 비교](artifacts/change-report.html)
+- Design Refs: `docs/designs/design-system.md`

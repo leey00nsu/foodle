@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { CookResult, DailyPuzzle } from "@/entities/puzzle";
 import { MotionButton } from "@/shared/ui/motion-button";
 
-import { DishImage } from "./dish-image";
+import { DishImage } from "@/shared/ui/dish-image";
 import { Reveal } from "./play-motion";
 
 function ingredientResults(puzzle: DailyPuzzle, attempt: CookResult) {

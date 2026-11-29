@@ -2,14 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import type { CookResponse, DailyPuzzle, TodayPuzzle, TodayPuzzleResponse } from "@/entities/puzzle";
+import type { CookResponse, CookResult, DailyPuzzle, TodayPuzzle, TodayPuzzleResponse } from "@/entities/puzzle";
 import { msUntilNextKstDay, toKstDate } from "@/shared/lib/kst-date";
 import {
   applyCookError,
   applyCookResponse,
   chooseIngredients,
-  clearDates,
-  consecutiveClears,
   dismissAttemptResult,
   parseDraft,
   restorePlay,
@@ -22,7 +20,6 @@ import {
   type PlaySession,
 } from "./play-state";
 
-const STREAK_KEY = "foodle:clears";
 const TODAY_URL = "/api/puzzles/today";
 const COOK_URL = "/api/cook";
 const LOAD_ERROR = "오늘의 문제를 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.";
@@ -46,13 +43,7 @@ function readStorage(key: string): unknown {
   }
 }
 
-function writeStorage(key: string, value: unknown) {
-  try {
-    window.localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // The in-memory draft and the server session can still be used.
-  }
-}
+const unsavedDrafts = new Map<string, Draft>();
 
 function draftKey(puzzle: DailyPuzzle) {
   return ["foodle", "draft", puzzle.date, puzzle.id].join(":");
@@ -98,8 +89,6 @@ async function requestJson<T>(path: string, { signal, ...options }: RequestInit)
 export function useFoodleGame() {
   const [screen, setScreen] = useState<Screen>({ status: "loading" });
   const [revision, setRevision] = useState(0);
-  const [clearHistory, setClearHistory] = useState<string[]>([]);
-  const draftMemory = useRef(new Map<string, Draft>());
   const activeLoad = useRef<AbortController | null>(null);
 
   const reloadToday = useCallback(() => {
@@ -159,42 +148,25 @@ export function useFoodleGame() {
     };
   }, [checkDay, revision]);
 
-  useEffect(() => {
-    setClearHistory(clearDates(readStorage(STREAK_KEY)));
-    function syncClears(event: StorageEvent) {
-      if (event.key === STREAK_KEY || event.key === null) {
-        setClearHistory(clearDates(readStorage(STREAK_KEY)));
-      }
-    }
-    window.addEventListener("storage", syncClears);
-    return () => window.removeEventListener("storage", syncClears);
-  }, []);
-
-  const recordClear = useCallback((date: string) => {
-    const dates = clearDates([...clearDates(readStorage(STREAK_KEY)), ...clearHistory, date]);
-    if (dates.length === clearHistory.length && dates.every((value, index) => value === clearHistory[index])) return;
-    writeStorage(STREAK_KEY, dates);
-    setClearHistory(dates);
-  }, [clearHistory]);
-
   const readDraft = useCallback((puzzle: DailyPuzzle) => {
     const key = draftKey(puzzle);
-    return parseDraft(puzzle, draftMemory.current.get(key) ?? readStorage(key));
+    return parseDraft(puzzle, unsavedDrafts.get(key) ?? readStorage(key));
   }, []);
 
   const saveDraft = useCallback((puzzle: DailyPuzzle, draft: Draft) => {
     const key = draftKey(puzzle);
-    draftMemory.current.set(key, draft);
-    writeStorage(key, draft);
+    try {
+      window.localStorage.setItem(key, JSON.stringify(draft));
+      unsavedDrafts.delete(key);
+    } catch {
+      unsavedDrafts.set(key, draft);
+    }
   }, []);
 
   return {
     screen,
-    streak: screen.status === "loading" ? 0 : consecutiveClears(clearHistory,
-      screen.status === "available" ? screen.today.puzzle.date : screen.date),
     readDraft,
     saveDraft,
-    recordClear,
     reloadToday,
     checkDay,
   };
@@ -204,7 +176,8 @@ type Game = ReturnType<typeof useFoodleGame>;
 
 export function usePlaySession(
   { today, date, signal }: Extract<Screen, { status: "available" }>,
-  { readDraft, saveDraft, recordClear, reloadToday, checkDay }: Game,
+  { readDraft, saveDraft, reloadToday, checkDay }: Game,
+  onCompleted: (puzzle: DailyPuzzle, result: CookResult) => void,
 ) {
   const { puzzle } = today;
   const [session, setSession] = useState(() => restorePlay(today, readDraft(puzzle)));
@@ -224,10 +197,6 @@ export function usePlaySession(
   }, [checkDay, date, puzzle, recovery, saveDraft, selections, signal]);
 
   useEffect(() => {
-    if (progress.completed && progress.success) recordClear(puzzle.date);
-  }, [progress.completed, progress.success, puzzle.date, recordClear]);
-
-  useEffect(() => {
     if (!request || !recovery) return;
 
     const controller = new AbortController();
@@ -240,6 +209,13 @@ export function usePlaySession(
     function uncertain(current: PlaySession): PlaySession {
       return applyCookError(current, { kind: "uncertain", message: STATUS_ERROR });
     }
+    function recordCompletion(response: CookResponse) {
+      if ("status" in response || !response.completed || response.puzzleId !== puzzle.id
+        || response.submissionId !== recovery?.submissionId
+        || response.attemptNumber <= progress.attemptsUsed) return;
+      onCompleted(puzzle, response);
+    }
+
     async function cook() {
       if (!isCurrent() || !request || !recovery) return;
 
@@ -257,6 +233,7 @@ export function usePlaySession(
             { signal: controller.signal },
           );
 
+        recordCompletion(response);
         if (!isCurrent()) return;
         if (!("status" in response) && response.puzzleId === puzzle.id
           && response.submissionId === submissionId && response.attemptNumber > progress.attemptsUsed + 1) {
@@ -268,6 +245,17 @@ export function usePlaySession(
           return next === current ? uncertain(current) : next;
         });
       } catch (error) {
+        if (toKstDate(new Date()) !== date) {
+          // The completed result may already be committed when the day rollover aborts this request.
+          try {
+            recordCompletion(await requestJson<CookResponse>(
+              COOK_URL + "/" + encodeURIComponent(submissionId) + "?puzzleId=" + encodeURIComponent(puzzle.id), {},
+            ));
+          } catch {
+            // A status check that has no settled completion leaves history untouched.
+          }
+          return;
+        }
         if (!isCurrent()) return;
         if (!(error instanceof RequestError)) {
           changeSession(uncertain);
@@ -317,7 +305,7 @@ export function usePlaySession(
       controller.abort();
       clearTimeout(timer);
     };
-  }, [checkDay, date, progress.attemptsUsed, puzzle, recovery, reloadToday, request, saveDraft, selections, signal]);
+  }, [checkDay, date, onCompleted, progress.attemptsUsed, puzzle, recovery, reloadToday, request, saveDraft, selections, signal]);
 
   function choose(slotId: string, optionId?: string) {
     setSession((current) => {

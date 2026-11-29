@@ -16,3 +16,5 @@ export type {
 } from "./model/contracts";
 export { SHARE_IMAGE_ROLES } from "./model/share-image-role";
 export type { ShareImageRole } from "./model/share-image-role";
+export { cookbookCategories, isCookbookCategory } from "./model/cookbook-catalog";
+export type { CatalogMenu, CatalogTotals, CookbookCategory } from "./model/cookbook-catalog";

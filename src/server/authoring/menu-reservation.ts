@@ -4,6 +4,7 @@ import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { FoodleDatabase } from "@/server/db/client";
 import { dailyPuzzleAuthoring as jobs, dailyPuzzles, type DailyPuzzleAuthoring } from "@/server/db/schema";
 
+import { normalizedMenuName, sourceNames } from "./recipe-source-names";
 import { groundedRecipeSources, type GroundedRecipeSource } from "./recipe-sources";
 
 export async function lockMenuReservations(tx: FoodleDatabase) {
@@ -14,14 +15,6 @@ function inReservationWindow(column: AnyPgColumn, date: string) {
   // Keep the date index usable, then compare against the later date's clamped prior month.
   return sql`${column} between ${date}::date - 31 and ${date}::date + 31
     and least(${column}, ${date}::date) >= greatest(${column}, ${date}::date) - interval '1 month'`;
-}
-
-function normalizedMenuName(name: string) {
-  return name.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, "");
-}
-
-function sourceNames(source: GroundedRecipeSource) {
-  return [source.menuName, ...source.aliases];
 }
 
 export async function findAvailableRecipeSource(tx: FoodleDatabase, job: DailyPuzzleAuthoring) {

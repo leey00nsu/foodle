@@ -1,3 +1,5 @@
+"use client";
+
 import { GallerySlash } from "reicon-react";
 import Image from "next/image";
 import { useState } from "react";

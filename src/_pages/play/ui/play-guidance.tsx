@@ -9,7 +9,7 @@ import { requiredSelectionCount, type CookFailure } from "@/features/play-puzzle
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/shared/ui/dialog";
 import { MotionButton } from "@/shared/ui/motion-button";
 
-import { DishImage } from "./dish-image";
+import { DishImage } from "@/shared/ui/dish-image";
 
 export function HelpTrigger({ buttonRef, className = "" }: {
   buttonRef: RefObject<HTMLButtonElement | null>;
