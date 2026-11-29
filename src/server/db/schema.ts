@@ -93,6 +93,19 @@ export const gameSessions = pgTable(
   ],
 );
 
+export const leaderboardEntries = pgTable(
+  "leaderboard_entries",
+  {
+    sessionId: uuid("session_id").primaryKey()
+      .references(() => gameSessions.id, { onDelete: "cascade" }),
+    nickname: varchar("nickname", { length: 20 }).notNull(),
+    registeredAt: timestamp("registered_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("leaderboard_nickname_check", sql`char_length(${table.nickname}) between 1 and 20`),
+  ],
+);
+
 export const cookAttempts = pgTable(
   "cook_attempts",
   {

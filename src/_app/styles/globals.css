@@ -1127,3 +1127,230 @@ body {
 @media (max-width: 390px) {
   .foodle-cookbook-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+.foodle-rank-card, .foodle-daily-stats {
+  min-width: 0;
+  padding: clamp(.72rem, 2.2vw, 1.1rem);
+  border: 1px solid #e5be95;
+  border-radius: 1.1rem;
+  background: linear-gradient(135deg, #fff7e4, #ffecd2);
+  box-shadow: inset 0 0 0 2px #fff8ea, 0 .21rem .45rem #8d49161a;
+}
+.foodle-rank-card {
+  display: flex;
+  align-items: center;
+  gap: clamp(.4rem, 2vw, 1.2rem);
+  color: #572c22;
+}
+.foodle-rank-card[data-registered="true"] {
+  border-color: #b7c892;
+  background: linear-gradient(135deg, #fff9e9, #f6f1d9);
+}
+.foodle-rank-mascot { width: clamp(3.1rem, 14%, 6.9rem); height: auto; flex: none; }
+.foodle-rank-card-content { display: grid; flex: 1; min-width: 0; gap: .22rem; }
+.foodle-rank-intro, .foodle-rank-inline, .foodle-rank-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .35rem .7rem;
+}
+.foodle-rank-intro { justify-content: space-between; }
+.foodle-rank-inline, .foodle-rank-links { justify-content: center; }
+.foodle-rank-card :is(h2, p), .foodle-daily-stats h2 { margin: 0; }
+.foodle-rank-card h2, .foodle-daily-stats h2 {
+  display: flex;
+  align-items: center;
+  gap: .35em;
+  color: #572c22;
+  font-family: var(--foodle-display);
+  font-size: clamp(1rem, 3.25vw, 1.36rem);
+  font-weight: 750;
+  line-height: 1.25;
+}
+.foodle-rank-card h2:not(.foodle-rank-badge) svg, .foodle-rank-confirmation svg {
+  flex: none;
+  color: #ac570b;
+  width: 1.25em;
+  height: 1.25em;
+}
+.foodle-rank-card p { color: #6c4335; font-size: .84rem; font-weight: 660; line-height: 1.4; }
+.foodle-rank-form { display: grid; gap: .25rem; margin-top: .24rem; }
+.foodle-rank-input {
+  display: flex;
+  flex: 1 1 11rem;
+  align-items: center;
+  gap: .45rem;
+  min-width: 0;
+  min-height: 2.65rem;
+  padding: .26rem .7rem;
+  border: 1px solid #d9a37d;
+  border-radius: .8rem;
+  background: #fffdfa;
+  box-shadow: inset 0 1px 2px #8c4b2719;
+}
+.foodle-rank-input:focus-within { outline: 3px solid var(--lm-color-focus-ring); outline-offset: 2px; }
+.foodle-rank-input svg { flex: none; width: 1rem; height: 1rem; color: #8d4d30; }
+.foodle-rank-input input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: #4e2d23;
+  font-size: 1rem;
+  font-weight: 700;
+}
+.foodle-rank-action, .foodle-rank-footer .foodle-share-toggle {
+  min-height: 2.65rem;
+  padding: .4rem .85rem;
+  font-size: .92rem;
+}
+.foodle-rank-action.foodle-cta--gold, .foodle-rank-footer .foodle-share-toggle {
+  box-shadow: inset 0 .1rem #fff7c2, 0 .17rem #a75c1d, 0 .25rem .4rem #a75c1d38;
+}
+.foodle-rank-links [data-slot="button"] { color: #714332; font-size: .82rem; font-weight: 750; }
+.foodle-rank-links [data-variant="ghost"] { min-height: 2.3rem; height: auto; padding-block: .25rem; }
+.foodle-rank-card .foodle-rank-error { color: #962419; margin-top: .25rem; }
+.foodle-rank-card .foodle-rank-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: .3em;
+  justify-self: start;
+  width: max-content;
+  max-width: 100%;
+  padding: .25em .62em;
+  border-radius: 999px;
+  background: #3e6e35;
+  color: #fffdf3;
+  font-family: inherit;
+  font-size: .8rem;
+  font-weight: 750;
+}
+.foodle-rank-badge svg { width: 1em; height: 1em; flex: none; }
+.foodle-rank-card .foodle-rank-badge--light { background: #f1f5dd; border: 1px solid #8eab70; color: #365d2b; }
+.foodle-rank-card .foodle-rank-confirmation {
+  display: flex;
+  flex: 1 1 12rem;
+  align-items: center;
+  gap: .35em;
+  font-size: clamp(.9rem, 2.8vw, 1.15rem);
+  font-weight: 780;
+}
+.foodle-rank-confirmation strong { color: #a82f19; font-size: 1.2em; }
+.foodle-rank-published-name { display: block; overflow-wrap: anywhere; }
+.foodle-rank-card-compact {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .45rem 1rem;
+}
+.foodle-daily-stats {
+  border-color: #ecd2ba;
+  background: #fff9ef;
+}
+.foodle-daily-stats h2 svg { width: 1.25em; height: 1.25em; flex: none; color: #8e4130; }
+.foodle-stats-details {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  align-items: center;
+  gap: clamp(.62rem, 2.5vw, 1.35rem);
+  margin-top: .5rem;
+}
+.foodle-stats-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .45rem;
+  margin: 0;
+  text-align: center;
+}
+.foodle-stats-summary div {
+  display: grid;
+  gap: .15rem;
+  padding: .45rem .2rem;
+  border: 1px solid #eed7bf;
+  border-radius: .82rem;
+  background: linear-gradient(#fff9f2, #f9eddc);
+}
+.foodle-stats-summary dt { color: #694638; font-size: .75rem; font-weight: 750; }
+.foodle-stats-summary dd { margin: 0; color: #50271e; font-size: clamp(1rem, 3.3vw, 1.45rem); font-weight: 850; overflow-wrap: anywhere; }
+.foodle-stats-distribution { display: grid; gap: .26rem; margin: 0; padding: 0; list-style: none; }
+.foodle-stats-distribution li {
+  display: grid;
+  grid-template-columns: 4.2em 1fr 4.4em;
+  gap: .36rem;
+  align-items: center;
+  color: #57392e;
+  font-size: .76rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+.foodle-stats-distribution li > :last-child { text-align: right; }
+.foodle-stats-track, .foodle-stats-track span { display: block; height: .53rem; border-radius: 999px; }
+.foodle-stats-track { background: #ecded1; }
+.foodle-stats-track span { background: linear-gradient(#9cc971, #65994e); }
+.foodle-stats-distribution [data-failed="true"] .foodle-stats-track span { background: linear-gradient(#eb9b95, #c96869); }
+.foodle-leaderboard-message { margin: .44rem 0 0; color: #6c4335; font-size: .89rem; }
+div.foodle-leaderboard-message { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .4rem .75rem; }
+.foodle-leaderboard-message p { margin: 0; }
+.foodle-rank-dialog {
+  width: min(calc(100% - 1.25rem), 45rem);
+  max-width: none;
+  text-align: center;
+}
+.foodle-rank-dialog .foodle-final-ribbon { margin: .12rem clamp(1.75rem, 7vw, 3.4rem) 0; justify-self: center; }
+.foodle-rank-dialog .foodle-ribbon { font-size: clamp(1.05rem, 4vw, 1.7rem); }
+.foodle-rank-dialog .foodle-ribbon svg { display: inline-block; width: 1.1em; height: 1.1em; color: #ffe072; vertical-align: -.16em; }
+.foodle-rank-dialog .foodle-result-close { padding: 0; min-height: 2rem; width: 2rem; color: #6e3a2a; }
+.foodle-rank-description { color: #6b4639; font-size: .86rem; font-weight: 720; }
+.foodle-rank-body {
+  display: grid;
+  grid-template-columns: minmax(4.5rem, .27fr) minmax(0, 1fr);
+  align-items: center;
+  gap: .7rem;
+  min-width: 0;
+}
+.foodle-rank-body > p { margin: 0; padding: 1rem; border: 1px solid #eed6bc; border-radius: .8rem; background: #fff9ef; }
+.foodle-rank-art { width: 100%; height: auto; }
+.foodle-rank-table {
+  width: 100%;
+  border: 1px solid #edd3b6;
+  border-spacing: 0;
+  border-radius: .8rem;
+  background: #fffbf4;
+  table-layout: fixed;
+  font-size: clamp(.72rem, 2.3vw, .88rem);
+  font-variant-numeric: tabular-nums;
+}
+.foodle-rank-table :is(th, td) { padding: .44rem .2rem; overflow-wrap: anywhere; }
+.foodle-rank-table thead { background: #f4e4d0; color: #573426; }
+.foodle-rank-table thead th:first-child { width: 19%; border-top-left-radius: .75rem; }
+.foodle-rank-table thead th:nth-child(3) { width: 14%; }
+.foodle-rank-table thead th:last-child { width: 24%; border-top-right-radius: .75rem; }
+.foodle-rank-table tbody :is(th, td) { border-top: 1px solid #f0dfcc; }
+.foodle-rank-table tr[data-mine] { background: #ffe59d; color: #562a15; }
+.foodle-rank-table tr[data-mine]:last-child td:first-child { border-bottom-left-radius: .75rem; }
+.foodle-rank-table tr[data-mine]:last-child td:last-child { border-bottom-right-radius: .75rem; }
+.foodle-rank-position { display: inline-flex; align-items: center; gap: .12em; font-weight: 800; }
+.foodle-rank-position svg { width: 1em; height: 1em; }
+.foodle-rank-position[data-medal="1"] svg { color: #a96809; }
+.foodle-rank-position[data-medal="2"] svg { color: #63717a; }
+.foodle-rank-position[data-medal="3"] svg { color: #99502e; }
+.foodle-rank-table .foodle-stars { justify-content: center; gap: .07em; }
+.foodle-rank-table .foodle-stars svg { width: clamp(.64rem, 2.65vw, 1rem); height: clamp(.64rem, 2.65vw, 1rem); }
+.foodle-my-rank-label { display: inline-block; margin: .12em .28em; padding: .08em .4em; border-radius: 999px; background: #893619; color: #fff9ec; font-size: .82em; white-space: nowrap; }
+.foodle-rank-omitted { color: #78523d; }
+.foodle-rank-footer { display: flex; justify-content: center; align-items: start; flex-wrap: wrap; gap: .55rem .75rem; }
+.foodle-rank-footer .foodle-result-share { width: min(100%, 16rem); }
+.foodle-rank-footer .foodle-share-toggle { margin-bottom: 0; }
+.foodle-rank-footer .foodle-share-panel { margin-top: .55rem; }
+
+@media (max-width: 570px) {
+  .foodle-rank-intro { justify-content: flex-start; }
+  .foodle-stats-details { grid-template-columns: 1fr; }
+  .foodle-rank-body { grid-template-columns: 1fr; }
+  .foodle-rank-art { display: none; }
+}
+@media (max-width: 380px) {
+  .foodle-rank-mascot { display: none; }
+}

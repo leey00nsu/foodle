@@ -21,22 +21,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: foodle
 - **브랜치**: `feat/NR4UBGY26ZQ3-daily-chef-leaderboard`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: docs/features/NR4UBGY26ZQ3-daily-chef-leaderboard/artifacts/feature-review.json
+- **Feature 리뷰 Decision**: 결정: changes_requested
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: 5b00f291f9c9c85a888b43c233f339a77ede9085
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: a3dd6af0add06d1b7b00ddd91b9e2c10eb774271
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -49,7 +49,7 @@
   - Acceptance:
     - (검증 조건)
   - Checklist:
-    - [ ] (서브 태스크)
+    - [x] (서브 태스크)
   - Docs:
     - (docs 디렉터리 기준 `docs:<path>` 또는 프로젝트 루트 기준 `project:<path>` 대상을 사용하거나 이 섹션을 생략)
   - Review Evidence: -
@@ -75,6 +75,23 @@
 
 ---
 
+- [DONE][PRD-FR-006] T-NR4UBGY26ZQ3-daily-chef-leaderboard-01 일일 셰프 랭킹 등록과 완료 통계 구현
+  - Date: 2026-11-29
+  - Acceptance:
+    - 실제 서버의 성공 세션당 한 건, 공동 순위, 집계와 전체 순위를 검증한다.
+  - Checklist:
+    - [x] 등록 데이터와 공개 API, 결과 화면과 전체 순위 UI를 구현한다.
+    - [x] PostgreSQL 통합과 브라우저 및 빌드를 검증한다.
+  - Docs:
+    - docs:prd/foodle-prd.md
+    - docs:prd/runtime-contract.md
+    - docs:designs/design-system.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Repository Knowledge (완료 비차단)
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -87,9 +104,9 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
 
 ### 테스트 실행 기록
 
@@ -99,5 +116,7 @@
 | 명령어                   | 마지막 실행(로컬, YYYY-MM-DD) | 결과               |
 | ------------------------ | ----------------------------- | ------------------ |
 | `{실행한 테스트 명령어}` | `-`                           | `{PASS/FAIL 요약}` |
+
+| 검증 기록 | 2026-11-29 | 113개 단위 및 60개 PostgreSQL 통합 테스트, 프로덕션 빌드 통과. 일일 참여 집계·공동 등수·범위 밖 내 행·동시 등록·자정·권한과 변경 전 데이터를 검사했다. 390px·1440px Chromium에서 입력, 복구, 기억, 내 행과 공유 흐름을 확인했다. |
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.

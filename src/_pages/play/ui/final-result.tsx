@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { AlarmClock, ArrowLeft, ChefHat, CheckCircle, Star } from "reicon-react";
+import { AlarmClock, ArrowLeft, ChefHat, CheckCircle } from "reicon-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import type { DailyPuzzle, PuzzleProgress, RecipeAnswer } from "@/entities/puzzle";
@@ -8,16 +8,10 @@ import { msUntilNextKstDay } from "@/shared/lib/kst-date";
 import { DishImage } from "@/shared/ui/dish-image";
 import { MotionButton } from "@/shared/ui/motion-button";
 
+import { DailyLeaderboardResult } from "./daily-leaderboard";
+import { Stars } from "./result-stars";
 import { slotIcon } from "./play-icons";
 import { Reveal } from "./play-motion";
-
-function Stars({ count }: { count: number }) {
-  return (
-    <div className="foodle-stars" role="img" aria-label={"별 3개 중 " + count + "개"}>
-      {[1, 2, 3].map((value) => <Star weight="Filled" key={value} data-earned={value <= count} aria-hidden="true" />)}
-    </div>
-  );
-}
 
 function Confetti() {
   return (
@@ -156,9 +150,11 @@ export function FinalResult({ puzzle, progress, header, onBack }: {
             </div>
           </div>
         </Reveal>
-        <Reveal order={1}><NextDishCountdown date={puzzle.date} /></Reveal>
-        {recipe && <Reveal order={2}><FinalRecipe recipe={recipe} ingredientMode={Boolean(puzzle.ingredients)} /></Reveal>}
-        <Reveal className="foodle-final-actions" order={3}>
+        <DailyLeaderboardResult key={puzzle.id} puzzle={puzzle} progress={progress}
+          countdown={<Reveal order={2}><NextDishCountdown date={puzzle.date} /></Reveal>}
+        />
+        {recipe && <Reveal order={3}><FinalRecipe recipe={recipe} ingredientMode={Boolean(puzzle.ingredients)} /></Reveal>}
+        <Reveal className="foodle-final-actions" order={4}>
           <ResultShareActions puzzle={puzzle} progress={progress} />
           <MotionButton variant="outline" className="foodle-result-pill" onClick={onBack}>
             <ArrowLeft weight="Filled" aria-hidden="true" /> <span>게임판으로 돌아가기</span>

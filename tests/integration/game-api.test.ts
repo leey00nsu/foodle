@@ -602,6 +602,27 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
     }
   });
 
+  it("registers an actual completed cook through the leaderboard route", async () => {
+    const owner = await startSession();
+    const other = await startSession();
+    const submission = await submit(owner.cookie, correctSelections);
+    expect(submission.response.status).toBe(200);
+    expect(submission.body).toMatchObject({ completed: true, success: true, attemptNumber: 1, stars: 3 });
+
+    const url = `${baseUrl}/api/leaderboard`;
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: owner.cookie },
+      body: JSON.stringify({ puzzleId, nickname: "Route 셰프" }),
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    const body = await response.json();
+    expect(body.myEntry).toMatchObject({ nickname: "Route 셰프", attempts: 1, stars: 3, rank: 1 });
+    expect(await (await fetch(url, { headers: { cookie: other.cookie } })).json()).toEqual({ ...body, myEntry: null });
+    expect(await (await fetch(url, { headers: { cookie: owner.cookie } })).json()).toEqual(body);
+  });
+
   it("restores progress without exposing it to another session", async () => {
     const owner = await startSession();
     const outsider = await startSession();

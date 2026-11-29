@@ -1,0 +1,10 @@
+{
+  "executor": "subagent",
+  "reviewer": "01a22631-7691-7b61-8b67-cfd64d79a471",
+  "decision": "changes_requested",
+  "reviewRound": 1,
+  "baseSha": "27a80236b304c592c42434b5459d4d098b130368",
+  "targetSha": "5b00f291f9c9c85a888b43c233f339a77ede9085",
+  "targetTree": "a3dd6af0add06d1b7b00ddd91b9e2c10eb774271",
+  "review": "**Decision** `changes_requested` · Feature review round 1  \n**Head** `5b00f291f9c9c85a888b43c233f339a77ede9085`  \n**Tree** `a3dd6af0add06d1b7b00ddd91b9e2c10eb774271`\n\n- **P2 · A stalled request leaves the leaderboard without a recovery action.** Both fetches lack a timeout. A stalled GET leaves statistics loading with no retry button. A stalled POST leaves registration pending and disables both retry and “Later,” even if PostgreSQL already saved the entry. [GET](/Volumes/sn850x/programming-2/foodle/.worktrees/feat-NR4UBGY26ZQ3-daily-chef-leaderboard/src/_pages/play/ui/daily-leaderboard.tsx:188) · [POST](/Volumes/sn850x/programming-2/foodle/.worktrees/feat-NR4UBGY26ZQ3-daily-chef-leaderboard/src/_pages/play/ui/daily-leaderboard.tsx:205)\n- **P3 · A saved registration can be reported as failed.** The POST commits the nickname before reading back the rank. If that read fails, the form reports registration failure and lets the player enter a different nickname. The retry keeps the first nickname and shows success without saying which name was published. [POST handler](/Volumes/sn850x/programming-2/foodle/.worktrees/feat-NR4UBGY26ZQ3-daily-chef-leaderboard/src/server/leaderboard/leaderboard-http.ts:50) · [Registration UI](/Volumes/sn850x/programming-2/foodle/.worktrees/feat-NR4UBGY26ZQ3-daily-chef-leaderboard/src/_pages/play/ui/daily-leaderboard.tsx:212)\n"
+}
