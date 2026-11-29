@@ -7,6 +7,7 @@ import { msUntilNextKstDay, toKstDate } from "@/shared/lib/kst-date";
 import {
   applyCookError,
   applyCookResponse,
+  chooseIngredients,
   clearDates,
   consecutiveClears,
   dismissAttemptResult,
@@ -265,13 +266,13 @@ export function usePlaySession(
         }
 
         const { code } = error;
-        if (error.reloadToday || code === "COOK_PENDING" || code === "GAME_COMPLETED"
-          || code === "PUZZLE_NOT_FOUND") {
+        if (code === "SUBMISSION_CONFLICT" || (code === "INVALID_REQUEST" && error.reloadToday)) {
+          saveDraft(puzzle, { selections });
           reloadToday();
           return;
         }
-        if (code === "SUBMISSION_CONFLICT") {
-          saveDraft(puzzle, { selections });
+        if (error.reloadToday || code === "COOK_PENDING" || code === "GAME_COMPLETED"
+          || code === "PUZZLE_NOT_FOUND") {
           reloadToday();
           return;
         }
@@ -313,7 +314,14 @@ export function usePlaySession(
     if (checkDay(date, signal)) setSession(retryStatus);
   }
 
-  return { session, choose, submit, recheck, dismissResult: () => setSession(dismissAttemptResult) };
+  return {
+    session,
+    choose,
+    chooseIngredients: (ids: string[]) => setSession((current) => chooseIngredients(puzzle, current, ids)),
+    submit,
+    recheck,
+    dismissResult: () => setSession(dismissAttemptResult),
+  };
 }
 
 export { LOAD_ERROR };

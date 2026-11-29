@@ -13,7 +13,7 @@ function responseSchema(schema: typeof authoredRecipeSchema) {
 const recipeSchema = responseSchema(authoredRecipeSchema);
 const threeSlotRecipeSchema = responseSchema(threeSlotAuthoredRecipeSchema);
 
-function instructions(isThreeSlot: boolean) {
+function instructions(isThreeSlot: boolean, isIngredientPool: boolean) {
   const [slots, options, distractors, otherSlots] = isThreeSlot
     ? ["three", "four", "three", "two"]
     : ["five", "five", "four", "four"];
@@ -36,6 +36,13 @@ For green garnishes, choose distinct silhouettes or cuts.
 Examples include hollow scallion rings, long chive batons, whole lobed cilantro leaves, and broad perilla ribbons.
 Exclude two finely chopped green garnishes that would have the same outline in the photo.`
     : "";
+  const publicReview = isIngredientPool
+    ? `Every Korean choice label must be distinct across all twelve options, including labels that differ only by spacing or punctuation.
+Write each choice label so it makes sense when shown alone, without its slot label.
+Before publication, give the blind reviewer only the target photo and the twelve shuffled Korean choice labels.
+Accept any three distinct choices per guess, including choices from the same internal role, and give correctness feedback per choice.`
+    : `Before publication, an independent blind reviewer should get only the target photo and public Korean slot labels and choices.
+Give per-slot correctness feedback after each guess.`;
   return `Complete one Korean daily food puzzle using the fixed recipe in the input.
 Copy menuName and the ${slots} food-specific slot roles exactly, preserving their order.
 For each slot, copy its fixed answer label and foodTag exactly into one option and point answerIndex to it.
@@ -58,8 +65,7 @@ The substitution should change only that slot's visible clue and leave a coheren
 For image review, compare with the same model, seed, and output settings.
 If the difference is ambiguous, revise the distractors in that slot and recheck the substitution.
 
-Before publication, an independent blind reviewer should get only the target photo and public Korean slot labels and choices.
-Give per-slot correctness feedback after each guess. Keep the answer key, menu name, English tags, and prompt hidden.
+${publicReview} Keep the answer key, menu name, English tags, and prompt hidden.
 The reviewer must solve the puzzle in at most three guesses and identify the visible clues.
 Repeat the review after replacing ambiguous distractors.`;
 }
@@ -133,7 +139,7 @@ export class OpenAIRecipeClient {
         headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
         body: JSON.stringify({
           model,
-          instructions: instructions(isThreeSlot),
+          instructions: instructions(isThreeSlot, source.mode === "ingredient-pool"),
           input: JSON.stringify({ puzzleDate, recipe }),
           store: false,
           text: { format: {

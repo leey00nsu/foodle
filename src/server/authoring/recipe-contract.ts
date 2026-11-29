@@ -10,6 +10,7 @@ import {
   overlapsFixedFoodTag,
 } from "@/server/generation/food-tag-prompt";
 import type { OptionPrompts } from "@/server/generation/image-profile";
+import { buildIngredientPool } from "@/server/ingredient-pool";
 import { toKstDate } from "@/shared/lib/kst-date";
 
 import type { GroundedRecipeSource } from "./recipe-sources";
@@ -48,6 +49,8 @@ function koreanLabel(value: string): string | undefined {
 
 export function parseAuthoredRecipe(payload: unknown, source?: GroundedRecipeSource): AuthoredRecipe | undefined {
   const isThreeSlot = source?.slots.length === 3;
+  const isIngredientPool = source?.mode === "ingredient-pool";
+  if (isIngredientPool && !isThreeSlot) return undefined;
   const parsed = (isThreeSlot ? threeSlotAuthoredRecipeSchema : authoredRecipeSchema).safeParse(payload);
   if (!parsed.success) return undefined;
   if (source && (parsed.data.menuName !== source.menuName || parsed.data.slots.length !== source.slots.length)) {
@@ -66,6 +69,7 @@ export function parseAuthoredRecipe(payload: unknown, source?: GroundedRecipeSou
     : undefined;
   if (isThreeSlot && !fixedFoodTagsEn) return undefined;
   const recipeTags = new Set<string>();
+  const poolLabels = new Set<string>();
 
   for (const [slotIndex, slot] of parsed.data.slots.entries()) {
     if (source) {
@@ -80,7 +84,7 @@ export function parseAuthoredRecipe(payload: unknown, source?: GroundedRecipeSou
     if (!slotLabel || slotLabel === title || slotLabels.has(slotLabel)) return undefined;
     slotLabels.add(slotLabel);
 
-    const labels = new Set<string>();
+    const labels = isIngredientPool ? poolLabels : new Set<string>();
     const tags = isThreeSlot ? recipeTags : new Set<string>();
     const options: PuzzlePublicData["slots"][number]["options"] = [];
     const prompts: OptionPrompts[string] = {};
@@ -92,13 +96,14 @@ export function parseAuthoredRecipe(payload: unknown, source?: GroundedRecipeSou
         ? normalizeVisibleFoodTag(option.foodTag)
         : normalizeFoodTag(option.foodTag, basePromptEn != null);
       if (!label || label === title || !tag || tag.length > 100 || !/[a-z]/i.test(tag)
-        || photoStyle.test(tag.replaceAll("-", " ")) || labels.has(label)
+        || photoStyle.test(tag.replaceAll("-", " "))
         || (fixedFoodTagsEn && overlapsFixedFoodTag(tag, fixedFoodTagsEn))) {
         return undefined;
       }
+      const labelKey = isIngredientPool ? label.replace(/[^\p{L}\p{N}]+/gu, "") : label;
       const tagKey = isThreeSlot ? foodTagKey(tag) : tag.toLowerCase();
-      if (tags.has(tagKey)) return undefined;
-      labels.add(label);
+      if (labels.has(labelKey) || tags.has(tagKey)) return undefined;
+      labels.add(labelKey);
       tags.add(tagKey);
       options.push({ id, label });
       prompts[id] = tag;
@@ -114,6 +119,7 @@ export function parseAuthoredRecipe(payload: unknown, source?: GroundedRecipeSou
     publicData.slots, answerRecipe.slots, optionPrompts, basePromptEn, fixedFoodTagsEn,
   );
   if (!generationPrompt) return undefined;
+  if (isIngredientPool) publicData.ingredientPool = buildIngredientPool(publicData);
   return {
     publicData, answerRecipe, optionPrompts, generationPrompt,
     ...(basePromptEn == null ? {} : { basePromptEn }),

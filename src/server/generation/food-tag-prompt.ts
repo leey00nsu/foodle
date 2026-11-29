@@ -1,9 +1,11 @@
-import type { CookSelection, PuzzleSlot } from "@/entities/puzzle";
+import type { CookSelection, PuzzlePublicData, PuzzleSlot } from "@/entities/puzzle";
+import { resolveIngredientSelections } from "@/server/ingredient-pool";
 import type { OptionPrompts } from "./image-profile";
 
 export const FOOD_TAG_PROMPT_VERSION = "food-tags-v1";
 export const SHARED_FOOD_TAG_PROMPT_VERSION = "food-tags-v2";
 export const THREE_SLOT_FOOD_TAG_PROMPT_VERSION = "food-tags-v3";
+export const INGREDIENT_POOL_FOOD_TAG_PROMPT_VERSION = "food-tags-v4";
 
 const vessels = [
   "black earthenware pot",
@@ -82,26 +84,59 @@ export function composeFoodTagPrompt(
   basePromptEn?: string | null,
   fixedFoodTagsEn?: readonly string[] | null,
 ): string | undefined {
+  const optionBySlot = new Map(selections.map(({ slotId, optionId }) => [slotId, optionId]));
+  if (slots.length === 0 || selections.length !== slots.length || optionBySlot.size !== slots.length) {
+    return undefined;
+  }
+  const ordered: CookSelection[] = [];
+  for (const { id } of slots) {
+    const optionId = optionBySlot.get(id);
+    if (optionId === undefined) return undefined;
+    ordered.push({ slotId: id, optionId });
+  }
+  return composeOrderedFoodTagPrompt(ordered, optionPrompts, basePromptEn, fixedFoodTagsEn);
+}
+
+export function composePuzzleFoodTagPrompt(
+  publicData: PuzzlePublicData,
+  selections: readonly CookSelection[],
+  optionPrompts: OptionPrompts | null,
+  basePromptEn?: string | null,
+  fixedFoodTagsEn?: readonly string[] | null,
+): string | undefined {
+  const { slots, ingredientPool } = publicData;
+  if (!ingredientPool) {
+    return composeFoodTagPrompt(slots, selections, optionPrompts, basePromptEn, fixedFoodTagsEn);
+  }
+
+  const ingredients = resolveIngredientSelections(ingredientPool, selections);
+  if (!ingredients) return undefined;
+  const ordered = slots.flatMap((slot) => slot.options
+    .filter((option) => ingredients.some(({ slotId, optionId }) => slotId === slot.id && optionId === option.id))
+    .map((option) => ({ slotId: slot.id, optionId: option.id })));
+  if (ordered.length !== ingredients.length) return undefined;
+  return composeOrderedFoodTagPrompt(ordered, optionPrompts, basePromptEn, fixedFoodTagsEn);
+}
+
+function composeOrderedFoodTagPrompt(
+  ordered: readonly CookSelection[],
+  optionPrompts: OptionPrompts | null,
+  basePromptEn?: string | null,
+  fixedFoodTagsEn?: readonly string[] | null,
+): string | undefined {
   const withSharedContext = basePromptEn != null;
-  const isThreeSlot = slots.length === 3;
-  const fixedTags = isThreeSlot ? normalizeFixedFoodTags(fixedFoodTagsEn) : undefined;
-  if (isThreeSlot) {
+  const hasFixedCues = ordered.length === 3;
+  const fixedTags = hasFixedCues ? normalizeFixedFoodTags(fixedFoodTagsEn) : undefined;
+  if (hasFixedCues) {
     if (!fixedTags || !basePromptEn || !tabletopPrompts.has(basePromptEn)) return undefined;
   } else if (fixedFoodTagsEn != null || (withSharedContext && !basePrompts.has(basePromptEn))) {
     return undefined;
   }
 
-  const optionBySlot = new Map(selections.map(({ slotId, optionId }) => [slotId, optionId]));
-  if (slots.length === 0 || selections.length !== slots.length || optionBySlot.size !== slots.length) {
-    return undefined;
-  }
-
   const tags: string[] = [];
-  for (const { id } of slots) {
-    const optionId = optionBySlot.get(id);
-    if (optionId === undefined) return undefined;
-    const value = optionPrompts?.[id]?.[optionId];
-    const tag = isThreeSlot ? normalizeVisibleFoodTag(value) : normalizeFoodTag(value, withSharedContext);
+  for (const { slotId, optionId } of ordered) {
+    const value = optionPrompts?.[slotId]?.[optionId];
+    const tag = hasFixedCues ? normalizeVisibleFoodTag(value) : normalizeFoodTag(value, withSharedContext);
     if (!tag) return undefined;
     tags.push(tag);
   }

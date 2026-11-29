@@ -9,8 +9,11 @@ export type PuzzleSlot = {
   options: PuzzleOption[];
 };
 
+export type IngredientPoolEntry = CookSelection & { id: string };
+
 export type PuzzlePublicData = {
   slots: PuzzleSlot[];
+  ingredientPool?: IngredientPoolEntry[];
 };
 
 export type RecipeAnswer = {
@@ -58,6 +61,7 @@ export type DailyPuzzle = {
   date: string;
   targetImageUrl: string;
   slots: PuzzleSlot[];
+  ingredients?: PuzzleOption[];
 };
 
 export type PuzzleProgress = {

@@ -6,8 +6,9 @@ import type { CookSelection } from "@/entities/puzzle";
 import type { FoodleDatabase } from "@/server/db/client";
 import { imageCache, pendingCooks, type DailyPuzzle, type ImageCache } from "@/server/db/schema";
 import {
-  composeFoodTagPrompt,
+  composePuzzleFoodTagPrompt,
   FOOD_TAG_PROMPT_VERSION,
+  INGREDIENT_POOL_FOOD_TAG_PROMPT_VERSION,
   SHARED_FOOD_TAG_PROMPT_VERSION,
   THREE_SLOT_FOOD_TAG_PROMPT_VERSION,
 } from "@/server/generation/food-tag-prompt";
@@ -49,24 +50,26 @@ export function imageComboKey(
   selections: readonly CookSelection[],
   basePromptEn?: string | null,
   fixedFoodTagsEn?: readonly string[] | null,
+  isIngredientPool = false,
 ) {
   const orderedIds = normalizeSelections(selections).map(({ slotId, optionId }) => [slotId, optionId]);
   const legacyCombo = basePromptEn == null
     ? [FOOD_TAG_PROMPT_VERSION, orderedIds]
     : [SHARED_FOOD_TAG_PROMPT_VERSION, orderedIds, basePromptEn];
-  const combo = selections.length === 3 && fixedFoodTagsEn != null
-    ? [THREE_SLOT_FOOD_TAG_PROMPT_VERSION, orderedIds, basePromptEn, fixedFoodTagsEn]
+  const version = isIngredientPool ? INGREDIENT_POOL_FOOD_TAG_PROMPT_VERSION : THREE_SLOT_FOOD_TAG_PROMPT_VERSION;
+  const combo = isIngredientPool || (selections.length === 3 && fixedFoodTagsEn != null)
+    ? [version, orderedIds, basePromptEn, fixedFoodTagsEn]
     : legacyCombo;
   return createHash("sha256").update(JSON.stringify(combo)).digest("hex");
 }
 
 export async function getOrCreateImageCache(
   tx: FoodleDatabase,
-  puzzle: Pick<DailyPuzzle, "id" | "basePromptEn" | "fixedFoodTagsEn">,
+  puzzle: Pick<DailyPuzzle, "id" | "publicData" | "basePromptEn" | "fixedFoodTagsEn">,
   selections: CookSelection[],
 ) {
   const { id: puzzleId, basePromptEn, fixedFoodTagsEn } = puzzle;
-  const comboKey = imageComboKey(selections, basePromptEn, fixedFoodTagsEn);
+  const comboKey = imageComboKey(selections, basePromptEn, fixedFoodTagsEn, puzzle.publicData.ingredientPool !== undefined);
   const filter = and(eq(imageCache.puzzleId, puzzleId), eq(imageCache.comboKey, comboKey));
 
   const [inserted] = await tx.insert(imageCache)
@@ -163,8 +166,8 @@ async function checkProvider(
 
   let body = lease.startBody;
   if (body === null) {
-    const prompt = composeFoodTagPrompt(
-      puzzle.publicData.slots, selections, puzzle.optionPrompts, puzzle.basePromptEn, puzzle.fixedFoodTagsEn,
+    const prompt = composePuzzleFoodTagPrompt(
+      puzzle.publicData, selections, puzzle.optionPrompts, puzzle.basePromptEn, puzzle.fixedFoodTagsEn,
     );
     const model = puzzle.generationModelId ?? puzzle.generationModel;
     if (!model || !puzzle.generationOutput || !prompt) {

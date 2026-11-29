@@ -11,11 +11,11 @@ import {
 } from "@/shared/ui/dialog";
 import { MotionButton } from "@/shared/ui/motion-button";
 
-import { AttemptComparison } from "./attempt-history";
+import { AttemptComparison, IngredientFeedback } from "./attempt-history";
 import { DishImage } from "./dish-image";
 import { Reveal } from "./play-motion";
 
-export function HelpDialog({ slotCount }: { slotCount?: number }) {
+export function HelpDialog({ selectionCount, ingredientMode }: { selectionCount?: number; ingredientMode?: boolean }) {
   return (
     <Dialog>
       <DialogTrigger render={<MotionButton variant="outline" size="icon-sm" className="foodle-help" aria-label="게임 방법" />}>
@@ -25,9 +25,19 @@ export function HelpDialog({ slotCount }: { slotCount?: number }) {
         <DialogTitle className="foodle-dialog-title">게임 방법</DialogTitle>
         <DialogDescription>하루 한 문제를 최대 세 번 요리할 수 있어요.</DialogDescription>
         <ol className="foodle-help-steps">
-          <li>목표 사진을 보고 {slotCount ? `${slotCount}가지 재료에 맞는` : "재료마다"} 태그를 하나씩 고르세요.</li>
-          <li>요리하기를 누르면 내 요리와 태그별 정오답을 확인할 수 있어요.</li>
-          <li>맞힌 태그는 자동으로 고정돼요. 틀린 태그를 바꿔 다시 도전하세요.</li>
+          {ingredientMode ? (
+            <>
+              <li>목표 사진을 보고 재료 {selectionCount}개를 고르세요.</li>
+              <li>요리하기를 누르면 내 요리 사진과 재료별 정오답을 확인할 수 있어요.</li>
+              <li>맞힌 재료는 고정되고 틀린 재료는 다시 고를 수 없어요.</li>
+            </>
+          ) : (
+            <>
+              <li>목표 사진을 보고 {selectionCount ? `${selectionCount}가지 재료에 맞는` : "재료마다"} 태그를 하나씩 고르세요.</li>
+              <li>요리하기를 누르면 내 요리와 태그별 정오답을 확인할 수 있어요.</li>
+              <li>맞힌 태그는 자동으로 고정돼요. 틀린 태그를 바꿔 다시 도전하세요.</li>
+            </>
+          )}
         </ol>
         <DialogClose render={<MotionButton className="foodle-dialog-close" />}>닫기</DialogClose>
       </DialogContent>
@@ -97,13 +107,13 @@ function ResultClose({ buttonRef }: { buttonRef: RefObject<HTMLButtonElement | n
 }
 
 export function AttemptResultDialog({
-  puzzle, attempt, open, onDismiss, cookButton,
+  puzzle, attempt, open, onDismiss, returnFocus,
 }: {
   puzzle: DailyPuzzle;
   attempt: CookResult;
   open: boolean;
   onDismiss: () => void;
-  cookButton: RefObject<HTMLButtonElement | null>;
+  returnFocus: RefObject<HTMLButtonElement | null> | (() => HTMLButtonElement | true);
 }) {
   const closeButton = useRef<HTMLButtonElement>(null);
 
@@ -113,7 +123,7 @@ export function AttemptResultDialog({
         className="foodle-dialog foodle-result-dialog foodle-attempt-dialog"
         showCloseButton={false}
         initialFocus={closeButton}
-        finalFocus={cookButton}
+        finalFocus={returnFocus}
       >
         <ResultClose buttonRef={closeButton} />
         <Reveal className="foodle-attempt-heading">
@@ -190,7 +200,18 @@ export function ResultDialog({ puzzle, progress }: { puzzle: DailyPuzzle; progre
               <DishImage src={latest?.imageUrl} alt="내가 마지막으로 만든 요리" />
             </figure>
           </div>
-          {recipe && (
+          {puzzle.ingredients ? (
+            <div className="foodle-result-ingredients">
+              {latest && <IngredientFeedback puzzle={puzzle} attempt={latest} />}
+              {recipe && (
+                <section className="foodle-answer" aria-label="정답 레시피">
+                  <h3>정답 레시피</h3>
+                  <p>{recipe.title}</p>
+                  <ul>{recipe.slots.map((slot) => <li key={slot.optionId}>{slot.optionLabel}</li>)}</ul>
+                </section>
+              )}
+            </div>
+          ) : recipe && (
             <section className="foodle-answer" aria-label="정답 레시피">
               <h3>정답 레시피</h3>
               <p>{recipe.title}</p>

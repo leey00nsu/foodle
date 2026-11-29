@@ -1,0 +1,10 @@
+{
+  "executor": "subagent",
+  "reviewer": "01a2259e-0968-74f3-b228-ef3bdf8d0866",
+  "reviewRound": 1,
+  "targetSha": "1ad75edeb6f024ce87ebea56eb47c59db50f1d6a",
+  "targetTree": "d1d5a8b80a457ba1f6bd4f8c907ea1e0fe76b9e6",
+  "baseSha": "08327c79042852575ff7fc660117d43a94df482d",
+  "decision": "changes_requested",
+  "review": "**Round 1 decision `changes_requested`.**\n\n- **[P2] Update the feedback contract for ingredient puzzles.** The PRD and runtime contract still describe slot-by-slot feedback during play and blind review. AC-04 requires feedback for the three selected ingredients, and the flat picker supports multiple ingredients from one internal role. [PRD](/Volumes/sn850x/programming-2/foodle/.worktrees/feat-JQRFFNYMBPZF-mixed-ingredient-pool/docs/prd/foodle-prd.md:17) · [Runtime contract](/Volumes/sn850x/programming-2/foodle/.worktrees/feat-JQRFFNYMBPZF-mixed-ingredient-pool/docs/prd/runtime-contract.md:106)\n- **[P2] Document where focus returns after an intermediate result.** The runtime contract says focus returns to the Cook button. In ingredient mode, that button is disabled while the player replaces incorrect picks, so the dialog sends focus to the first enabled ingredient. [Runtime contract](/Volumes/sn850x/programming-2/foodle/.worktrees/feat-JQRFFNYMBPZF-mixed-ingredient-pool/docs/prd/runtime-contract.md:50) · [Focus handling](/Volumes/sn850x/programming-2/foodle/.worktrees/feat-JQRFFNYMBPZF-mixed-ingredient-pool/src/_pages/play/ui/foodle-board.tsx:262)\n\n**Reviewed head** `1ad75edeb6f024ce87ebea56eb47c59db50f1d6a`  \n**Reviewed tree** `d1d5a8b80a457ba1f6bd4f8c907ea1e0fe76b9e6`"
+}

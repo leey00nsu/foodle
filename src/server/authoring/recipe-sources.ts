@@ -5,6 +5,7 @@ export type GroundedRecipeSource = {
   menuName: string;
   aliases: readonly string[];
   sourceUrl: string;
+  mode?: "ingredient-pool";
   basePromptEn?: string;
   fixedFoodTagsEn?: readonly string[];
   slots: readonly {
@@ -30,6 +31,7 @@ function source(
     menuName,
     aliases,
     sourceUrl: `https://www.maangchi.com/recipe/${recipeSlug}`,
+    mode: "ingredient-pool",
     basePromptEn: baseImagePrompt(vessel, "warm wooden tabletop"),
     fixedFoodTagsEn,
     slots: clues.map(([label, answerLabel, foodTag]) => ({

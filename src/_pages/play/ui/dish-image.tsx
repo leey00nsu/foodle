@@ -2,7 +2,7 @@ import { ImageOff } from "lucide-react";
 import Image from "next/image";
 import { useState } from "react";
 
-export function DishImage({ src, alt, priority }: { src?: string; alt: string; priority?: boolean }) {
+export function DishImage({ src, alt, priority }: { src?: string | null; alt: string; priority?: boolean }) {
   const [broken, setBroken] = useState(false);
 
   return (

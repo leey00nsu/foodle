@@ -29,3 +29,29 @@ it("shares the public date, result, stars and slot order, with no recipe or sele
     ...progress, attempts: [first, first, first], attemptsUsed: 3, remainingAttempts: 0, success: false, stars: 0,
   })).toBe("🍳 Foodle 2026-11-28 · 도전 종료 · 3회 · ☆☆☆\n🟩🟥🟩🟥🟩\n🟩🟥🟩🟥🟩\n🟩🟥🟩🟥🟩");
 });
+
+it("shares three marks from each ingredient attempt in scored order", () => {
+  const ingredients = Array.from({ length: 12 }, (_, index) => ({
+    id: "ingredient-" + index, label: "재료 " + index,
+  }));
+  const puzzle = { date: "2026-11-29", slots: [], ingredients };
+  const attempt = (attemptNumber: number, choices: number[], correct: number[]): CookResult => ({
+    puzzleId: "puzzle",
+    submissionId: "submission-" + attemptNumber,
+    completed: attemptNumber === 3,
+    success: false,
+    stars: attemptNumber === 3 ? 0 : null,
+    attemptNumber,
+    remainingAttempts: 3 - attemptNumber,
+    slots: choices.map((index) => ({
+      slotId: ingredients[index].id,
+      optionId: ingredients[index].id,
+      correct: correct.includes(index),
+    })),
+  });
+
+  expect(resultShareText(puzzle, {
+    attempts: [attempt(2, [9, 1, 4], [9, 4]), attempt(1, [7, 9, 2], [9]), attempt(3, [4, 9, 8], [4, 9])],
+    attemptsUsed: 3, remainingAttempts: 0, completed: true, success: false, stars: 0,
+  })).toBe("🍳 Foodle 2026-11-29 · 도전 종료 · 3회 · ☆☆☆\n🟥🟩🟥\n🟩🟥🟩\n🟩🟩🟥");
+});

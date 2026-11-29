@@ -18,7 +18,7 @@ import {
   type LeesfieldImageInput,
 } from "@/server/generation/image-profile";
 import { LEESFIELD_POLL_INTERVAL_MS, Leesfield, LeesfieldError } from "@/server/generation/leesfield";
-import { publicPuzzleSlots } from "@/server/public-puzzle-slots";
+import { publicPuzzleOptions } from "@/server/public-puzzle-slots";
 import { toKstDate } from "@/shared/lib/kst-date";
 
 import { findAvailableRecipeSource, lockMenuReservations } from "./menu-reservation";
@@ -383,7 +383,8 @@ export async function inspectPuzzleAuthoring(database: FoodleDatabase, input: st
   if (!job) throw new AuthoringInputError("draft_unavailable");
   const puzzle = await database.query.dailyPuzzles.findFirst({ where: ownedPuzzleFilter(date, job) });
   if (!puzzle) throw new AuthoringInputError("draft_unavailable");
-  const clue = { date, targetImageUrl: puzzle.targetImageUrl, slots: publicPuzzleSlots(puzzle.publicData) };
+  const { slots, ingredients } = publicPuzzleOptions(puzzle.publicData);
+  const clue = { date, targetImageUrl: puzzle.targetImageUrl, ...(ingredients ? { ingredients } : { slots }) };
   if (!reveal) return clue;
   return {
     ...clue,

@@ -30,10 +30,23 @@ export type PlaySession = Draft & {
 
 export const POLL_INTERVAL = 2_000;
 const DAY_MS = 86_400_000;
+const INGREDIENT_SELECTION_COUNT = 3;
 const RECOVERY_ID = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i;
+
+export function requiredSelectionCount(puzzle: DailyPuzzle): number {
+  return puzzle.ingredients ? INGREDIENT_SELECTION_COUNT : puzzle.slots.length;
+}
 
 export function validSelections(puzzle: DailyPuzzle, entries: unknown): CookSelection[] {
   if (!Array.isArray(entries)) return [];
+
+  if (puzzle.ingredients) {
+    return puzzle.ingredients.flatMap(({ id }) =>
+      entries.some((entry) => entry?.slotId === id && entry.optionId === id)
+        ? [{ slotId: id, optionId: id }]
+        : [],
+    );
+  }
 
   return puzzle.slots.flatMap((slot) => {
     const choice = entries.find((entry) => entry?.slotId === slot.id
@@ -45,15 +58,18 @@ export function validSelections(puzzle: DailyPuzzle, entries: unknown): CookSele
 export function parseDraft(puzzle: DailyPuzzle, value: unknown): Draft {
   if (!value || typeof value !== "object") return { selections: [] };
   const { selections, recovery } = value as Partial<Draft>;
+  const count = requiredSelectionCount(puzzle);
   const submitted = validSelections(puzzle, recovery?.selections);
+  const canResend = submitted.length === count
+    && (!puzzle.ingredients || recovery?.selections?.length === count);
 
   return {
-    selections: validSelections(puzzle, selections),
+    selections: validSelections(puzzle, selections).slice(0, count),
     ...(typeof recovery?.submissionId === "string" && RECOVERY_ID.test(recovery.submissionId)
       ? {
         recovery: {
           submissionId: recovery.submissionId,
-          selections: submitted.length === puzzle.slots.length ? submitted : undefined,
+          selections: canResend ? submitted : undefined,
         },
       }
       : {}),
@@ -65,12 +81,33 @@ export function correctSelections(puzzle: DailyPuzzle, progress: PuzzleProgress)
   return validSelections(puzzle, matched);
 }
 
+export function missedIngredientIds(progress: PuzzleProgress): Set<string> {
+  return new Set(progress.attempts.flatMap(({ slots }) =>
+    slots.filter(({ correct }) => !correct).map(({ optionId }) => optionId),
+  ));
+}
+
 export function withLockedSelections(
   puzzle: DailyPuzzle,
   progress: PuzzleProgress,
   draft: CookSelection[],
 ): CookSelection[] {
-  return validSelections(puzzle, [...correctSelections(puzzle, progress), ...draft]);
+  const locked = correctSelections(puzzle, progress);
+  if (!puzzle.ingredients) return validSelections(puzzle, [...locked, ...draft]);
+
+  const missed = missedIngredientIds(progress);
+  const open = validSelections(puzzle, draft).filter(({ optionId }) =>
+    !missed.has(optionId) && !locked.some((selection) => selection.optionId === optionId),
+  );
+  return [...locked, ...open.slice(0, Math.max(0, INGREDIENT_SELECTION_COUNT - locked.length))];
+}
+
+export function chooseIngredients(puzzle: DailyPuzzle, session: PlaySession, ids: string[]): PlaySession {
+  if (!puzzle.ingredients || session.progress.completed || session.recovery || session.attemptResultId
+    || ids.length > INGREDIENT_SELECTION_COUNT) return session;
+
+  const choices = ids.map((id) => ({ slotId: id, optionId: id }));
+  return { ...session, selections: withLockedSelections(puzzle, session.progress, choices) };
 }
 
 export function restorePlay(today: TodayPuzzle, draft: Draft): PlaySession {
@@ -96,13 +133,22 @@ export function restorePlay(today: TodayPuzzle, draft: Draft): PlaySession {
 }
 
 export function startCook(puzzle: DailyPuzzle, session: PlaySession, submissionId: string): PlaySession {
+  const count = requiredSelectionCount(puzzle);
   if (session.progress.completed || session.recovery || session.attemptResultId
-    || session.selections.length !== puzzle.slots.length) {
+    || session.selections.length !== count) {
     return session;
   }
 
   const selections = validSelections(puzzle, session.selections);
-  if (selections.length !== puzzle.slots.length) return session;
+  if (selections.length !== count) return session;
+
+  if (puzzle.ingredients) {
+    const missed = missedIngredientIds(session.progress);
+    if (selections.some(({ optionId }) => missed.has(optionId))
+      || correctSelections(puzzle, session.progress).some(({ optionId }) =>
+        !selections.some((selection) => selection.optionId === optionId),
+      )) return session;
+  }
 
   return {
     ...session,
@@ -168,7 +214,9 @@ export function applyCookResponse(
 
   return {
     progress,
-    selections: withLockedSelections(puzzle, progress, session.recovery.selections ?? response.slots),
+    selections: withLockedSelections(
+      puzzle, progress, puzzle.ingredients ? [] : session.recovery.selections ?? response.slots,
+    ),
     attemptResultId: response.completed ? undefined : response.submissionId,
   };
 }

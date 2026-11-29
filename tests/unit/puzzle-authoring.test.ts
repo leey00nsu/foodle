@@ -1,10 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 
+import type { CookSelection } from "@/entities/puzzle";
 import { authoringDateSchema, defaultAuthoringDate, parseAuthoredRecipe } from "@/server/authoring/recipe-contract";
 import { OpenAIRecipeClient, readOpenAIRecipe } from "@/server/authoring/openai-recipe";
 import { groundedRecipeSources } from "@/server/authoring/recipe-sources";
-import { baseImagePrompt, composeFoodTagPrompt, normalizeFoodTag } from "@/server/generation/food-tag-prompt";
+import {
+  baseImagePrompt, composeFoodTagPrompt, composePuzzleFoodTagPrompt, normalizeFoodTag,
+} from "@/server/generation/food-tag-prompt";
 import { imageComboKey } from "@/server/play/image-cache";
+import { publicPuzzleOptions, publicPuzzleRecipe } from "@/server/public-puzzle-slots";
 import {
   authoredAnswerPrompt,
   authoredPayload,
@@ -114,6 +118,7 @@ describe("authored daily puzzle", () => {
       const slots = source.slots.map((_, index) => ({ id: String(index) }));
       const choices = slots.map(({ id }) => ({ slotId: id, optionId: "answer" }));
       const tags = Object.fromEntries(source.slots.map(({ answer }, index) => [index, { answer: answer.foodTag }]));
+      expect(source.mode, source.id).toBe("ingredient-pool");
       expect(source.slots, source.id).toHaveLength(3);
       expect(source.fixedFoodTagsEn, source.id).toHaveLength(2);
       expect(source.basePromptEn, source.id).toMatch(/, warm wooden tabletop, even neutral lighting$/);
@@ -179,6 +184,51 @@ describe("authored daily puzzle", () => {
     } finally {
       vi.unstubAllEnvs();
     }
+  });
+
+  it.each(["흰밥", "  흰 밥  ", "흰－밥"])("rejects duplicate pool labels across internal roles: %s", (label) => {
+    const payload = structuredClone(threeSlotPayload);
+    const secondGroup = payload.slots[1];
+    secondGroup.options[(secondGroup.answerIndex + 1) % secondGroup.options.length].label = label;
+
+    expect(parseAuthoredRecipe(payload, threeSlotSource)).toBeDefined();
+    expect(parseAuthoredRecipe(payload, { ...threeSlotSource, mode: "ingredient-pool" })).toBeUndefined();
+  });
+
+  it("projects stable opaque ingredients and composes prompts in original group and option order", () => {
+    const { publicData, answerRecipe, basePromptEn, fixedFoodTagsEn, optionPrompts, generationPrompt } =
+      parseAuthoredRecipe(threeSlotPayload, { ...threeSlotSource, mode: "ingredient-pool" })!;
+    const { ingredients, slots } = publicPuzzleOptions(publicData);
+    const pool = publicData.ingredientPool!;
+    expect(slots).toEqual([]);
+    expect(ingredients).toHaveLength(12);
+    expect(new Set(ingredients!.map(({ id }) => id)).size).toBe(12);
+    expect(new Set(ingredients!.map(({ label }) => label)).size).toBe(12);
+    expect(ingredients).toEqual(pool.map(({ id, slotId, optionId }) => ({
+      id: expect.stringMatching(/^[a-f0-9-]{36}$/),
+      label: publicData.slots.find((slot) => slot.id === slotId)!.options.find((option) => option.id === optionId)!.label,
+    })));
+    expect(ingredients!.map(({ id }) => id)).toEqual(pool.map(({ id }) => id));
+
+    const correct = publicPuzzleRecipe(publicData, answerRecipe).slots;
+    const prompt = (choices: CookSelection[]) =>
+      composePuzzleFoodTagPrompt(publicData, choices, optionPrompts, basePromptEn, fixedFoodTagsEn);
+    expect(prompt([...correct].reverse())).toBe(generationPrompt);
+
+    const first = publicData.slots[0];
+    const sameRole = first.options.slice(0, 3).reverse().map(({ id }) => {
+      const ingredient = pool.find(({ slotId, optionId }) => slotId === first.id && optionId === id)!;
+      return { slotId: ingredient.id, optionId: ingredient.id };
+    });
+    expect(prompt(sameRole)).toBe([
+      ...first.options.slice(0, 3).map(({ id }) => optionPrompts[first.id][id]), ...fixedFoodTagsEn!, basePromptEn,
+    ].join(", "));
+    expect(prompt([{ ...sameRole[0], slotId: first.id }, ...sameRole.slice(1)])).toBeUndefined();
+    expect(prompt([sameRole[0], sameRole[0], sameRole[1]])).toBeUndefined();
+    expect(imageComboKey(sameRole, basePromptEn, fixedFoodTagsEn, true))
+      .toBe(imageComboKey([...sameRole].reverse(), basePromptEn, fixedFoodTagsEn, true));
+    expect(imageComboKey(sameRole, basePromptEn, fixedFoodTagsEn, true))
+      .not.toBe(imageComboKey(sameRole, basePromptEn, fixedFoodTagsEn));
   });
 
   it("gives every wrong selection its own key and includes the ordered fixed cues and scene", () => {

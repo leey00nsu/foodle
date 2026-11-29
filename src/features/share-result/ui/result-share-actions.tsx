@@ -12,7 +12,7 @@ import { downloadResult, ShareImageUnavailable } from "../lib/download-result";
 export function ResultShareActions({ puzzle, progress }: { puzzle: DailyPuzzle; progress: PuzzleProgress }) {
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "denied">("idle");
   const [imageStatus, setImageStatus] = useState<"idle" | "saving" | "downloaded" | "failed" | "unavailable">("idle");
-  const hasLatestImage = Boolean(progress.attempts.at(-1)?.imageUrl);
+  const hasComparisonImages = Boolean(puzzle.targetImageUrl && progress.attempts.at(-1)?.imageUrl);
   const text = resultShareText(puzzle, progress);
 
   async function copy() {
@@ -34,7 +34,7 @@ export function ResultShareActions({ puzzle, progress }: { puzzle: DailyPuzzle; 
     }
   }
 
-  const imageMessage = !hasLatestImage || imageStatus === "unavailable"
+  const imageMessage = !hasComparisonImages || imageStatus === "unavailable"
     ? "비교할 이미지가 없어 이 결과는 이미지로 저장할 수 없어요."
     : {
       idle: "",
@@ -51,7 +51,7 @@ export function ResultShareActions({ puzzle, progress }: { puzzle: DailyPuzzle; 
         </MotionButton>
         <MotionButton
           variant="outline"
-          disabled={!hasLatestImage || imageStatus === "saving" || imageStatus === "unavailable"}
+          disabled={!hasComparisonImages || imageStatus === "saving" || imageStatus === "unavailable"}
           onClick={saveImage}
         >
           <Download aria-hidden="true" /> 비교 이미지 저장

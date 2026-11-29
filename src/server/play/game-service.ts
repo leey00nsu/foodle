@@ -18,8 +18,9 @@ import {
   type DailyPuzzle,
   type GameSession,
 } from "@/server/db/schema";
-import { composeFoodTagPrompt } from "@/server/generation/food-tag-prompt";
-import { publicPuzzleSlots } from "@/server/public-puzzle-slots";
+import { composePuzzleFoodTagPrompt } from "@/server/generation/food-tag-prompt";
+import { resolveIngredientSelections } from "@/server/ingredient-pool";
+import { publicPuzzleOptions, publicPuzzleRecipe } from "@/server/public-puzzle-slots";
 import { hashSessionToken } from "@/server/session";
 import { toKstDate } from "@/shared/lib/kst-date";
 
@@ -39,15 +40,24 @@ function imageGenerationFailed() {
 }
 
 function selectionsMatch(left: CookSelection[], right: CookSelection[]): boolean {
-  const optionsBySlot = new Map(left.map(({ slotId, optionId }) => [slotId, optionId]));
+  const stored = normalizeSelections(left);
   return left.length === right.length &&
-    right.every(({ slotId, optionId }) => optionsBySlot.get(slotId) === optionId);
+    normalizeSelections(right).every(({ slotId, optionId }, index) =>
+      stored[index].slotId === slotId && stored[index].optionId === optionId);
 }
 
 function orderValidSelections(
   selections: CookSelection[],
   publicData: PuzzlePublicData,
 ): CookSelection[] {
+  if (publicData.ingredientPool) {
+    const ingredients = resolveIngredientSelections(publicData.ingredientPool, selections);
+    if (!ingredients) {
+      throw new GameError("INVALID_REQUEST", "목록에서 서로 다른 재료를 세 개 선택해 주세요.");
+    }
+    return ingredients.map(({ id }) => ({ slotId: id, optionId: id }));
+  }
+
   const selectionBySlot = new Map(
     selections.map((selection) => [selection.slotId, selection]),
   );
@@ -64,6 +74,25 @@ function orderValidSelections(
     );
   }
   return ordered;
+}
+
+async function enforceIngredientHistory(
+  tx: FoodleDatabase,
+  sessionId: string,
+  selections: CookSelection[],
+) {
+  const attempts = await tx.query.cookAttempts.findMany({
+    columns: { result: true },
+    where: eq(cookAttempts.sessionId, sessionId),
+  });
+  const selected = new Set(selections.map(({ optionId }) => optionId));
+  if (attempts.some(({ result }) => result.slots.some(({ optionId, correct }) => selected.has(optionId) !== correct))) {
+    throw new GameError(
+      "INVALID_REQUEST",
+      "이전에 맞힌 재료는 유지하고 틀린 재료는 제외해 주세요.",
+      { reloadToday: true },
+    );
+  }
 }
 
 type Submission = {
@@ -123,7 +152,7 @@ async function findSubmission(
     throw imageGenerationFailed();
   }
   if (cache.imageUrl !== null) {
-    const slots = scoreSelections(pending.selections, puzzle.answerRecipe);
+    const slots = scoreSelections(pending.selections, publicPuzzleRecipe(puzzle.publicData, puzzle.answerRecipe));
     const result = await recordAttempt(tx, submission, pending.selections, slots, cache.imageUrl);
     await countImageUse(tx, cache.id);
     await tx.delete(pendingCooks).where(eq(pendingCooks.id, pending.id));
@@ -158,7 +187,7 @@ async function recordAttempt(
     success,
     stars,
     imageUrl,
-    ...(completed ? { recipe: puzzle.answerRecipe } : {}),
+    ...(completed ? { recipe: publicPuzzleRecipe(puzzle.publicData, puzzle.answerRecipe) } : {}),
   };
 
   await tx.insert(cookAttempts).values({
@@ -235,7 +264,7 @@ export async function getTodayPuzzle(
       id: puzzle.id,
       date: puzzle.date,
       targetImageUrl: puzzle.targetImageUrl,
-      slots: publicPuzzleSlots(puzzle.publicData),
+      ...publicPuzzleOptions(puzzle.publicData),
     },
     progress: {
       attemptsUsed,
@@ -245,7 +274,7 @@ export async function getTodayPuzzle(
       stars: session?.stars ?? null,
       attempts,
       ...(pending ? { pending: pendingResponse(puzzle.id, pending.submissionId) } : {}),
-      ...(session?.completed ? { recipe: puzzle.answerRecipe } : {}),
+      ...(session?.completed ? { recipe: publicPuzzleRecipe(puzzle.publicData, puzzle.answerRecipe) } : {}),
     },
   };
 }
@@ -304,14 +333,18 @@ export async function submitCook(
     });
     if (active) throw new GameError("COOK_PENDING", "진행 중인 제출을 먼저 확인해 주세요.");
 
+    if (puzzle.publicData.ingredientPool && session.attemptCount > 0) {
+      await enforceIngredientHistory(tx, session.id, orderedSelections);
+    }
+
     const submission = { puzzle, session, submissionId: input.submissionId };
-    const slots = scoreSelections(orderedSelections, puzzle.answerRecipe);
+    const slots = scoreSelections(orderedSelections, publicPuzzleRecipe(puzzle.publicData, puzzle.answerRecipe));
     if (slots.every(({ correct }) => correct)) {
       return recordAttempt(tx, submission, orderedSelections, slots, puzzle.targetImageUrl);
     }
 
-    if (!composeFoodTagPrompt(
-      puzzle.publicData.slots, orderedSelections, puzzle.optionPrompts, puzzle.basePromptEn, puzzle.fixedFoodTagsEn,
+    if (!composePuzzleFoodTagPrompt(
+      puzzle.publicData, orderedSelections, puzzle.optionPrompts, puzzle.basePromptEn, puzzle.fixedFoodTagsEn,
     )) {
       throw imageGenerationFailed();
     }

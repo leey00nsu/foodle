@@ -6,10 +6,12 @@ import { msUntilNextKstDay, toKstDate } from "@/shared/lib/kst-date";
 import {
   applyCookError,
   applyCookResponse,
+  chooseIngredients,
   clearDates,
   consecutiveClears,
   correctSelections,
   dismissAttemptResult,
+  missedIngredientIds,
   parseDraft,
   restorePlay,
   retryMissingSubmission,
@@ -106,6 +108,105 @@ describe("play draft", () => {
       { slotId: "topping", optionId: "egg" },
     ]);
     expect(parseDraft(puzzle, "bad storage")).toEqual({ selections: [] });
+  });
+});
+
+describe("flat ingredient play", () => {
+  const ingredients = Array.from({ length: 12 }, (_, index) => ({
+    id: "pick-" + index, label: "재료 " + (index + 1),
+  }));
+  const currentPuzzle = { ...puzzle, slots: [], ingredients };
+  const currentToday = { ...today, puzzle: currentPuzzle };
+  const choices = (...indices: number[]) => indices.map((index) => {
+    const { id } = ingredients[index];
+    return { slotId: id, optionId: id };
+  });
+  const ids = (...indices: number[]) => choices(...indices).map(({ optionId }) => optionId);
+  const first: CookResult = {
+    ...firstAttempt,
+    slots: choices(0, 1, 2).map((selection, index) => ({ ...selection, correct: index === 1 })),
+  };
+
+  it("caps the flat group at three and submits exactly three distinct paired public IDs", () => {
+    const empty = restorePlay(currentToday, { selections: [] });
+    const triple = chooseIngredients(currentPuzzle, empty, ids(0, 3, 10));
+    expect(triple.selections).toEqual(choices(0, 3, 10));
+    expect(chooseIngredients(currentPuzzle, triple, ids(0, 3, 5, 10))).toBe(triple);
+    const reduced = chooseIngredients(currentPuzzle, triple, ids(0, 10));
+    expect(reduced.selections).toEqual(choices(0, 10));
+    expect(startCook(currentPuzzle, reduced, submissionId)).toBe(reduced);
+    expect(startCook(currentPuzzle, triple, submissionId).recovery?.selections).toEqual(choices(0, 3, 10));
+
+    for (const invalid of [
+      choices(0, 0, 3),
+      [...choices(0, 3), { slotId: ingredients[7].id, optionId: ingredients[8].id }],
+      [...choices(0, 3), { slotId: "retired", optionId: "retired" }],
+    ]) {
+      const draft = { ...empty, selections: invalid };
+      expect(startCook(currentPuzzle, draft, submissionId)).toBe(draft);
+    }
+  });
+
+  it("restores and resends the original request, then keeps only accumulated correct selections", () => {
+    const before = restorePlay(currentToday, { selections: choices(0, 1, 2) });
+    const submitting = startCook(currentPuzzle, before, submissionId);
+    const restored = restorePlay(currentToday, parseDraft(currentPuzzle, submitting));
+    expect(restored.request?.method).toBe("GET");
+    expect(retryMissingSubmission(restored)?.recovery).toEqual(submitting.recovery);
+
+    const invalidDraft = parseDraft(currentPuzzle, {
+      ...submitting,
+      recovery: { submissionId, selections: choices(0, 1, 2, 2) },
+    });
+    expect(invalidDraft.recovery).toEqual({ submissionId, selections: undefined });
+    expect(retryMissingSubmission(restorePlay(currentToday, invalidDraft))).toBeUndefined();
+
+    const scored = applyCookResponse(currentPuzzle, restored, first);
+    expect(scored.selections).toEqual(choices(1));
+    expect(scored.attemptResultId).toBe(submissionId);
+    const pendingWithoutDraft = restorePlay(
+      { ...currentToday, progress: { ...progress, pending } },
+      { selections: [] },
+    );
+    expect(applyCookResponse(currentPuzzle, pendingWithoutDraft, first).selections).toEqual(choices(1));
+    expect(chooseIngredients(currentPuzzle, scored, ids(1, 3, 4))).toBe(scored);
+    expect(restorePlay(
+      { ...currentToday, progress: scored.progress },
+      { selections: choices(0, 2, 3), recovery: submitting.recovery },
+    )).toMatchObject({ selections: choices(1, 3), recovery: undefined });
+
+    const next = chooseIngredients(currentPuzzle, dismissAttemptResult(scored), ids(0, 3, 4));
+    expect(next.selections).toEqual(choices(1, 3, 4));
+    for (const invalid of [choices(1, 2, 3), choices(3, 4, 5)]) {
+      const tampered = { ...next, selections: invalid };
+      expect(startCook(currentPuzzle, tampered, earlierId)).toBe(tampered);
+    }
+    const remaining = startCook(currentPuzzle, next, earlierId);
+    expect(remaining.recovery?.selections).toEqual(choices(1, 3, 4));
+    const second = applyCookResponse(currentPuzzle, remaining, {
+      ...first,
+      submissionId: earlierId,
+      attemptNumber: 2,
+      remainingAttempts: 1,
+      slots: choices(1, 3, 4).map((selection, index) => ({ ...selection, correct: index !== 1 })),
+    });
+    expect(second.selections).toEqual(choices(1, 4));
+    expect(missedIngredientIds(second.progress)).toEqual(new Set(ids(0, 2, 3)));
+
+    const finalId = "70a34df8-ebeb-4e70-bccb-49ab7a556e0d";
+    const draft = chooseIngredients(currentPuzzle, dismissAttemptResult(second), ids(1, 4, 8));
+    const final = applyCookResponse(currentPuzzle, startCook(currentPuzzle, draft, finalId), {
+      ...first,
+      submissionId: finalId,
+      attemptNumber: 3,
+      remainingAttempts: 0,
+      completed: true,
+      stars: 0,
+      slots: choices(1, 4, 8).map((selection, index) => ({ ...selection, correct: index !== 2 })),
+    });
+    expect(final.progress).toMatchObject({ attemptsUsed: 3, remainingAttempts: 0, completed: true });
+    expect(final.selections).toEqual(choices(1, 4));
+    expect(startCook(currentPuzzle, final, submissionId)).toBe(final);
   });
 });
 

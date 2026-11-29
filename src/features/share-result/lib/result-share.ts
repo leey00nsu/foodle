@@ -11,14 +11,16 @@ export function shareResultSummary(date: string, progress: PuzzleProgress): stri
 }
 
 export function resultShareText(
-  puzzle: Pick<DailyPuzzle, "date" | "slots">,
+  puzzle: Pick<DailyPuzzle, "date" | "slots" | "ingredients">,
   progress: PuzzleProgress,
 ): string {
   const rows = [...progress.attempts]
     .sort((left, right) => left.attemptNumber - right.attemptNumber)
-    .map((attempt) => puzzle.slots.map(({ id }) => {
-      const slot = attempt.slots.find(({ slotId }) => slotId === id);
-      return slot?.correct ? "🟩" : "🟥";
-    }).join(""));
+    .map((attempt) => {
+      const results = puzzle.ingredients
+        ? attempt.slots
+        : puzzle.slots.map(({ id }) => attempt.slots.find(({ slotId }) => slotId === id));
+      return results.map((result) => result?.correct ? "🟩" : "🟥").join("");
+    });
   return ["🍳 Foodle " + shareResultSummary(puzzle.date, progress), ...rows].join("\n");
 }

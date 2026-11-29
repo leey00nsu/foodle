@@ -21,22 +21,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: foodle
 - **브랜치**: `feat/JQRFFNYMBPZF-mixed-ingredient-pool`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: docs/features/JQRFFNYMBPZF-mixed-ingredient-pool/artifacts/feature-review.json
+- **Feature 리뷰 Decision**: 결정: changes_requested
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: 1ad75edeb6f024ce87ebea56eb47c59db50f1d6a
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: d1d5a8b80a457ba1f6bd4f8c907ea1e0fe76b9e6
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -75,6 +75,23 @@
 
 ---
 
+- [DONE][PRD-FR-002] T-JQRFFNYMBPZF-mixed-ingredient-pool-01 평면 재료 선택과 누적 정오답 적용
+  - Date: 2026-11-29
+  - Acceptance:
+    - 같은 역할을 포함한 세 재료를 선택해 채점했다. 정답 잠금, 오답 소거, 최대 3회와 기존 슬롯형 호환성을 확인했다.
+  - Checklist:
+    - [x] 서버·출제·프롬프트와 클라이언트를 연결한다.
+    - [x] 레거시, 실제 순두부찌개와 모바일·데스크톱을 검증한다.
+  - Docs:
+    - docs:prd/foodle-prd.md
+    - docs:prd/runtime-contract.md
+    - docs:designs/design-system.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Repository Knowledge (완료 비차단)
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -87,9 +104,9 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
 
 ### 테스트 실행 기록
 
@@ -98,6 +115,12 @@
 
 | 명령어                   | 마지막 실행(로컬, YYYY-MM-DD) | 결과               |
 | ------------------------ | ----------------------------- | ------------------ |
-| `{실행한 테스트 명령어}` | `-`                           | `{PASS/FAIL 요약}` |
+| `pnpm test` | 2026-11-29 | PASS, 108개 |
+| `pnpm test:integration` | 2026-11-29 | PASS, 55개. 12개 공개, 같은 역할 선택·공급자 요청, 차단·재전송·경합 및 기존 문제 |
+| `pnpm build` | 2026-11-29 | PASS, 프로덕션 빌드와 TypeScript |
+| Chromium 390px·1440px | 2026-11-29 | PASS, 재료 12개, 누적 잠금·소거·새로고침·최근 이미지·공유 |
+| 실제 순두부찌개 복제본과 순열 검증 | 2026-11-29 | PASS, 기존 목표와 프롬프트 바이트 동일, 220개 조합, 이중 실행 때 같은 문제 ID·후보 |
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.
+
+<!-- lee-spec-kit:workflow-sync sha256:19d23cc72bb790ace85ffbcd9ba994b893fbef354a6dc616ecdcddc3101005ef -->
