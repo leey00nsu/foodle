@@ -46,6 +46,16 @@ if (audit?.status === 'needs_sync') {
     printBlock('Remove concrete Feature/task references from shared project docs before stopping: ' + locations + '. Keep change tracking in the Feature docs.');
     process.exit(0);
   }
+  if (audit.reasonCode === 'CODE_WITHOUT_DOCS_SYNC' && audit.activeFeatureDocPath && audit.changedCodePaths?.length === 0) {
+    const maintenance = runLeeSpecKitJson(['workflow-audit', '--docs-maintenance', '--json'], cwd);
+    if (
+      maintenance.ok && maintenance.data?.docsDir === audit.docsDir &&
+      maintenance.data?.completedMaintenanceFeaturePaths?.includes(audit.activeFeatureDocPath)
+    ) {
+      process.stdout.write(JSON.stringify({ continue: true }));
+      process.exit(0);
+    }
+  }
   printBlock('Run one more pass and sync the active feature docs before stopping.');
   process.exit(0);
 }

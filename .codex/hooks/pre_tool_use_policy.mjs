@@ -443,6 +443,16 @@ function getGitCommitMessage(value) {
   return null;
 }
 
+function isIndexOnlyMaintenanceCommit(value) {
+  const tokens = tokenizeShellCommand(unwrapShellCommand(value));
+  if (normalizeExecutableToken(tokens[0] || '') !== 'git') return false;
+  let index = 1;
+  while (tokens[index] === '-C' && tokens[index + 1]) index += 2;
+  return tokens[index] === 'commit' &&
+    (tokens[index + 1] === '-m' || tokens[index + 1] === '--message') &&
+    tokens.length === index + 3;
+}
+
 function normalizeCommandText(value) {
   return String(value || '').replace(/[ \t\r\n]+/g, ' ').trim();
 }
@@ -562,6 +572,8 @@ const gitCommandCwd = getGitCommandCwd(command, cwd);
 const hasUnsupportedGitTarget = hasUnsupportedGitTargetOptions(command);
 const hasGitTargetEnvOverride = hasGitTargetEnvOverrides(command);
 const isGitCommit = gitSubcommand === 'commit';
+const commitMessage = isGitCommit ? getGitCommitMessage(command) : null;
+const isDocsMaintenanceCommit = commitMessage?.trim().startsWith("docs(maintenance):");
 const isGitPush = gitSubcommand === 'push';
 const isGitCheckout = gitSubcommand === 'checkout';
 const isGitSwitch = gitSubcommand === 'switch';
@@ -688,6 +700,7 @@ if (
 
 let stage = null;
 let commitStage = null;
+let hookRefreshAudit = null;
 const isPotentialMergeCleanupCommand =
   !stageBoundAction &&
   !isGitCommit &&
@@ -704,7 +717,11 @@ if (hasUnsupportedShellWrappedDangerousCommand && !commandFeatureRef) {
   printBlock('lee-spec-kit hooks do not support this shell wrapper for git or gh commands. Re-run the command from a supported shell or the target repo root instead.');
   process.exit(0);
 }
-if (isGitCommit) {
+if (isDocsMaintenanceCommit && !isIndexOnlyMaintenanceCommit(command)) {
+  printBlock('Use git commit -m "docs(maintenance): ..." after staging the document changes. The maintenance hook audits exactly the staged index.');
+  process.exit(0);
+}
+if (isGitCommit && !isDocsMaintenanceCommit) {
   const commitStageResult = resolveWorkflowStage(workflowCwd, commandFeatureRef);
   commitStage = commitStageResult.ok ? commitStageResult.data : null;
   if (
@@ -787,11 +804,12 @@ if (
 
 if (isGitCommit) {
   const commitAuditArgs = ['commit-audit', '--json', '--git-root', gitCommandCwd];
-  const commitMessage = getGitCommitMessage(command);
+  if (isDocsMaintenanceCommit) commitAuditArgs.push('--docs-maintenance');
   if (commitMessage) {
     commitAuditArgs.push('--message', commitMessage);
   }
-  const commitAuditCwd = commitStage?.status === 'ok' ? commitStage.docsDir : workflowCwd;
+  const commitAuditCwd = isDocsMaintenanceCommit ? gitCommandCwd :
+    commitStage?.status === 'ok' ? commitStage.docsDir : workflowCwd;
   const commitAuditResult = runLeeSpecKitJson(commitAuditArgs, commitAuditCwd);
   if (!commitAuditResult.ok) {
     printBlock('lee-spec-kit commit-audit failed inside the Codex hook. Resolve the docs guardrail failure before committing.');
@@ -809,6 +827,10 @@ if (isGitCommit) {
       printBlock('Remove concrete Feature/task references from staged shared project docs before committing: ' + locations + '. Keep change tracking in Feature docs; docs path allowlists do not waive this rule.');
       process.exit(0);
     }
+    if (isDocsMaintenanceCommit) {
+      printBlock('Documentation maintenance commit blocked: ' + (commitAudit.violations || []).map((item) => item.path + ': ' + item.detail).join(' '));
+      process.exit(0);
+    }
     printBlock('Normalize or allowlist non-canonical docs paths before committing.');
     process.exit(0);
   }
@@ -816,10 +838,17 @@ if (isGitCommit) {
     printBlock('lee-spec-kit commit-audit returned a non-ok status inside the Codex hook. Resolve the docs guardrail failure before committing.');
     process.exit(0);
   }
+  if (commitAudit.managedHookRefreshFeaturePath) {
+    if (!new RegExp("^git[ \\t]+commit[ \\t]+(?:-m|--message)[ \\t]+(?:\"[^\"\\\\$`!\\r\\n]+\"|'[^'\\r\\n]+')$", 'u').test(command)) {
+      printBlock('Use git commit -m "chore: ..." from the project repo after staging the managed Codex hook scripts. The hook refresh policy audits exactly the staged index.');
+      process.exit(0);
+    }
+    hookRefreshAudit = commitAudit;
+  }
 }
 
-let auditCwd = workflowCwd;
-if (process.env.LEE_SPEC_KIT_SESSION_ID || process.env.CODEX_THREAD_ID) {
+let auditCwd = isDocsMaintenanceCommit ? gitCommandCwd : workflowCwd;
+if (!isDocsMaintenanceCommit && (process.env.LEE_SPEC_KIT_SESSION_ID || process.env.CODEX_THREAD_ID)) {
   let selectedStage = stage || commitStage;
   if (!selectedStage) {
     const stageResult = resolveWorkflowStage(workflowCwd, commandFeatureRef);
@@ -831,7 +860,9 @@ if (process.env.LEE_SPEC_KIT_SESSION_ID || process.env.CODEX_THREAD_ID) {
   }
   if (selectedStage?.status === 'ok') auditCwd = selectedStage.docsDir;
 }
-const auditResult = runLeeSpecKitJson(['workflow-audit', '--json'], auditCwd);
+const auditArgs = ['workflow-audit', '--json'];
+if (isDocsMaintenanceCommit) auditArgs.push('--docs-maintenance');
+const auditResult = runLeeSpecKitJson(auditArgs, auditCwd);
 if (!auditResult.ok) {
   printBlock('lee-spec-kit workflow-audit failed inside the Codex hook. Resolve the docs sync guardrail failure before continuing.');
   process.exit(0);
@@ -841,6 +872,16 @@ if (audit?.status === 'needs_sync') {
   if (audit.reasonCode === 'FEATURE_REFERENCE_IN_SHARED_DOC') {
     const locations = (audit.sharedDocViolations || []).map((item) => item.path + ':' + item.line).join(', ');
     printBlock('Remove concrete Feature/task references from shared project docs before remote or destructive commands: ' + locations + '. Keep change tracking in the Feature docs.');
+    process.exit(0);
+  }
+  if (isDocsMaintenanceCommit && audit.reasonCode === 'DOCS_MAINTENANCE_SCOPE_VIOLATION') {
+    printBlock('Documentation maintenance requires a docs-only working tree: ' + (audit.maintenanceViolations || []).map((item) => item.path + ': ' + item.detail).join(' '));
+    process.exit(0);
+  }
+  if (hookRefreshAudit && audit.reasonCode === 'CODE_WITHOUT_DOCS_SYNC' &&
+      audit.docsDir === hookRefreshAudit.docsDir &&
+      audit.activeFeatureDocPath === hookRefreshAudit.managedHookRefreshFeaturePath &&
+      audit.changedCodePaths?.length === 0) {
     process.exit(0);
   }
   printBlock('Sync the active feature docs before running remote or destructive commands.');
