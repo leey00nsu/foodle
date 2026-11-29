@@ -25,6 +25,7 @@ import type {
 import type { ImageOutputProfile, OptionPrompts } from "@/server/generation/image-profile";
 import type { AuthoredRecipe, ReviewEvidence } from "@/server/authoring/recipe-contract";
 import type { GroundedRecipeSource } from "@/server/authoring/recipe-sources";
+import type { IconFailure, IngredientIconJob } from "@/server/authoring/ingredient-icon-jobs";
 
 export const dailyPuzzles = pgTable(
   "daily_puzzles",
@@ -222,7 +223,8 @@ export type AuthoringFailure =
   | "leesfield_request"
   | "leesfield_status"
   | "leesfield_failed"
-  | "leesfield_url";
+  | "leesfield_url"
+  | "ingredient_icons_invalid";
 
 type RejectedAuthoringDraft = {
   puzzleId: string;
@@ -246,10 +248,13 @@ export const dailyPuzzleAuthoring = pgTable(
     recipeSource: jsonb("recipe_source").$type<GroundedRecipeSource>(),
     generationId: uuid("generation_id").notNull().defaultRandom(),
     generationModel: text("generation_model").notNull(),
+    pixelModel: text("pixel_model"),
     generationSeed: integer("generation_seed").notNull(),
     generationOutput: jsonb("generation_output").$type<ImageOutputProfile>().notNull(),
     startBody: text("start_body"),
     providerRequestId: text("provider_request_id"),
+    targetImageUrl: text("target_image_url"),
+    ingredientIconJobs: jsonb("ingredient_icon_jobs").$type<IngredientIconJob[]>(),
     failure: text("failure").$type<AuthoringFailure>(),
     nextCheckAt: timestamp("next_check_at", { withTimezone: true }).notNull().defaultNow(),
     deadlineAt: timestamp("deadline_at", { withTimezone: true }).notNull(),
@@ -271,7 +276,51 @@ export const dailyPuzzleAuthoring = pgTable(
       and (${table.status} not in ('draft', 'published') or ${table.providerRequestId} is not null)`),
     check("daily_puzzle_authoring_review_check", sql`(${table.status} = 'published') = (${table.reviewEvidence} is not null)
       and (${table.reviewEvidence} is null) = (${table.reviewedAt} is null)`),
+    check("daily_puzzle_authoring_icon_jobs_check", sql`(${table.targetImageUrl} is null
+      or (${table.pixelModel} is not null and ${table.providerRequestId} is not null))
+      and (${table.ingredientIconJobs} is null or (${table.targetImageUrl} is not null
+        and case when jsonb_typeof(${table.ingredientIconJobs}) = 'array'
+          then jsonb_array_length(${table.ingredientIconJobs}) = 12 else false end))`),
   ],
 );
 
 export type DailyPuzzleAuthoring = typeof dailyPuzzleAuthoring.$inferSelect;
+
+export const ingredientIconCache = pgTable(
+  "ingredient_icon_cache",
+  {
+    pixelModel: text("pixel_model").notNull(),
+    ingredientKey: text("ingredient_key").notNull(),
+    generationId: uuid("generation_id").notNull().defaultRandom(),
+    startBody: text("start_body").notNull(),
+    providerRequestId: text("provider_request_id"),
+    imageUrl: text("image_url"),
+    nextCheckAt: timestamp("next_check_at", { withTimezone: true }),
+    failure: text("failure").$type<IconFailure>(),
+    leaseToken: uuid("lease_token"),
+    leaseUntil: timestamp("lease_until", { withTimezone: true }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.pixelModel, table.ingredientKey] }),
+    check("ingredient_icon_cache_image_check", sql`${table.imageUrl} is null
+      or (${table.providerRequestId} is not null and ${table.failure} is null)`),
+    check("ingredient_icon_cache_lease_check", sql`(${table.leaseToken} is null) = (${table.leaseUntil} is null)
+      and (${table.leaseToken} is null or (${table.imageUrl} is null and ${table.failure} is null))`),
+  ],
+);
+
+export const ingredientCatalog = pgTable(
+  "ingredient_catalog",
+  {
+    key: text("key").primaryKey(),
+    label: text("label").notNull().unique(),
+    pixelPrompt: text("pixel_prompt").notNull().unique(),
+    legacyAliases: text("legacy_aliases").array().notNull().default(sql`'{}'::text[]`),
+  },
+  (table) => [
+    check("ingredient_catalog_key_check", sql`${table.key} ~ '^[a-z]+(-[a-z0-9]+)*$'`),
+    check("ingredient_catalog_label_check", sql`char_length(${table.label}) between 1 and 16`),
+    check("ingredient_catalog_prompt_check", sql`char_length(${table.pixelPrompt}) <= 60
+      and ${table.pixelPrompt} ~ '^[a-z]+([ -][a-z]+)*$'`),
+  ],
+);

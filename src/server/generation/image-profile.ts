@@ -1,4 +1,5 @@
 export const DEFAULT_LEESFIELD_MODEL = "viggle-qwen-image-2.1-viggle-turbo";
+export const DEFAULT_LEESFIELD_PIXEL_MODEL = "modal-mini-pixel-art-m-p1-cpu";
 export const DEFAULT_LEESFIELD_BASE_URL = "https://leesfield.leey00nsu.com";
 export const DEFAULT_LEESFIELD_ASSET_HOST = "assets.leey00nsu.com";
 
@@ -20,12 +21,15 @@ export const DEFAULT_IMAGE_OUTPUT: ImageOutputProfile = {
 
 export type OptionPrompts = Record<string, Record<string, string>>;
 
+export type LeesfieldPixelParams = {
+  prompt: string;
+  seed: number;
+};
+
 export type LeesfieldImageInput = {
   type: "image";
   model: string;
-  dynamicParams: ImageOutputProfile & {
-    prompt: string;
-    seed: number;
+  dynamicParams: ImageOutputProfile & LeesfieldPixelParams & {
     randomize_seed: false;
     enhance: "Off";
   };
@@ -47,4 +51,16 @@ export function isLeesfieldAssetUrl(value: unknown, assetHost: string): value is
   } catch {
     return false;
   }
+}
+
+const assetId = "(?:c[a-z0-9]{24}|[a-f0-9]{20,}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})";
+const imageFormat = "(?:png|jpe?g|webp|avif|gif)";
+const opaqueAssetPath = new RegExp(
+  `^/(?:(?:generated|${assetId})/)*${assetId}(?:-source-${imageFormat})?\\.${imageFormat}$`, "i",
+);
+
+export function isLeesfieldPixelAssetUrl(value: unknown, assetHost: string): value is string {
+  // Public tile URLs must use the provider's opaque asset identifiers, without descriptive filenames.
+  return isLeesfieldAssetUrl(value, assetHost)
+    && opaqueAssetPath.test(value.slice(value.indexOf("/", "https://".length)));
 }

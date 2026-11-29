@@ -1,12 +1,14 @@
 import Image from "next/image";
-import { AlarmClock, ArrowLeft, ChefHat, CheckCircle } from "reicon-react";
+import { AlarmClock, ArrowLeft, ChefHat } from "reicon-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-import type { DailyPuzzle, PuzzleProgress, RecipeAnswer } from "@/entities/puzzle";
+import type { CookResult, DailyPuzzle, PuzzleProgress, RecipeAnswer } from "@/entities/puzzle";
 import { ResultShareActions } from "@/features/share-result";
 import { msUntilNextKstDay } from "@/shared/lib/kst-date";
 import { DishImage } from "@/shared/ui/dish-image";
 import { FoodleButton } from "@/shared/ui/foodle-button";
+import { IngredientSprite } from "@/shared/ui/ingredient-sprite";
+import { ScoreMark } from "@/shared/ui/score-mark";
 
 import { DailyLeaderboardResult } from "./daily-leaderboard";
 import { Stars } from "@/shared/ui/result-stars";
@@ -68,31 +70,80 @@ function NextDishCountdown({ date }: { date: string }) {
   );
 }
 
-function FinalRecipe({ recipe, ingredientMode }: { recipe: RecipeAnswer; ingredientMode: boolean }) {
+function FinalRecipe({ recipe, puzzle, attempts }: {
+  recipe: RecipeAnswer;
+  puzzle: DailyPuzzle;
+  attempts: CookResult[];
+}) {
+  const { ingredients, slots } = puzzle;
+  const matched = new Map(
+    attempts.flatMap(({ slots }) => slots
+      .filter(({ correct }) => correct)
+      .map(({ slotId, optionId }) => [slotId, optionId])),
+  );
+  const icons = new Map(ingredients?.flatMap((ingredient) =>
+    "iconUrl" in ingredient ? [[ingredient.id, ingredient.iconUrl]] : [],
+  ));
+  const correctOptions = new Map(recipe.slots.map(({ slotId, optionId }) => [slotId, optionId]));
+  const distractors = recipe.distractors ?? (ingredients
+    ? ingredients.flatMap((ingredient) => (
+      "label" in ingredient && !correctOptions.has(ingredient.id) ? [ingredient] : []
+    ))
+    : slots.flatMap((slot) => slot.options
+      .filter(({ id }) => correctOptions.get(slot.id) !== id)
+      .map(({ id, label }) => ({ id: slot.id + "/" + id, label }))));
+
   return (
     <section className="foodle-final-recipe" aria-labelledby="foodle-recipe-title">
       <h2 id="foodle-recipe-title"><ChefHat weight="Filled" aria-hidden="true" /> 오늘의 요리 레시피</h2>
-      {ingredientMode ? (
+      {ingredients ? (
         <ul className="foodle-answer-rows">
-          {recipe.slots.map(({ optionId, optionLabel }) => (
-            <li key={optionId}>
-              <span>{optionLabel}</span>
-              <CheckCircle weight="Filled" aria-hidden="true" />
-            </li>
-          ))}
+          {recipe.slots.map(({ slotId, optionId, optionLabel }) => {
+            const iconUrl = icons.get(optionId);
+            const correct = matched.get(slotId) === optionId;
+            return (
+              <li key={optionId}>
+                <span className="foodle-recipe-ingredient">
+                  {iconUrl && <IngredientSprite url={iconUrl} />}
+                  <span>{optionLabel}</span>
+                </span>
+                <ScoreMark correct={correct} label={correct ? "맞힘" : "틀림"} />
+              </li>
+            );
+          })}
         </ul>
       ) : (
         <dl className="foodle-answer-rows">
-          {recipe.slots.map(({ slotId, slotLabel, optionLabel }) => {
+          {recipe.slots.map(({ slotId, slotLabel, optionId, optionLabel }) => {
             const Icon = slotIcon(slotLabel);
+            const correct = matched.get(slotId) === optionId;
             return (
               <div key={slotId}>
                 <dt><Icon weight="Filled" aria-hidden="true" /> <span>{slotLabel}</span></dt>
-                <dd><span>{optionLabel}</span> <CheckCircle weight="Filled" aria-hidden="true" /></dd>
+                <dd><span>{optionLabel}</span> <ScoreMark correct={correct} label={correct ? "맞힘" : "틀림"} /></dd>
               </div>
             );
           })}
         </dl>
+      )}
+      {distractors.length > 0 && (
+        <section className="foodle-recipe-distractors" aria-labelledby="foodle-distractors-title">
+          <h3 id="foodle-distractors-title">정답이 아닌 재료</h3>
+          <ul className="foodle-answer-rows" role="list">
+            {distractors.map(({ id, label }) => {
+              const iconUrl = icons.get(id);
+              return (
+                <li key={id}>
+                  <span className="foodle-recipe-ingredient">
+                    {iconUrl && <IngredientSprite url={iconUrl} />}
+                    <span>{label}</span>
+                  </span>
+                  <ScoreMark correct={false} />
+                </li>
+              );
+            })}
+          </ul>
+        </section>
       )}
     </section>
   );
@@ -153,7 +204,7 @@ export function FinalResult({ puzzle, progress, header, onBack }: {
         <DailyLeaderboardResult key={puzzle.id} puzzle={puzzle} progress={progress}
           countdown={<Reveal order={2}><NextDishCountdown date={puzzle.date} /></Reveal>}
         />
-        {recipe && <Reveal order={3}><FinalRecipe recipe={recipe} ingredientMode={Boolean(puzzle.ingredients)} /></Reveal>}
+        {recipe && <Reveal order={3}><FinalRecipe recipe={recipe} puzzle={puzzle} attempts={progress.attempts} /></Reveal>}
         <Reveal className="foodle-final-actions" order={4}>
           <ResultShareActions puzzle={puzzle} progress={progress} />
           <FoodleButton appearance="cream" onClick={onBack}>

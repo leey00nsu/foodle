@@ -1,6 +1,6 @@
 import Image from "next/image";
 import {
-  AlarmClock, BoltLightning, ChartBar, CheckCircle, Crown, Edit,
+  AlarmClock, BoltLightning, ChartBar, Crown, Edit,
   Refresh, Users, X,
 } from "reicon-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
@@ -156,7 +156,6 @@ export function DailyLeaderboardResult({ puzzle, progress, countdown }: {
   const [submitting, setSubmitting] = useState(false);
   const registrationRequest = useRef<AbortController | null>(null);
   const rankButton = useRef<HTMLButtonElement>(null);
-  const nicknameInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     try {
@@ -239,9 +238,6 @@ export function DailyLeaderboardResult({ puzzle, progress, countdown }: {
   }, [registeredNickname]);
 
   const showForm = data && progress.success && !mine;
-  const rankArt = mine
-    ? { src: "/foodle-art/rank-trophy.webp", width: 256, height: 256 }
-    : { src: "/foodle-art/chef-cheer.webp", width: 400, height: 362 };
   const showRank = () => setOpen(true);
 
   return (
@@ -255,9 +251,6 @@ export function DailyLeaderboardResult({ puzzle, progress, countdown }: {
                   <Crown weight="Filled" aria-hidden="true" />
                   {mine ? "랭킹에 등록됐어요" : showForm ? "랭킹에 등록할까요?" : "오늘의 셰프 랭킹"}
                 </h2>
-                {showForm && prefilled && (
-                  <span className="foodle-rank-badge"><CheckCircle weight="Filled" aria-hidden="true" /> 닉네임 자동 기억</span>
-                )}
               </div>
               <FoodleButton ref={rankButton} appearance="cream" aria-haspopup="dialog" onClick={showRank}>
                 <ChartBar weight="Filled" aria-hidden="true" /> 전체 순위 보기
@@ -265,7 +258,7 @@ export function DailyLeaderboardResult({ puzzle, progress, countdown }: {
             </header>
             {(mine || showForm) && (
               <div className="foodle-rank-card-details">
-                <Image className="foodle-rank-art" {...rankArt} alt="" />
+                <Image className="foodle-rank-art" src="/foodle-art/rank-trophy.webp" width={256} height={256} alt="" />
                 <div className="foodle-rank-card-content">
                   {mine ? (
                     <p className="foodle-rank-confirmation" role="status">
@@ -281,7 +274,7 @@ export function DailyLeaderboardResult({ puzzle, progress, countdown }: {
                             <Edit weight="Filled" aria-hidden="true" />
                             <span className="sr-only">닉네임</span>
                             <input
-                              ref={nicknameInput} autoComplete="off" required maxLength={LEADERBOARD_NICKNAME_LIMIT}
+                              autoComplete="off" required maxLength={LEADERBOARD_NICKNAME_LIMIT}
                               placeholder="닉네임 입력" value={nickname} disabled={submitting}
                               aria-invalid={registrationError !== undefined || undefined}
                               aria-describedby={registrationError ? "foodle-rank-registration-error" : undefined}
@@ -299,12 +292,6 @@ export function DailyLeaderboardResult({ puzzle, progress, countdown }: {
                           </FoodleButton>
                         </div>
                         {registrationError && <p id="foodle-rank-registration-error" className="foodle-rank-error" role="alert">{registrationError}</p>}
-                        {prefilled && (
-                          <FoodleButton type="button" appearance="text" className="foodle-rank-edit" disabled={submitting} onClick={() => {
-                            nicknameInput.current?.focus();
-                            nicknameInput.current?.select();
-                          }}>다른 닉네임으로 수정하기</FoodleButton>
-                        )}
                       </form>
                     </>
                   )}

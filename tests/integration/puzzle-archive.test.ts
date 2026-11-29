@@ -47,6 +47,7 @@ const oldRank = { rank: 1, nickname: "어제 셰프", attempts: 2, stars: 2 };
 const todayRank = { rank: 1, nickname: "오늘 셰프", attempts: 1, stars: 3 };
 const slotLabels = ["흰밥", "소고기", "시금치", "고추장", "달걀"];
 const poolLabels = ["흰밥", "소고기", "시금치"];
+const poolIconUrls = ["/fixtures/ingredient-a.png", "/fixtures/ingredient-b.png", "/fixtures/ingredient-c.png"];
 
 async function addSession(puzzleId: string, state: "success" | "failed" | "unfinished", rank?: typeof oldRank) {
   const token = randomUUID();
@@ -86,8 +87,16 @@ beforeAll(async () => {
   const { id: futureId } = await seedDailyPuzzle(db, future);
   const poolRecipe = parseAuthoredRecipe(threeSlotPayload, { ...threeSlotSource, mode: "ingredient-pool" });
   if (!poolRecipe?.publicData.ingredientPool) throw new Error("Expected an ingredient-pool puzzle fixture.");
+  const ingredientIcons = Object.fromEntries(poolRecipe.publicData.ingredientPool.map(({ id, slotId, optionId }) => {
+    const answerIndex = poolRecipe.answerRecipe.slots.findIndex((answer) =>
+      answer.slotId === slotId && answer.optionId === optionId);
+    return [id, poolIconUrls[answerIndex] ?? `/fixtures/${id}.png`];
+  }));
   await db.update(dailyPuzzles).set({
     publicData: poolRecipe.publicData, answerRecipe: poolRecipe.answerRecipe,
+  }).where(eq(dailyPuzzles.id, emptyPuzzleId));
+  await db.update(dailyPuzzles).set({
+    publicData: { ...poolRecipe.publicData, ingredientIcons }, answerRecipe: poolRecipe.answerRecipe,
   }).where(eq(dailyPuzzles.id, todayId));
   await db.update(dailyPuzzles).set({
     answerRecipe: { ...fixtureRecipe, title: "소고기 비빔밥" }, targetImageUrl: "/archive-cover.webp",
@@ -135,7 +144,7 @@ describe("published puzzle archive", () => {
     expect((await getPublishedDates(db, afterMidnight)).sort()).toEqual([rankedDate, emptyDate, uncategorizedDate, today]);
   });
 
-  it("returns a past slot puzzle with display labels and an optional cookie-owned rank", async () => {
+  it("returns labels only for legacy slot and pool puzzles, with an optional cookie-owned rank", async () => {
     const anonymous = await read(rankedDate);
     const publicDetail = {
       date: rankedDate, title: "소고기 비빔밥", imageUrl: "/archive-cover.webp",
@@ -151,7 +160,7 @@ describe("published puzzle archive", () => {
     });
     expect(await (await read(emptyDate)).json()).toEqual({
       date: emptyDate, title: fixtureRecipe.title, imageUrl: "/fixture-target.svg",
-      ingredientLabels: slotLabels,
+      ingredientLabels: poolLabels,
       leaderboard: { registeredCount: 0, entries: [], myEntry: null },
     });
   });
@@ -166,7 +175,7 @@ describe("published puzzle archive", () => {
     await expectError(await read(today, todayCookie, beforeMidnight), 404, "PUZZLE_UNAVAILABLE");
   });
 
-  it("gates today's ingredient-pool labels on a matching completed session", async () => {
+  it("gates today's pixel recipe and returns only answer icon URLs in label order", async () => {
     for (const cookie of [undefined, oldCookie, unfinishedCookie]) {
       await expectError(await read(today, cookie), 403, "PUZZLE_COMPLETION_REQUIRED");
     }
@@ -174,7 +183,7 @@ describe("published puzzle archive", () => {
     expect((await read(uncategorizedDate)).status).toBe(200);
     const expected = {
       date: today, title: fixtureRecipe.title, imageUrl: "/fixture-target.svg",
-      ingredientLabels: poolLabels,
+      ingredientLabels: poolLabels, ingredientIconUrls: poolIconUrls,
       leaderboard: { registeredCount: 1, entries: [todayRank], myEntry: { ...todayRank, topIndex: 0 } },
     };
     const response = await read(today, todayCookie);

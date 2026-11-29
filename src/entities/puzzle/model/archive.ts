@@ -14,5 +14,6 @@ export type CookbookDish = ArchivedDish & {
 
 export type ArchiveDetail = ArchivedDish & {
   ingredientLabels: string[];
+  ingredientIconUrls?: string[];
   leaderboard: Pick<DailyLeaderboard, "registeredCount" | "entries" | "myEntry">;
 };

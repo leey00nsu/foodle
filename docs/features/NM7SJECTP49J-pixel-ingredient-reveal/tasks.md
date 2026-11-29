@@ -21,22 +21,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: foodle
 - **브랜치**: `feat/NM7SJECTP49J-pixel-ingredient-reveal`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: docs/features/NM7SJECTP49J-pixel-ingredient-reveal/artifacts/feature-review.json
+- **Feature 리뷰 Decision**: 결정: changes_requested
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: 02ef6606749f1eff7f8497460c71f2ffdd4718cd
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: 1620a08dc8c09a3d4dda3aba2c99691593e1bba6
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -75,6 +75,77 @@
 
 ---
 
+- [DONE][PRD-FR-006][PRD-FR-008] T-NM7SJECTP49J-pixel-ingredient-reveal-01 일일 픽셀 출제와 재료 이름 공개
+  - Date: 2026-11-29
+  - Acceptance:
+    - 일일 출제 통합 테스트와 실제 순두부찌개에서 아이콘 12개 준비, 재료 세 개 제출, 채점된 이름 공개와 새로고침 복원을 확인했다.
+  - Checklist:
+    - [x] 픽셀 출제와 재개 가능한 공급자 작업을 구현하고 검증한다.
+    - [x] 이름 공개 API와 픽셀 재료 UI, 기존 문제 호환을 구현하고 검증한다.
+  - Docs:
+    - docs:prd/foodle-prd.md
+    - docs:prd/runtime-contract.md
+    - docs:designs/design-system.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-FR-006] T-NM7SJECTP49J-pixel-ingredient-reveal-02 픽셀 재료 마스킹과 정오답 표시 및 랭킹 카드 정리
+  - Date: 2026-11-29
+  - Acceptance:
+    - 정오답 표시는 이전 시도 아이콘과 동일하며 재료 이름 미공개 시 글자수만큼 네모로 표시한다.
+    - 결과 레시피와 달력 상세에 픽셀 재료 아이콘이 붙고 랭킹 카드에 트로피를 표시한다.
+  - Checklist:
+    - [x] 채점 UI와 레시피·달력의 재료 표시를 수정했다. 글자 수 공개 응답을 PostgreSQL에서 검증하고, Chromium에서 12개 마스크와 세 화면의 동일한 체크·X, 레시피·달력 아이콘 위치를 확인했다.
+    - [x] 랭킹 등록 전후의 기존 트로피와 저장 닉네임의 직접 편집, 제거 요청 두 항목을 실제 미리보기에서 검증했다.
+  - Docs:
+    - docs:prd/foodle-prd.md
+    - docs:prd/runtime-contract.md
+    - docs:designs/design-system.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-FR-008] T-NM7SJECTP49J-pixel-ingredient-reveal-03 일일 문제 간 픽셀 재료 아이콘 재사용
+  - Date: 2026-11-29
+  - Acceptance:
+    - 정규 재료 ID가 같으면 메뉴·날짜·프롬프트 표현이 달라도 완료 아이콘이나 진행 중 요청을 공유한다.
+    - 다른 재료는 분리하고 문제에 사용한 URL은 게시·재시작 이후에도 유지한다.
+    - 종료 레시피는 실제 플레이에서 맞힌 정답 재료에는 체크, 끝까지 못 맞힌 정답 재료에는 X를 표시하고 나머지 후보는 아래에 이름과 X로 공개한다.
+  - Checklist:
+    - [x] PostgreSQL 공용 캐시의 요청 멱등성, 날짜 간 재개와 게시 URL 고정을 확인했다.
+    - [x] 서로 다른 날짜·프롬프트, 진행 중 요청의 인계, 모델 분리, 이전 출제 이력에서 URL 가져오기를 통합 검증했다.
+    - [x] 실제 2회차 성공 및 복원, 브라우저 실패 시나리오의 맞힘·미정답 배지와 나머지 9개 후보를 검증했다.
+  - Docs:
+    - docs:prd/foodle-prd.md
+    - docs:prd/runtime-contract.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-FR-008] T-NM7SJECTP49J-pixel-ingredient-reveal-04 고정 영문 재료 키와 새 일일 문제 출제
+  - Date: 2026-11-29
+  - Acceptance:
+    - 신규 출제는 등록된 영문 키를 선택하고 그 키의 한글 표시명·픽셀 설정·공유 캐시를 사용한다.
+    - 기존 캐시와 게시 스냅샷을 이어 쓰고 오늘 문제를 새로 출제해 별도 미리보기에서 교체한다.
+  - Checklist:
+    - [x] 영문 재료 카탈로그와 신규 응답 검증을 구현했다. 기존 작업 재개, 기존 캐시와 봉인된 URL 재사용, 실제 달걀 아이콘의 `egg` 키 연결을 검증했다.
+    - [x] 복제 DB에서 11월 29일 문제를 실제 Luna와 Leesfield로 출제했다. 블라인드 화면에서 3회차에 해결한 뒤 게시했다. 3024에서 12개 이미지, 채점, 오답 공개와 새로고침을 확인했다.
+  - Docs:
+    - docs:prd/foodle-prd.md
+    - docs:prd/runtime-contract.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Repository Knowledge (완료 비차단)
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -87,9 +158,9 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 2026-11-29 사용자가 새 문제와 실제 픽셀 프롬프트를 확인한 뒤 `ㅇㅋ`로 로컬 main 반영을 승인함 <!-- lee-spec-kit:completion:final-outcome -->
 
 ### 테스트 실행 기록
 
@@ -98,6 +169,11 @@
 
 | 명령어                   | 마지막 실행(로컬, YYYY-MM-DD) | 결과               |
 | ------------------------ | ----------------------------- | ------------------ |
-| `{실행한 테스트 명령어}` | `-`                           | `{PASS/FAIL 요약}` |
+| `pnpm test` | 2026-11-29 | 115건 통과 |
+| `pnpm test:integration` | 2026-11-29 | PostgreSQL 통합 80건 통과. 공용 아이콘 생성·접수 복구·기존 스냅샷과 종료 후 후보 공개를 확인 |
+| `pnpm build` | 2026-11-29 | TypeScript 및 프로덕션 빌드 통과 |
+| 실제 순두부찌개 Chromium | 2026-11-29 | 390px 및 데스크톱에서 12개 표시, 키보드와 깨진 이미지 대체, 동작 줄이기와 2배 확대 시 픽셀 유지, 실제 Leesfield 오답 생성, 이름 3개 공개, 새로고침 복원 및 2회차 성공을 확인. 후속 320·390·1440px에서 글자수 네모, 체크·X, 레시피·달력 아이콘과 랭킹 등록 전후를 확인. 후속으로 정답 3개 체크 및 후보 9개 공개를 실제 2회차 성공과 새로고침에서 확인. 부분·전부 실패의 체크·X는 Chromium 응답 픽스처로 재현. [화면 비교](artifacts/change-report.html) |
+| 새 일일 문제 출제와 3024 | 2026-11-29 | 12개 영문 키를 가진 새 목표·픽셀 이미지 생성, 공개 화면 검수 3회, 새 세션 플레이와 복원 검증. [화면 비교](artifacts/change-report.html) |
+| 공용 아이콘 로컬 DB 확인 | 2026-11-29 | 기존 Leesfield 결과 12개를 미리보기 캐시에 넣고 새 선택 ID·프롬프트·시드·동의어로 다시 조회해 기존 URL과 일치하고 공급자 호출이 없는지 확인 |
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.

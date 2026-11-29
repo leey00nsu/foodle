@@ -1,8 +1,8 @@
 "use client";
 
 import {
-  ArrowRight, ArrowSwapHorizontal, ChefHat, Check, CheckCircle, Crown,
-  Heart, Play, RotateRight, Sparkles, User, X,
+  ArrowRight, ArrowSwapHorizontal, ChefHat, Crown,
+  Heart, Play, RotateRight, Sparkles, User,
 } from "reicon-react";
 import Image from "next/image";
 import { MotionConfig, motion } from "motion/react";
@@ -24,6 +24,8 @@ import { ToggleGroup, ToggleGroupItem } from "@/shared/ui/toggle-group";
 import { AttemptHistory } from "./attempt-history";
 import { DishImage } from "@/shared/ui/dish-image";
 import { FinalResult } from "./final-result";
+import { IngredientSprite } from "@/shared/ui/ingredient-sprite";
+import { ScoreMark } from "@/shared/ui/score-mark";
 import { AttemptResultDialog, CookingDialog } from "./play-dialogs";
 import { FailureDialog, HelpDialog, HelpTrigger } from "./play-guidance";
 import { slotIcon } from "./play-icons";
@@ -103,7 +105,7 @@ function PlayHeader({ help, back, result }: {
     <Reveal className="foodle-header">
       <div className="foodle-header-logo"><HomeLogo onReturn={back} /></div>
       <span className="foodle-page-title">
-        {result ? <CheckCircle weight="Filled" aria-hidden="true" /> : <ChefHat weight="Filled" aria-hidden="true" />}
+        {result ? <ScoreMark correct /> : <ChefHat weight="Filled" aria-hidden="true" />}
         {result ? "플레이 결과" : "오늘의 요리"}
       </span>
       <div className="foodle-header-meta">
@@ -137,19 +139,28 @@ function IngredientPicker({ puzzle, session, onChange }: {
   const locked = correctSelections(puzzle, progress);
   const missed = missedIngredientIds(progress);
   const full = selected.length >= requiredSelectionCount(puzzle);
+  const pixelMode = puzzle.ingredients?.some((ingredient) => "iconUrl" in ingredient);
+  const revealedLabels = new Map(
+    progress.attempts.flatMap((attempt) => attempt.slots.map(({ optionId, label }) => [optionId, label] as const)),
+  );
 
   return (
     <Reveal className="foodle-ingredient-panel" order={3}>
       <ToggleGroup
         aria-label="재료 고르기"
-        className="foodle-ingredients"
+        className={pixelMode ? "foodle-ingredients foodle-ingredients--pixel" : "foodle-ingredients"}
         variant="outline"
         multiple
         value={selected}
         onValueChange={onChange}
         disabled={progress.completed || Boolean(recovery)}
       >
-        {puzzle.ingredients?.map(({ id, label }) => {
+        {puzzle.ingredients?.map((ingredient, index) => {
+          const { id } = ingredient;
+          const pixel = "iconUrl" in ingredient ? ingredient : undefined;
+          const label = "label" in ingredient ? ingredient.label : revealedLabels.get(id);
+          const name = label ?? `재료 ${index + 1}번`;
+          const revealOrder = progress.attempts.at(-1)?.slots.findIndex(({ optionId }) => optionId === id) ?? 0;
           const fixed = locked.some(({ optionId }) => optionId === id);
           const wrong = missed.has(id);
           const disabled = fixed || wrong || (full && !selected.includes(id));
@@ -163,13 +174,31 @@ function IngredientPicker({ puzzle, session, onChange }: {
               disabled={disabled}
               data-fixed={fixed}
               data-missed={wrong}
-              aria-label={fixed ? label + ", 맞힘 · 고정" : wrong ? label + ", 틀림" : undefined}
+              aria-label={fixed ? name + ", 맞힘 · 고정" : wrong ? name + ", 틀림" : name}
+              aria-description={pixel && !label ? `이름 ${pixel.labelLength}글자` : undefined}
               whileTap={reduced || disabled || progress.completed || recovery ? undefined : { scale: 0.94, y: 2 }}
               transition={{ type: "spring", stiffness: 540, damping: 29 }}
             >
-              {fixed && <Check weight="Filled" aria-hidden="true" />}
-              {wrong && <X weight="Filled" aria-hidden="true" />}
-              <span>{label}</span>
+              {(fixed || wrong) && <ScoreMark correct={fixed} />}
+              {pixel ? (
+                <>
+                  <IngredientSprite key={pixel.iconUrl} url={pixel.iconUrl} />
+                  {label ? (
+                    <motion.span
+                      className="foodle-ingredient-name"
+                      initial={reduced ? false : { opacity: 0, y: 4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: reduced ? 0 : 0.22, delay: reduced ? 0 : Math.max(0, revealOrder) * 0.045 }}
+                    >
+                      {label}
+                    </motion.span>
+                  ) : (
+                    <span className="foodle-ingredient-mask" aria-hidden="true">
+                      {Array.from({ length: pixel.labelLength }, (_, block) => <span key={block} />)}
+                    </span>
+                  )}
+                </>
+              ) : <span>{label}</span>}
             </MotionTag>
           );
         })}
@@ -203,7 +232,7 @@ function LegacySlotPicker({ puzzle, session, choose }: {
               <div className="foodle-slot-heading">
                 <Icon weight="Filled" aria-hidden="true" />
                 <h2 id={labelId}>{slot.label}</h2>
-                {fixed && <span className="foodle-locked"><Check weight="Filled" aria-hidden="true" /> 맞힘 · 고정</span>}
+                {fixed && <ScoreMark correct label="맞힘 · 고정" />}
               </div>
               <ToggleGroup
                 aria-labelledby={labelId}
@@ -231,8 +260,7 @@ function LegacySlotPicker({ puzzle, session, choose }: {
                       whileTap={reduced || fixed || progress.completed || recovery ? undefined : { scale: 0.94, y: 2 }}
                       transition={{ type: "spring", stiffness: 540, damping: 29 }}
                     >
-                      {fixedSelection && <Check weight="Filled" aria-hidden="true" />}
-                      {wrong && <X weight="Filled" aria-hidden="true" />}
+                      {(fixedSelection || wrong) && <ScoreMark correct={fixedSelection} />}
                       <span>{option.label}</span>
                     </MotionTag>
                   );

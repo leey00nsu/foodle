@@ -53,3 +53,31 @@ export function completedRecipe(payload: unknown = authoredPayload) {
     ],
   };
 }
+
+export function canonicalKimchiPayload(source: GroundedRecipeSource) {
+  const distractors = [
+    [
+      { ingredientKey: "napa-cabbage", foodTag: "pale steamed napa cabbage leaves" },
+      { ingredientKey: "mustard-leaf-kimchi", foodTag: "dark red mustard greens kimchi" },
+      { ingredientKey: "cabbage", foodTag: "wilted curled green cabbage leaves" },
+    ],
+    [
+      { ingredientKey: "pork-shoulder", foodTag: "lean sliced pork shoulder" },
+      { ingredientKey: "fish-cake", foodTag: "folded tan fish cake strips" },
+      { ingredientKey: "sausage", foodTag: "round pink sausage slices" },
+    ],
+    [
+      { ingredientKey: "egg", foodTag: "halved egg with golden yolk" },
+      { ingredientKey: "fried-tofu", foodTag: "golden fried tofu pockets" },
+      { ingredientKey: "soft-tofu", foodTag: "irregular white soft tofu curds" },
+    ],
+  ];
+  return {
+    menuName: source.menuName,
+    slots: source.slots.map(({ label, answer }, index) => {
+      const options = [...distractors[index]];
+      options.splice(index, 0, { ingredientKey: answer.ingredientKey!, foodTag: answer.foodTag });
+      return { label, options, answerIndex: index };
+    }),
+  };
+}

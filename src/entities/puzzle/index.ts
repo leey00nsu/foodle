@@ -6,6 +6,7 @@ export type {
   IngredientPoolEntry,
   PendingCook,
   PuzzleOption,
+  PuzzleIngredient,
   PuzzleProgress,
   PuzzlePublicData,
   PuzzleSlot,

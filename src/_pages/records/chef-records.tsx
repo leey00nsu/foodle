@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import {
-  BookOpen, Bullseye, CalendarDays, Chart, ChefHat, ChevronLeft, ChevronRight, CupTrophy, Refresh, Star, X,
+  BookOpen, Bullseye, CalendarDays, Chart, ChefHat, ChevronLeft, ChevronRight, CupTrophy, Refresh, Star,
 } from "reicon-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -11,6 +11,7 @@ import { useArchiveRefresh } from "@/features/browse-puzzle-archive";
 import { recordStats, useChefHistory } from "@/features/chef-history";
 import { Card } from "@/shared/ui/card";
 import { FoodleButton } from "@/shared/ui/foodle-button";
+import { ScoreMark } from "@/shared/ui/score-mark";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { HistoryHeader } from "@/widgets/foodle-navigation";
 
@@ -80,7 +81,7 @@ function SuccessCalendar({ dates, today, publishedDates, retry, loading }: {
                     <>
                       {outcome && <span className="sr-only">일 {statusLabel}</span>}
                       {outcome === "success" && <Star weight="Filled" aria-hidden="true" />}
-                      {outcome === "failure" && <X weight="Filled" aria-hidden="true" />}
+                      {outcome === "failure" && <ScoreMark correct={false} />}
                     </>
                   );
                   const current = date === today ? "date" : undefined;

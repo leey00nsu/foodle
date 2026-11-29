@@ -1,15 +1,25 @@
 import type { DailyPuzzle, PuzzlePublicData, RecipeAnswer } from "@/entities/puzzle";
 
+export function ingredientLabels(publicData: PuzzlePublicData) {
+  const optionsBySlot = new Map(publicData.slots.map(({ id, options }) => [
+    id, new Map(options.map(({ id, label }) => [id, label])),
+  ]));
+  return new Map(publicData.ingredientPool?.map(({ id, slotId, optionId }) => {
+    const label = optionsBySlot.get(slotId)?.get(optionId);
+    if (label === undefined) throw new Error("Ingredient pool entry has no matching option.");
+    return [id, label];
+  }));
+}
+
 export function publicPuzzleOptions(publicData: PuzzlePublicData): Pick<DailyPuzzle, "slots" | "ingredients"> {
-  const { slots, ingredientPool } = publicData;
+  const { slots, ingredientPool, ingredientIcons } = publicData;
   if (ingredientPool) {
-    const optionsBySlot = new Map(slots.map(({ id, options }) => [
-      id, new Map(options.map(({ id, label }) => [id, label])),
-    ]));
-    const ingredients = ingredientPool.map(({ id, slotId, optionId }) => {
-      const label = optionsBySlot.get(slotId)?.get(optionId);
-      if (label === undefined) throw new Error("Ingredient pool entry has no matching option.");
-      return { id, label };
+    const ingredients = [...ingredientLabels(publicData)].map(([id, label]) => {
+      if (!ingredientIcons) return { id, label };
+      const iconUrl = ingredientIcons[id];
+      if (!iconUrl) throw new Error("Pixel ingredient has no matching icon.");
+      const labelLength = Array.from(label.normalize("NFC").replace(/\s/gu, "")).length;
+      return { id, iconUrl, labelLength };
     });
     return { slots: [], ingredients };
   }
@@ -33,5 +43,18 @@ export function publicPuzzleRecipe(publicData: PuzzlePublicData, recipe: RecipeA
       if (!ingredient) throw new Error("Puzzle answer is missing from the ingredient pool.");
       return { slotId: ingredient.id, optionId: ingredient.id, slotLabel: "재료", optionLabel };
     }),
+  };
+}
+
+export function completedPuzzleRecipe(publicData: PuzzlePublicData, recipe: RecipeAnswer): RecipeAnswer {
+  const answer = publicPuzzleRecipe(publicData, recipe);
+  if (!publicData.ingredientIcons) return answer;
+
+  const correctIds = new Set(answer.slots.map(({ optionId }) => optionId));
+  return {
+    ...answer,
+    distractors: [...ingredientLabels(publicData)]
+      .filter(([id]) => !correctIds.has(id))
+      .map(([id, label]) => ({ id, label })),
   };
 }

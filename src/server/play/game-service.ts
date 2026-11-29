@@ -21,7 +21,7 @@ import {
 } from "@/server/db/schema";
 import { composePuzzleFoodTagPrompt } from "@/server/generation/food-tag-prompt";
 import { resolveIngredientSelections } from "@/server/ingredient-pool";
-import { publicPuzzleOptions, publicPuzzleRecipe } from "@/server/public-puzzle-slots";
+import { completedPuzzleRecipe, ingredientLabels, publicPuzzleOptions, publicPuzzleRecipe } from "@/server/public-puzzle-slots";
 import { hashSessionToken } from "@/server/session";
 import { toKstDate } from "@/shared/lib/kst-date";
 
@@ -135,7 +135,9 @@ async function findSubmission(
   });
   if (attempt) {
     checkReplaySelections(attempt.selections, selections);
-    return attempt.result;
+    return attempt.result.completed && puzzle.publicData.ingredientIcons && !attempt.result.recipe?.distractors
+      ? { ...attempt.result, recipe: completedPuzzleRecipe(puzzle.publicData, puzzle.answerRecipe) }
+      : attempt.result;
   }
 
   const [row] = await tx.select({ pending: pendingCooks, cache: imageCache })
@@ -180,17 +182,18 @@ async function recordAttempt(
   const completed = success || attemptNumber === MAX_ATTEMPTS;
   const stars = success ? starsForSuccess(attemptNumber) : completed ? 0 : null;
   const catalogMenu = success ? findCookbookMenu(puzzle.internalMenuName, puzzle.answerRecipe.title) : undefined;
+  const labels = puzzle.publicData.ingredientIcons ? ingredientLabels(puzzle.publicData) : undefined;
   const result: CookResult = {
     puzzleId: puzzle.id,
     submissionId,
     attemptNumber,
-    slots,
+    slots: labels ? slots.map((slot) => ({ ...slot, label: labels.get(slot.optionId) })) : slots,
     remainingAttempts: MAX_ATTEMPTS - attemptNumber,
     completed,
     success,
     stars,
     imageUrl,
-    ...(completed ? { recipe: publicPuzzleRecipe(puzzle.publicData, puzzle.answerRecipe) } : {}),
+    ...(completed ? { recipe: completedPuzzleRecipe(puzzle.publicData, puzzle.answerRecipe) } : {}),
     ...(catalogMenu ? { catalogMenu } : {}),
   };
 
@@ -282,7 +285,7 @@ export async function getTodayPuzzle(
       stars: session?.stars ?? null,
       attempts,
       ...(pending ? { pending: pendingResponse(puzzle.id, pending.submissionId) } : {}),
-      ...(session?.completed ? { recipe: publicPuzzleRecipe(puzzle.publicData, puzzle.answerRecipe) } : {}),
+      ...(session?.completed ? { recipe: completedPuzzleRecipe(puzzle.publicData, puzzle.answerRecipe) } : {}),
       ...(catalogMenu ? { catalogMenu } : {}),
     },
   };

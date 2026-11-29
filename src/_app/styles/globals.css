@@ -456,8 +456,6 @@ body {
 }
 .foodle-slot-heading > svg { width: 1.36rem; height: 1.36rem; color: var(--slot-icon); }
 .foodle-slot-heading h2 { margin: 0; font-size: .92rem; font-weight: 790; line-height: 1.18; }
-.foodle-locked { display: flex; align-items: center; justify-content: center; gap: .17rem; font-size: .6rem; color: #226235; font-weight: 800; }
-.foodle-locked svg { width: .72rem; height: .72rem; flex: none; }
 .foodle-recipes .foodle-tags { display: grid; gap: .24rem; min-width: 0; width: 100%; }
 :is(.foodle-recipes, .foodle-ingredients) .foodle-tag {
   height: auto;
@@ -476,7 +474,6 @@ body {
   white-space: normal;
   overflow-wrap: anywhere;
 }
-:is(.foodle-recipes, .foodle-ingredients) .foodle-tag > svg { width: .73rem; height: .73rem; flex: none; }
 :is(.foodle-recipes, .foodle-ingredients) .foodle-tag > span { min-width: 0; }
 .foodle-ingredients .foodle-tag { min-height: 2.75rem; font-size: .82rem; }
 .foodle-ingredients .foodle-tag:focus-visible { outline: 2px solid var(--lm-color-focus-ring); outline-offset: 2px; }
@@ -494,6 +491,66 @@ body {
   background: #f9cbc0;
   box-shadow: inset 0 0 0 1px #87372e;
 }
+.foodle-ingredients.foodle-ingredients--pixel { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.foodle-ingredients--pixel .foodle-tag {
+  position: relative;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  place-items: center;
+  align-content: center;
+  gap: .18rem;
+  min-height: 5.75rem;
+  min-width: 0;
+  padding: .38rem .14rem;
+  border-radius: .92rem;
+}
+.foodle-ingredients--pixel .foodle-tag > .foodle-mark {
+  position: absolute;
+  inset: .35rem .35rem auto auto;
+}
+.foodle-ingredient-sprite {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 3rem;
+  height: 3rem;
+}
+.foodle-ingredient-sprite img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.foodle-ingredient-sprite:not([data-status="ready"]) img { opacity: 0; }
+.foodle-ingredient-sprite > span {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 1px dashed var(--foodle-line);
+  border-radius: .35rem;
+}
+.foodle-ingredient-name { line-height: 1.1; font-size: .75rem; }
+.foodle-ingredient-mask {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-content: center;
+  gap: .14rem;
+  min-height: .825rem;
+  max-width: 100%;
+}
+.foodle-ingredient-mask > span {
+  width: .38rem;
+  height: .38rem;
+  border-radius: 1px;
+  background: #a27150;
+}
+.foodle-feedback-identity, .foodle-recipe-ingredient { display: flex; align-items: center; gap: .35rem; min-width: 0; }
+:is(.foodle-feedback-identity, .foodle-recipe-ingredient) .foodle-ingredient-sprite { width: 2rem; height: 2rem; }
 .foodle-actions { display: grid; justify-items: center; gap: .35rem; padding: .75rem .9rem .7rem; text-align: center; }
 .foodle-actions .foodle-button { min-width: min(100%, 14rem); }
 .foodle-actions p { margin: 0; font-size: .77rem; font-weight: 650; color: #795340; }
@@ -518,7 +575,7 @@ body {
 .foodle-attempt-image .foodle-image-empty { font-size: 0; }
 .foodle-attempt-number { flex: none; border-radius: 999px; background: #65352a; color: #fff8ed; padding: .12rem .4rem; font-size: .7rem; font-weight: 800; }
 .foodle-attempt-marks { display: flex; gap: .3rem; flex-wrap: wrap; }
-.foodle-mark { width: 1.35rem; height: 1.35rem; display: grid; place-items: center; border: 2px solid #fff1e8; border-radius: 50%; background: #c53540; color: white; }
+.foodle-mark { width: 1.35rem; height: 1.35rem; display: inline-grid; flex: none; place-items: center; border: 2px solid #fff1e8; border-radius: 50%; background: #c53540; color: white; }
 .foodle-mark[data-correct="true"] { background: #3f8b3b; border-color: #e7f2dc; }
 .foodle-mark svg { width: .83rem; height: .83rem; }
 .foodle-attempt-detail { display: grid; grid-template-columns: 1.15fr 1fr; gap: .55rem; padding: .42rem; }
@@ -526,16 +583,14 @@ body {
 .foodle-comparison figure { min-width: 0; margin: 0; text-align: center; }
 .foodle-comparison figcaption { font-size: .75rem; font-weight: 770; padding: .24rem 0; line-height: 1.2; }
 .foodle-feedback { display: grid; gap: .21rem; margin: 0; }
-.foodle-feedback > div { display: flex; justify-content: space-between; gap: .3rem; font-size: .72rem; }
+.foodle-feedback > div { display: flex; align-items: center; justify-content: space-between; gap: .3rem; font-size: .72rem; }
 .foodle-feedback dt, .foodle-feedback dd { margin: 0; }
-.foodle-feedback dd { text-align: right; }
-.foodle-feedback small { color: #8b3030; font-weight: 800; }
-.foodle-feedback [data-correct="true"] small { color: #236636; }
+.foodle-feedback dd { display: flex; align-items: center; gap: .25rem; text-align: right; }
 .foodle-ingredient-feedback { align-content: start; padding: 0; list-style: none; }
 .foodle-ingredient-feedback li {
   display: flex;
   justify-content: space-between;
-  align-items: baseline;
+  align-items: center;
   gap: .4rem;
   padding: .31rem .45rem;
   border-radius: .38rem;
@@ -543,7 +598,6 @@ body {
   font-size: .78rem;
   overflow-wrap: anywhere;
 }
-.foodle-ingredient-feedback small { flex: none; }
 
 [data-slot="dialog-overlay"] { background: #311b14b0; backdrop-filter: blur(3px); }
 .foodle-dialog {
@@ -656,9 +710,8 @@ body {
   background: #fff5e5;
 }
 .foodle-failure-reason strong { color: #8a3825; }
-.foodle-failure-reason > svg, .foodle-failure-preserved > svg { width: 1.2rem; height: 1.2rem; color: #b44e20; flex: none; }
+.foodle-failure-reason > svg { width: 1.2rem; height: 1.2rem; color: #b44e20; flex: none; }
 .foodle-failure-preserved { align-items: center; color: #365839; background: #f6f4e5; font-size: .81rem; }
-.foodle-failure-preserved > svg { color: #3b792f; }
 .foodle-dialog-close { justify-self: end; }
 .foodle-cooking-dialog { width: min(calc(100% - 1.6rem), 34rem); max-width: none; text-align: center; }
 .foodle-cooking-dialog .foodle-dialog-title { display: flex; justify-content: center; align-items: center; gap: .4rem; }
@@ -851,8 +904,15 @@ body {
 .foodle-answer-rows dt, .foodle-answer-rows dd { display: flex; align-items: center; gap: .35rem; min-width: 0; margin: 0; }
 .foodle-answer-rows dt { color: #6e4736; font-weight: 690; }
 .foodle-answer-rows dd { justify-content: space-between; font-weight: 780; }
-.foodle-answer-rows svg { width: 1.15em; height: 1.15em; flex: none; color: #37753b; }
-.foodle-answer-rows dt svg { color: #a45b2c; }
+.foodle-answer-rows dt > svg { width: 1.15em; height: 1.15em; flex: none; color: #a45b2c; }
+.foodle-recipe-distractors {
+  margin-top: .8rem;
+  padding-top: .6rem;
+  border-top: 1px solid var(--foodle-line);
+}
+.foodle-recipe-distractors h3 { margin: 0 0 .35rem; font-size: .95rem; font-weight: 760; }
+.foodle-recipe-distractors > ul { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .28rem; }
+.foodle-recipe-distractors li { background: #f9ede5; }
 .foodle-final-actions { display: grid; justify-items: center; gap: .72rem; }
 .foodle-result-share { width: min(100%, 34rem); text-align: center; }
 .foodle-share-toggle { width: 100%; margin-bottom: .55rem; }
@@ -980,7 +1040,7 @@ body {
   font: 800 clamp(1rem, 2.35vw, 1.34rem)/1.2 var(--foodle-display);
   white-space: nowrap;
 }
-.foodle-page-title svg { width: 1.25em; height: 1.25em; flex: none; }
+.foodle-page-title > svg { width: 1.25em; height: 1.25em; flex: none; }
 
 @media (max-width: 600px) {
   .foodle-header { grid-template-columns: auto minmax(0, 1fr); }
@@ -1047,7 +1107,9 @@ body {
   font-size: .92rem;
   font-weight: 750;
 }
-.foodle-calendar-day svg { width: .95rem; height: .95rem; }
+.foodle-calendar-day > svg { width: .95rem; height: .95rem; }
+.foodle-calendar-day > .foodle-mark { width: .95rem; height: .95rem; border-width: 1px; }
+.foodle-calendar-day > .foodle-mark svg { width: .6rem; height: .6rem; }
 .foodle-calendar-day[data-future="true"] { color: var(--lm-color-foreground-muted); }
 .foodle-calendar-day[data-outcome="success"] { background: #fff0ab; color: #653910; }
 .foodle-calendar-day[data-outcome="success"] svg, .foodle-best-streak svg { color: #ffc531; filter: drop-shadow(0 1px #a9550c); }
@@ -1199,25 +1261,7 @@ body {
   font-size: 1rem;
   font-weight: 700;
 }
-.foodle-rank-edit { justify-self: start; }
 .foodle-rank-card .foodle-rank-error { color: #962419; margin-top: .25rem; }
-.foodle-rank-card .foodle-rank-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: .3em;
-  justify-self: start;
-  width: max-content;
-  max-width: 100%;
-  padding: .25em .62em;
-  border: 1px solid #8eab70;
-  border-radius: 999px;
-  background: #f1f5dd;
-  color: #365d2b;
-  font-family: inherit;
-  font-size: .8rem;
-  font-weight: 750;
-}
-.foodle-rank-badge svg { width: 1em; height: 1em; flex: none; }
 .foodle-rank-card .foodle-rank-confirmation {
   font-size: clamp(.9rem, 2.8vw, 1.15rem);
   font-weight: 780;
@@ -1408,6 +1452,9 @@ div.foodle-leaderboard-message { display: flex; flex-wrap: wrap; align-items: ce
   list-style: none;
 }
 .archive-dialog-ingredient {
+  display: flex;
+  align-items: center;
+  gap: .24rem;
   min-width: 0;
   max-width: 100%;
   padding: .31rem .59rem;
@@ -1419,6 +1466,7 @@ div.foodle-leaderboard-message { display: flex; flex-wrap: wrap; align-items: ce
   font-weight: 750;
   overflow-wrap: anywhere;
 }
+.archive-dialog-ingredient .foodle-ingredient-sprite { width: 1.5rem; height: 1.5rem; }
 .foodle-archive-dialog > .foodle-leaderboard-message .foodle-button { margin-top: .45rem; }
 .foodle-archive-retry {
   display: grid;

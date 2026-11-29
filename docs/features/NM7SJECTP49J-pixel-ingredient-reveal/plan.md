@@ -1,141 +1,64 @@
-# Implementation Plan: pixel-ingredient-reveal
-
-> 스펙이 승인된 후 작성합니다.
-> canonical docs surface 밖의 unmanaged docs 산출물(예: `docs/plans/*`, `docs/superpowers/*`)이 있더라도, 아키텍처/파일/테스트 내용은 이 파일로 흡수하고 최종 SSOT는 여기로 유지합니다.
-
----
-
-## 개요
+# 픽셀 재료 구현 계획
 
 - **기능 ID**: NM7SJECTP49J
-- **대상 레포**: foodle
-- **작성일**: 2026-11-29
-- **상태**: -
-  - 값: Draft | Review | Approved
-- **Plan 검수**: Pending
-  - 값: Pending | Running | Done
-- **Plan 검수 Evidence**: -
-  - 예: `docs/features/F001-foo/decisions.md` 또는 docs 루트 아래의 실제 리뷰 산출물
-- **Plan 검수 Decision**: -
-  - 형식: `결정: approve|changes_requested|blocked ...` 또는 `decision: ...`
-- **Plan 검수 Round**: -
-  - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Plan 검수 Spec Hash**: -
-  - `workflow-stage --json`이 반환한 정확한 `specHash`
-- **Plan 검수 Plan Hash**: -
-  - `workflow-stage --json`이 반환한 정확한 `planHash`
+- **상태**: Approved
+- **Plan 검수**: Done
+- **Plan 검수 Evidence**: docs/features/NM7SJECTP49J-pixel-ingredient-reveal/artifacts/plan-review.json
+- **Plan 검수 Decision**: 결정: changes_requested
+- **Plan 검수 Round**: 1
+- **Plan 검수 Spec Hash**: e1f72dbcdd366298da71a3086530ab1c2a1f2ef4afb4d16ef7191ef103baba34
+- **Plan 검수 Plan Hash**: 726d0724e65ce4afe52a7e5772469e51e83f62efdfb3133f0471170374d5338b
 
----
+## 구현
 
-## 기술 스택
+- 실제 메뉴 기반 출제에서 표시 이름과 그림용 영어 명사구, 음식 태그를 분리한다. 정답의 음식 태그 및 배경·그릇·조명은 기존 출제 규칙을 쓴다.
+- 새 출제에 픽셀 모델 키를 저장한다. 원본 목표 이미지와 12개 에셋은 출제 작업에서 접수·재개하고 성공 URL만 저장한다. 저장한 요청 본문·멱등 키와 공급자 ID를 재사용한다. 기존 진행 작업과 텍스트 문제는 기존 계약을 사용한다.
+- 픽셀 모드의 공개 재료 목록은 불투명 ID, 이미지 URL만 쓴다. 채점에는 픽셀 모드에 한해 해당 제출 이름 스냅샷을 반환하고 서버 이력에 저장한다. 감사·검수 및 종료 레시피는 합의된 공개 시점을 따른다. 오류, pending, 무쿠키 및 다른 쿠키에 새 이름이 없는지 확인한다.
+- 재료 선택은 기존 Leement 토글과 체크·X를 재사용하고, 카드 아래에 글자 수만큼 네모 블록을 붙인다. 번호는 접근성 이름으로 제공한다. 맞고 틀린 이름만 공개하고 브라우저 새로고침에서도 복원한다.
 
-| 구분 | 선택 | 이유 |
-| ---- | ---- | ---- |
+- 공용 정오답 배지를 이전 시도의 원형 체크·X로 정의한다. 픽셀 그림 컴포넌트를 비교와 완료·달력 레시피에 재사용한다. 과거 응답과 기존 텍스트 문제를 처리한다. 미리보기에서 랭킹 카드 상태 두 가지를 검증하고 기존 트로피를 재사용한다.
 
----
+- 날짜별 후보를 서버의 정규 재료 ID에 연결한다. 모델별 PostgreSQL 캐시로 아이콘 생성 본문, 멱등 키, 공급자 ID, 완료 URL을 재사용하고, 활성 작업의 동시 선점을 조정한다. 일일 문제의 후보 ID와 사용 URL은 문제별로 고정한다.
 
-## 아키텍처
+- 최종 레시피의 정오답은 해당 정답 ID의 실제 시도 이력에서 결정한다. 성공과 일부 정답을 맞힌 실패를 확인한다.
 
-(컴포넌트 구조, 데이터 흐름)
-
----
-
-## 파일 구조
-
-```
-src/
-├── ...
-```
-
----
+- 고정 영문 키의 재료 카탈로그에서 표시명과 그림 프롬프트를 가져온다. 등록된 키에 대해 서버가 선택을 검증하고, 기존 작업과 캐시가 남아 있으면 저장된 URL이나 작업을 이어 쓴다. 새 오늘 문제는 복제 DB에서 생성·검수한 뒤 미리보기로 연결한다.
 
 ## Curated Documentation Impact
 
-README 보호와 보조 산출물 위치는 `agents` 문서의 해당 규칙을 우선합니다. README 불일치는 수정 요청이 없으면 `decisions.md`의 경로·근거·보류 사유를 참조하는 `NONE`으로 기록할 수 있으며, 이 예외에 별도 후속 항목이나 수정 승인을 요구하지 않습니다. 보존할 Feature 보조 산출물은 활성 Feature의 `artifacts/`에 저장하고 상대경로로 연결합니다.
-
-발견한 문서 불일치는 `decisions.md`에만 남기고 종료하지 않습니다. 현재 사실의 명백한 오류가 승인 범위 안에 있으면 `UPDATE`/`ADD`와 task `Docs`로 연결합니다. 제품 의도 확인이나 범위 확장이 필요하면 충돌한 문서 경로·근거, 확인할 질문, 보류 이유와 실제 후속 task/Feature/issue 참조를 기록합니다. 없는 번호나 승인을 만들지 않습니다. 추적 항목 생성에 승인이 필요하면 사용자 확인 전 해결된 것으로 기록하지 않습니다. `NONE`의 근거에는 알려진 불일치가 없거나, 남은 불일치가 해당 후속 항목으로 추적되고 있음을 설명합니다. 코드나 OpenWiki에 맞추기 위해 미구현 PRD 요구를 삭제하지 않습니다.
-
-> 모든 결정이 `NONE`이어도 영향 판정을 완료합니다. `NONE`은 사람이 관리하는 상위 문서를 검토했지만 변경할 필요가 없다는 뜻입니다. 생성형 OpenWiki 동기화는 별도로 판정합니다.
-
 - **Schema**: 2
-- **Assessment**: Pending
-  - 값: Pending | Complete
-- **Product requirements**: -
-  - 값: NONE | UPDATE | ADD
-- **System architecture**: -
-  - 값: NONE | UPDATE | ADD
-- **Onboarding entrypoint**: -
-  - 값: NONE | UPDATE | ADD
-- **Operational/runtime contract**: -
-  - 값: NONE | UPDATE | ADD
-- **Reason**: -
-- **Targets**: -
-  - UPDATE 또는 ADD가 하나라도 있으면 쉼표로 구분한 `docs:<path>`와 `project:<path>` 대상을 기록합니다.
-  - `docs:<path>`는 설정된 docs 디렉터리 기준이고 `project:<path>`는 프로젝트 저장소 루트 기준입니다. 루트 이름을 반복하지 마세요(예: `docs:docs/agents/constitution.md`가 아니라 `docs:agents/constitution.md`).
-  - 모든 대상은 task `Docs` 목록에 연결하고 Feature 리뷰 전에 활성 Feature scope로 커밋합니다.
-
----
+- **Assessment**: Complete
+- **Product requirements**: UPDATE
+- **System architecture**: NONE
+- **Onboarding entrypoint**: NONE
+- **Operational/runtime contract**: UPDATE
+- **Reason**: 출제, 공개 응답과 플레이에서 그림·이름 공개 규칙이 바뀐다.
+- **Targets**: docs:prd/foodle-prd.md, docs:prd/runtime-contract.md
 
 ## Additional Curated Impacts
 
-> constitution/custom, 디자인 시스템, API·데이터, 보안, 배포, 관측성처럼 조건부로 존재하는 상위 문서를 판정합니다. 해당 영향이 없으면 `Decision: NONE`을 명시하고 표는 비워 둡니다.
-
-- **Assessment**: Pending
-- **Decision**: -
-  - 값: NONE | DECLARED
+- **Assessment**: Complete
+- **Decision**: DECLARED
 
 | Kind | Decision | Target | Reason |
-| ---- | -------- | ------ | ------ |
-| -    | -        | -      | -      |
-
-허용 Kind: `engineering-agent-policy`, `design-system-ux`, `api-data-contract`, `security-privacy`, `release-deployment`, `observability`, `other-curated`
-
-`DECLARED` 행의 Decision은 `UPDATE` 또는 `ADD`이고, Target은 `docs:<path>` 또는 `project:<path>`여야 합니다. 모든 Target은 task `Docs` 목록에 연결합니다.
-`docs:<path>`는 설정된 docs 디렉터리에서, `project:<path>`는 프로젝트 저장소 루트에서 해석합니다.
-
----
+| --- | --- | --- | --- |
+| design-system-ux | UPDATE | docs:designs/design-system.md | 픽셀 재료의 선택 및 공개 상태를 기록한다. |
 
 ## Verification Contract
 
-Feature 완료 전 검사는 실제 `workflow.featureChecks`(컴포넌트 override 포함)를 기준으로 작성합니다. 추가 자동 검사는 실행 설정에도 등록하세요. build 포함 여부와 중복 생략 근거, 수동 검증 증거를 명시하세요.
+- **유형**: NEW_BEHAVIOR
+- **위험도**: MEDIUM
 
+| 계약 | 결정 | 수준 | 확인 조건 |
+| --- | --- | --- | --- |
+| AC-01~03 | ADD | PostgreSQL 통합과 Leesfield fixture | 픽셀 요청의 12종과 이름·음식 태그 분리, 작업 재시도, 게시 불변, 무권한 응답 이름 비공개, 완료된 제출 3개만 공개를 검증한다. 기존 문제 계약도 회귀 검증한다. |
+| AC-03~04 | NONE | 모바일·데스크톱 Chromium 및 앱 | 12개 픽셀 타일, 3개 선택, 전송 중·채점 시점, 고정/소거, 새로고침, 기록, 키보드 및 읽기 이름과 좁은 화면을 확인한다. 113개 이상의 전체 단위, 통합, 빌드를 실행한다. |
+| AC-03~05 | ADD | PostgreSQL API 및 Chromium | 공개 재료에는 글자 수만 있고 12개 카드에 번호가 보이지 않는지 확인한다. 그림과 배지는 선택·회차·완료·달력에서 확인한다. 랭킹 등록 전후에도 트로피를 표시하고 과거 텍스트 레시피를 지원한다. |
+| AC-06 | ADD | PostgreSQL·Leesfield 통합 | 서로 다른 날짜·메뉴와 표현의 동일 재료는 공급자 접수 1건과 동일 URL을 쓰고, 다른 재료와 기존 날짜의 기록은 분리되는지 확인한다. 복구, 동시 실행과 모델 격리를 검증한다. |
+| AC-07 | NONE | Chromium | 일부만 맞힌 3회 실패의 정답 레시피가 체크와 X를 표시하고, 성공은 전부 체크인지 확인한다. 종료된 픽셀 문제에서만 후보 9개의 이름을 응답에 추가하는지 권한과 복원도 확인한다. |
+| AC-08 | ADD | 출제 단위·PostgreSQL 통합 및 실제 미리보기 | 등록 키로 이름·프롬프트를 확정하고 기존 캐시에서 같은 URL을 찾는지 검증한다. 실제 목표 사진과 후보 12개를 생성해 3024에서 확인한다. |
+| AC-01~04 | NONE | 로컬 시연 | 순두부찌개의 실제 공급자 아이콘으로 방향을 검토하고 운영 데이터는 건드리지 않는다. |
 
-### 변경 분류
-
-- **유형**: COPY | REFACTOR | BUG_FIX | NEW_BEHAVIOR | HIGH_RISK
-- **위험도**: LOW | MEDIUM | HIGH
-
-### 관찰 가능한 계약
-
-- **지원해야 하는 동작**:
-- **전제조건**:
-- **성공 후 보장**:
-- **중요한 실패 후 보장**:
-- **의도적으로 지원하지 않는 사례**:
-
-### 테스트 결정
-
-| 계약 / 요구사항 | 결정                  | 테스트 수준                     | 보호할 현실적인 회귀 | 독립적인 Oracle            |
-| --------------- | --------------------- | ------------------------------- | -------------------- | -------------------------- |
-| (AC/FR 참조)    | NONE \| UPDATE \| ADD | 단위 \| 통합 \| E2E \| 비테스트 | (방지할 실패)        | (스펙/출시 동작/외부 기준) |
-
-### 의도적으로 제외하는 테스트
-
-- (중복, 구현 세부사항, 비지원 합성 입력, 프레임워크 자체 동작 등)
-
-### 검증 실행
-
-성능 개선이 목적이거나 주장되는 변경은 `decisions.md`의 **성능 개선 근거 기록**에 맞춰 기준선 revision, 지표·단위·개선 방향·목표·부작용 한계, 재현 명령·환경·데이터·부하·캐시·워밍업·반복/표본·통계·원본 근거 저장 방식을 여기서 정합니다. 구현 전후 같은 절차를 사용하고 ADR의 `Performance Evidence`로 결과를 연결합니다. 측정이 불가능한 조건과 대체 근거의 한계를 명시하며 승인되지 않은 영구 테스트·벤치마크를 추가하지 않습니다.
-
-- **구현 중**:
-- **태스크 완료 전**:
-- **Feature 완료 전**:
-- **수동/UI 검증**:
-- **전체 테스트 필요 여부**: Yes | No — (이유)
-
----
-
-## 관련 문서
-
-- Spec: [spec.md](./spec.md)
-- Decisions: [decisions.md](./decisions.md)
+- 처음·대기·실패·다른 익명 세션에서는 재료 이름을 숨긴다. 현재 세션의 저장된 성공 채점만 제출 후보명을 공개하고 게임 종료 때 정답만 더 공개한다. URL과 접근성 이름에는 미공개 재료명이 나오지 않는지 확인한다.
+- 12개 작업은 각각 실제 접수 전에 저장한 본문과 멱등 키를 사용한다. 외부 접수 직후 응답 유실과 중간 재시작, 12장 미만 게시 거절을 검증한다. 네 열과 픽셀 보존, 깨진 이미지와 동작 줄이기를 검증한다.
+- 이전 앱 롤백 시 픽셀 문제가 공개되기 전에 되돌리거나 공개 시점에 맞춰 교체한다. 저장된 레시피와 태그 ID는 보존한다.

@@ -5,6 +5,8 @@ export type PuzzleOption = {
   label: string;
 };
 
+export type PuzzleIngredient = PuzzleOption | { id: string; iconUrl: string; labelLength: number };
+
 export type PuzzleSlot = {
   id: string;
   label: string;
@@ -16,10 +18,12 @@ export type IngredientPoolEntry = CookSelection & { id: string };
 export type PuzzlePublicData = {
   slots: PuzzleSlot[];
   ingredientPool?: IngredientPoolEntry[];
+  ingredientIcons?: Record<string, string>;
 };
 
 export type RecipeAnswer = {
   title: string;
+  distractors?: PuzzleOption[];
   slots: Array<{
     slotId: string;
     slotLabel: string;
@@ -35,6 +39,7 @@ export type CookSelection = {
 
 export type SlotResult = CookSelection & {
   correct: boolean;
+  label?: string;
 };
 
 export type CookResult = {
@@ -64,7 +69,7 @@ export type DailyPuzzle = {
   date: string;
   targetImageUrl: string;
   slots: PuzzleSlot[];
-  ingredients?: PuzzleOption[];
+  ingredients?: PuzzleIngredient[];
 };
 
 export type PuzzleProgress = {

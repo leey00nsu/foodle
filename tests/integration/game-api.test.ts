@@ -16,6 +16,7 @@ import {
   seedDailyPuzzle,
 } from "../../scripts/seed-data";
 import type { CookResult, CookSelection } from "@/entities/puzzle";
+import { buildIngredientPool } from "@/server/ingredient-pool";
 import { DEFAULT_LEESFIELD_MODEL } from "@/server/generation/image-profile";
 import { toKstDate } from "@/shared/lib/kst-date";
 import { shareImagePath } from "@/features/share-result/lib/result-share";
@@ -571,6 +572,101 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
     expect(hit.body.imageUrl).toBe(imageUrl);
     expect(provider.starts).toHaveLength(1);
     expect(provider.polls).toHaveLength(1);
+  });
+
+  it("reveals only the owner's graded pixel ingredients and restores their names", async () => {
+    const slots = fixturePublicData.slots.slice(0, 3).map((slot) => ({
+      ...slot,
+      options: slot.options.slice(0, 4).map((option, index) =>
+        index === 3 ? { ...option, label: `대체 ${option.label}` } : option),
+    }));
+    const ingredientPool = buildIngredientPool({ slots });
+    const ingredientIcons = Object.fromEntries(ingredientPool.map(({ id }) => [
+      id, `https://${fakeAssetHost}/generated/${randomUUID()}.png`,
+    ]));
+    const snapshot = (await databasePool.query(
+      "select public_data, answer_recipe, base_prompt_en, fixed_food_tags_en from daily_puzzles where id = $1", [puzzleId],
+    )).rows[0];
+    const answers = fixtureRecipe.slots.slice(0, 3);
+    const pick = ({ slotId, optionId }: CookSelection) => {
+      const id = ingredientPool.find((entry) => entry.slotId === slotId && entry.optionId === optionId)!.id;
+      return { slotId: id, optionId: id };
+    };
+    const firstSelections = [pick(answers[0]), pick(answers[1]), pick(wrongSelections[2])];
+    const labels = firstSelections.map(({ optionId }) => {
+      const entry = ingredientPool.find(({ id }) => id === optionId)!;
+      return slots.find(({ id }) => id === entry.slotId)!.options.find(({ id }) => id === entry.optionId)!.label;
+    });
+
+    await databasePool.query(
+      "update daily_puzzles set public_data = $1, answer_recipe = $2, base_prompt_en = $3, fixed_food_tags_en = $4 where id = $5",
+      [{ slots, ingredientPool, ingredientIcons }, { ...fixtureRecipe, slots: answers },
+        "white ceramic bowl, warm wooden tabletop, even neutral lighting", JSON.stringify(["sesame seeds", "sliced mushrooms"]), puzzleId],
+    );
+    try {
+      const owner = await startSession();
+      const peer = await startSession();
+      const publicIngredients = ingredientPool.map(({ id, slotId, optionId }) => ({
+        id,
+        iconUrl: ingredientIcons[id],
+        labelLength: slots.find((slot) => slot.id === slotId)!.options.find((option) => option.id === optionId)!
+          .label.replaceAll(" ", "").length,
+      }));
+      expect(owner.body.puzzle.ingredients).toHaveLength(12);
+      expect(owner.body.puzzle.ingredients).toEqual(publicIngredients);
+      expect(owner.body.puzzle.slots).toEqual([]);
+      const pending = await submit(owner.cookie, firstSelections);
+      expect(pending.response.status).toBe(202);
+      expect(pending.body).toEqual({ puzzleId, submissionId: pending.submissionId, status: "pending" });
+      expect((await getToday(owner.cookie)).body.progress.attempts).toEqual([]);
+      expect((await cookStatus(peer.cookie, pending.submissionId)).response.status).toBe(404);
+
+      expect((await cookStatus(owner.cookie, pending.submissionId)).response.status).toBe(202);
+      const job = lastJob();
+      job.status = "completed";
+      job.result = { images: [{ url: imageUrlFor(job) }] };
+      await forceNextCheck(pending.submissionId);
+      const result = await cookStatus(owner.cookie, pending.submissionId);
+      expect(result.response.status).toBe(200);
+      expect(result.body.slots.map(({ label }: { label: string }) => label).sort()).toEqual([...labels].sort());
+      expect(result.body).not.toHaveProperty("recipe");
+      const restored = await getToday(owner.cookie);
+      expect(restored.body.progress.attempts).toEqual([result.body]);
+      expect(restored.body.puzzle.ingredients).toEqual(publicIngredients);
+      const outsider = await getToday(peer.cookie);
+      expect(outsider.body.progress.attempts).toEqual([]);
+      expect(outsider.body.puzzle.ingredients).toEqual(publicIngredients);
+
+      const failed = await submit(peer.cookie, [pick(wrongSelections[0]), pick(answers[1]), pick(answers[2])]);
+      expect(failed.response.status).toBe(202);
+      expect((await cookStatus(peer.cookie, failed.submissionId)).response.status).toBe(202);
+      lastJob().status = "failed";
+      await forceNextCheck(failed.submissionId);
+      const failedResult = await cookStatus(peer.cookie, failed.submissionId);
+      expect(failedResult.response.status).toBe(502);
+      expect(failedResult.body).not.toHaveProperty("slots");
+      expect((await getToday(peer.cookie)).body.progress.attempts).toEqual([]);
+
+      expect((await submit(owner.cookie, firstSelections)).response.status).toBe(400);
+      const solved = await submit(owner.cookie, answers.map(pick));
+      expect(solved.response.status).toBe(200);
+      expect(solved.body).toMatchObject({ completed: true, success: true, stars: 2 });
+      expect(solved.body.recipe.slots.map(({ optionLabel }: { optionLabel: string }) => optionLabel))
+        .toEqual(answers.map(({ optionLabel }) => optionLabel));
+      const correctIds = new Set(answers.map((entry) => pick(entry).optionId));
+      const distractors = ingredientPool.filter(({ id }) => !correctIds.has(id)).map(({ id, slotId, optionId }) => ({
+        id, label: slots.find((slot) => slot.id === slotId)!.options.find((option) => option.id === optionId)!.label,
+      }));
+      expect(distractors).toHaveLength(9);
+      expect(solved.body.recipe.distractors).toEqual(distractors);
+      expect((await getToday(owner.cookie)).body.progress.recipe.distractors).toEqual(distractors);
+      expect((await getToday(peer.cookie)).body.progress.recipe).toBeUndefined();
+    } finally {
+      await databasePool.query(
+        "update daily_puzzles set public_data = $1, answer_recipe = $2, base_prompt_en = $3, fixed_food_tags_en = $4 where id = $5",
+        [snapshot.public_data, snapshot.answer_recipe, snapshot.base_prompt_en, snapshot.fixed_food_tags_en && JSON.stringify(snapshot.fixed_food_tags_en), puzzleId],
+      );
+    }
   });
 
   it.each([

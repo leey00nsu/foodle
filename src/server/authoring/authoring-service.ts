@@ -14,13 +14,21 @@ import {
   DEFAULT_IMAGE_OUTPUT,
   DEFAULT_LEESFIELD_ASSET_HOST,
   DEFAULT_LEESFIELD_MODEL,
+  DEFAULT_LEESFIELD_PIXEL_MODEL,
   isLeesfieldAssetUrl,
   type LeesfieldImageInput,
 } from "@/server/generation/image-profile";
 import { LEESFIELD_POLL_INTERVAL_MS, Leesfield, LeesfieldError } from "@/server/generation/leesfield";
-import { publicPuzzleOptions } from "@/server/public-puzzle-slots";
+import { publicPuzzleOptions, publicPuzzleRecipe } from "@/server/public-puzzle-slots";
 import { toKstDate } from "@/shared/lib/kst-date";
 
+import { loadIngredientCatalog } from "./ingredient-catalog";
+import {
+  advanceIngredientIconJobs,
+  completedIngredientIcons,
+  prepareIngredientIconJobs,
+  retryIngredientIconJobs,
+} from "./ingredient-icon-jobs";
 import { findAvailableRecipeSource, lockMenuReservations } from "./menu-reservation";
 import { DEFAULT_OPENAI_MODEL, OpenAIRecipeClient, OpenAIRecipeError } from "./openai-recipe";
 import {
@@ -38,8 +46,9 @@ const clearLease = { leaseToken: null, leaseUntil: null };
 type Lease = DailyPuzzleAuthoring & { leaseToken: string };
 type JobUpdate = Partial<Pick<DailyPuzzleAuthoring,
   "recipe" | "startBody" | "providerRequestId" | "failure" | "status" | "nextCheckAt"
+  | "targetImageUrl" | "ingredientIconJobs"
 >>;
-type StageResult = { update: JobUpdate } | { imageUrl: string; generationModelId: string | null };
+type StageResult = { update: JobUpdate } | { imageUrl: string; ingredientIcons?: Record<string, string> };
 type AuthoringStatus =
   | { date: string; status: "pending" }
   | { date: string; status: "failed"; reason: AuthoringFailure }
@@ -127,6 +136,7 @@ async function claimStage(database: FoodleDatabase, date: string, today: string)
         puzzleDate: date,
         openaiModel: process.env.OPENAI_MODEL?.trim() || DEFAULT_OPENAI_MODEL,
         generationModel: process.env.LEESFIELD_MODEL?.trim() || DEFAULT_LEESFIELD_MODEL,
+        pixelModel: process.env.LEESFIELD_PIXEL_MODEL?.trim() || DEFAULT_LEESFIELD_PIXEL_MODEL,
         generationSeed: randomInt(0, 2_147_483_648),
         generationOutput: DEFAULT_IMAGE_OUTPUT,
         deadlineAt: dbAfter(deadlineMs),
@@ -183,19 +193,49 @@ function failed(reason: AuthoringFailure): StageResult {
   return { update: { status: "failed", failure: reason } };
 }
 
+function pixelModelFor(job: DailyPuzzleAuthoring) {
+  // Existing queued jobs have no pixel model. Non-pool sources retain their slot contract.
+  return job.recipeSource?.mode === "ingredient-pool" || job.recipe?.publicData.ingredientPool
+    ? job.pixelModel
+    : null;
+}
+
 async function runStage(
+  database: FoodleDatabase,
   job: Lease,
   openai: OpenAIRecipeClient,
   signal: AbortSignal,
 ): Promise<StageResult> {
   try {
+    const pixelModel = pixelModelFor(job);
     if (!job.recipe) {
       if (!job.recipeSource) throw new Error("Missing stored authoring recipe source.");
-      const recipe = await openai.create(job.openaiModel, job.puzzleDate, job.recipeSource, signal);
+      const catalog = pixelModel && job.recipeSource.slots.some(({ answer }) => answer.ingredientKey !== undefined)
+        ? await loadIngredientCatalog(database)
+        : undefined;
+      const recipe = await openai.create(
+        job.openaiModel, job.puzzleDate, job.recipeSource, signal, pixelModel !== null, catalog,
+      );
       return { update: { recipe } };
     }
 
     const provider = new Leesfield();
+    if (pixelModel && job.targetImageUrl) {
+      if (!job.ingredientIconJobs) {
+        const ingredientIconJobs = await prepareIngredientIconJobs(
+          database, provider, pixelModel, job.generationSeed, job.recipe, signal,
+        );
+        return ingredientIconJobs ? { update: { ingredientIconJobs } } : failed("ingredient_icons_invalid");
+      }
+      if (job.ingredientIconJobs.every((icon) => icon.imageUrl)) {
+        const ingredientIcons = completedIngredientIcons(job.recipe, job.ingredientIconJobs);
+        return ingredientIcons
+          ? { imageUrl: job.targetImageUrl, ingredientIcons }
+          : failed("ingredient_icons_invalid");
+      }
+      return { update: await advanceIngredientIconJobs(database, provider, pixelModel, job.ingredientIconJobs, signal) };
+    }
+
     if (!job.startBody) {
       const input = await provider.prepare(job.generationModel, {
         ...job.generationOutput,
@@ -220,11 +260,7 @@ async function runStage(
 
     const image = await provider.inspect(job.providerRequestId, signal);
     if (image.status === "ready") {
-      // The saved request body is the source of truth for the model used by the target image.
-      const generationModelId = job.recipe.basePromptEn == null
-        ? null
-        : (JSON.parse(job.startBody) as LeesfieldImageInput).model;
-      return { imageUrl: image.imageUrl, generationModelId };
+      return pixelModel ? { update: { targetImageUrl: image.imageUrl } } : { imageUrl: image.imageUrl };
     }
     if (image.status === "pending") {
       return { update: { nextCheckAt: new Date(Date.now() + LEESFIELD_POLL_INTERVAL_MS) } };
@@ -255,7 +291,11 @@ async function saveStage(database: FoodleDatabase, lease: Lease, result: StageRe
     if (updated) return summarize(updated);
   } else {
     const { recipe } = lease;
-    if (!recipe) throw new Error("Missing stored authoring recipe.");
+    if (!recipe || !lease.startBody) throw new Error("Missing stored authoring recipe or photo request.");
+    // The saved request pins the model used to generate the photo, independent of the pixel model.
+    const generationModelId = recipe.basePromptEn == null
+      ? null
+      : (JSON.parse(lease.startBody) as LeesfieldImageInput).model;
 
     const completed = await database.transaction(async (tx) => {
       // Fence the writer before inserting any game data. The job and draft commit together.
@@ -264,12 +304,19 @@ async function saveStage(database: FoodleDatabase, lease: Lease, result: StageRe
       if (!owner) return undefined;
 
       const [draft] = await tx.insert(dailyPuzzles).values({
-        ...recipe,
+        answerRecipe: recipe.answerRecipe,
+        optionPrompts: recipe.optionPrompts,
+        generationPrompt: recipe.generationPrompt,
+        basePromptEn: recipe.basePromptEn,
+        fixedFoodTagsEn: recipe.fixedFoodTagsEn,
+        publicData: result.ingredientIcons
+          ? { ...recipe.publicData, ingredientIcons: result.ingredientIcons }
+          : recipe.publicData,
         puzzleDate: lease.puzzleDate,
         targetImageUrl: result.imageUrl,
         internalMenuName: recipe.answerRecipe.title,
         generationModel: lease.generationModel,
-        generationModelId: result.generationModelId,
+        generationModelId,
         generationSeed: lease.generationSeed,
         generationOutput: lease.generationOutput,
       }).onConflictDoNothing({ target: dailyPuzzles.puzzleDate }).returning({ id: dailyPuzzles.id });
@@ -297,7 +344,7 @@ export async function advancePuzzleAuthoring(
   const targetDate = requiredDate(date ?? defaultAuthoringDate(now));
   const claim = await claimStage(database, targetDate, toKstDate(now));
   if ("summary" in claim) return claim.summary;
-  const result = await runStage(claim.lease, openai, AbortSignal.timeout(claim.timeoutMs));
+  const result = await runStage(database, claim.lease, openai, AbortSignal.timeout(claim.timeoutMs));
   return saveStage(database, claim.lease, result);
 }
 
@@ -310,14 +357,19 @@ export async function retryPuzzleAuthoring(database: FoodleDatabase, input: stri
     if (!job) throw new AuthoringInputError("draft_unavailable");
     if (job.status !== "failed") return summarize(job);
 
-    const confirmedFailure = job.failure === "leesfield_failed" || job.failure === "leesfield_url";
+    const confirmedPhotoFailure = !job.targetImageUrl
+      && (job.failure === "leesfield_failed" || job.failure === "leesfield_url");
+    const ingredientIconJobs = job.pixelModel && job.ingredientIconJobs
+      ? await retryIngredientIconJobs(tx, job.pixelModel, job.ingredientIconJobs)
+      : job.ingredientIconJobs;
     const [updated] = await tx.update(jobs).set({
       failure: null,
       status: "pending",
       deadlineAt: dbAfter(deadlineMs),
       nextCheckAt: dbAfter(0),
       // A lost/ambiguous response keeps its exact key, body and any known provider ID.
-      ...(confirmedFailure ? { generationId: randomUUID(), providerRequestId: null } : {}),
+      ...(confirmedPhotoFailure ? { generationId: randomUUID(), providerRequestId: null } : {}),
+      ingredientIconJobs,
     }).where(jobFilter(date)).returning();
     return summarize(updated);
   });
@@ -358,6 +410,8 @@ export async function rejectPuzzleAuthoring(
       recipeSource: null,
       startBody: null,
       providerRequestId: null,
+      targetImageUrl: null,
+      ingredientIconJobs: null,
       generationId: randomUUID(),
       generationSeed: randomInt(0, 2_147_483_648),
       deadlineAt: dbAfter(deadlineMs),
@@ -366,7 +420,7 @@ export async function rejectPuzzleAuthoring(
         puzzleId: draft.id,
         targetImageUrl: draft.targetImageUrl,
         providerRequestId: job.providerRequestId,
-        recipe: job.recipe,
+        recipe: { ...job.recipe, publicData: draft.publicData },
         ...(job.recipeSource ? { recipeSource: job.recipeSource } : {}),
         reason,
         rejectedAt: now.toISOString(),
@@ -390,6 +444,11 @@ export async function inspectPuzzleAuthoring(database: FoodleDatabase, input: st
     ...clue,
     status: puzzle.status,
     answer: puzzle.answerRecipe,
+    ...(puzzle.publicData.ingredientIcons
+      ? { answerIngredients: publicPuzzleRecipe(puzzle.publicData, puzzle.answerRecipe).slots.map(({ optionId, optionLabel }) => ({
+        id: optionId, label: optionLabel,
+      })) }
+      : {}),
     foodTags: puzzle.optionPrompts,
     generationPrompt: puzzle.generationPrompt,
     providerRequestId: job.providerRequestId,
@@ -416,7 +475,8 @@ export async function publishPuzzleAuthoring(
     if (date < toKstDate(now)) throw new AuthoringInputError("past_date");
 
     const assetHost = process.env.LEESFIELD_ASSET_HOST || DEFAULT_LEESFIELD_ASSET_HOST;
-    if (!isLeesfieldAssetUrl(puzzle.targetImageUrl, assetHost)) {
+    if (!isLeesfieldAssetUrl(puzzle.targetImageUrl, assetHost) ||
+      (pixelModelFor(job) && !hasSealedIngredientIcons(job, puzzle))) {
       throw new AuthoringInputError("draft_unavailable");
     }
     await tx.update(dailyPuzzles).set({ status: "published", updatedAt: dbAfter(0) })
@@ -424,5 +484,21 @@ export async function publishPuzzleAuthoring(
     await tx.update(jobs).set({ status: "published", reviewEvidence: review.data, reviewedAt: dbAfter(0) })
       .where(jobFilter(date));
     return summarizePuzzle({ ...puzzle, status: "published" }, true);
+  });
+}
+
+function hasSealedIngredientIcons(job: DailyPuzzleAuthoring, puzzle: DailyPuzzle) {
+  if (!job.recipe || job.targetImageUrl !== puzzle.targetImageUrl) return false;
+  const sealed = completedIngredientIcons(job.recipe, job.ingredientIconJobs);
+  const { ingredientIcons, ingredientPool } = puzzle.publicData;
+  const recipePool = job.recipe.publicData.ingredientPool;
+  if (!sealed || !ingredientIcons || !Array.isArray(ingredientPool) || !recipePool ||
+    Object.keys(ingredientIcons).length !== recipePool.length || ingredientPool.length !== recipePool.length) {
+    return false;
+  }
+  return recipePool.every(({ id, slotId, optionId }, index) => {
+    const actual = ingredientPool[index];
+    return actual?.id === id && actual.slotId === slotId && actual.optionId === optionId &&
+      ingredientIcons[id] === sealed[id];
   });
 }

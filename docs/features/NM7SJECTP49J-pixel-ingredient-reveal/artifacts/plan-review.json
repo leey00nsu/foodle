@@ -1,0 +1,9 @@
+{
+  "executor": "subagent",
+  "reviewer": "01a226df-91e6-7020-be43-d08e4a94a6c0",
+  "decision": "changes_requested",
+  "reviewRound": 1,
+  "specHash": "e1f72dbcdd366298da71a3086530ab1c2a1f2ef4afb4d16ef7191ef103baba34",
+  "planHash": "726d0724e65ce4afe52a7e5772469e51e83f62efdfb3133f0471170374d5338b",
+  "review": "changes_requested. Audit initial, pending, failure, replay, reload, final and cross-cookie, including URL and a11y label. Save each exact body/key before accepting provider response. Exercise partial restart and block early publication. Test four columns, nearest-neighbor, loading/error and reduced motion.\n"
+}

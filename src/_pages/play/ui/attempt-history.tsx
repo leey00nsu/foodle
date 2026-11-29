@@ -1,18 +1,25 @@
-import { Check, History, X } from "reicon-react";
+import { History } from "reicon-react";
 import { useState } from "react";
 
 import type { CookResult, DailyPuzzle } from "@/entities/puzzle";
 import { FoodleButton } from "@/shared/ui/foodle-button";
 
 import { DishImage } from "@/shared/ui/dish-image";
+import { IngredientSprite } from "@/shared/ui/ingredient-sprite";
+import { ScoreMark } from "@/shared/ui/score-mark";
 import { Reveal } from "./play-motion";
 
 function ingredientResults(puzzle: DailyPuzzle, attempt: CookResult) {
-  return attempt.slots.map(({ optionId, correct }) => ({
-    id: optionId,
-    label: puzzle.ingredients?.find(({ id }) => id === optionId)?.label ?? "재료",
-    correct,
-  }));
+  const ingredients = new Map(puzzle.ingredients?.map((ingredient) => [ingredient.id, ingredient]));
+  return attempt.slots.map(({ optionId, label, correct }) => {
+    const ingredient = ingredients.get(optionId);
+    return {
+      id: optionId,
+      label: label ?? (ingredient && "label" in ingredient ? ingredient.label : "재료"),
+      iconUrl: ingredient && "iconUrl" in ingredient ? ingredient.iconUrl : undefined,
+      correct,
+    };
+  });
 }
 
 function Marks({ attempt, puzzle }: { attempt: CookResult; puzzle: DailyPuzzle }) {
@@ -27,10 +34,7 @@ function Marks({ attempt, puzzle }: { attempt: CookResult; puzzle: DailyPuzzle }
   return (
     <span className="foodle-attempt-marks">
       {marks.map(({ id, label, correct }) => (
-        <span className="foodle-mark" key={id} data-correct={correct}>
-          {correct ? <Check weight="Filled" aria-hidden="true" /> : <X weight="Filled" aria-hidden="true" />}
-          <span className="sr-only">{label} {correct ? "맞힘" : "틀림"}</span>
-        </span>
+        <ScoreMark key={id} correct={Boolean(correct)} label={label + (correct ? " 맞힘" : " 틀림")} />
       ))}
     </span>
   );
@@ -39,10 +43,13 @@ function Marks({ attempt, puzzle }: { attempt: CookResult; puzzle: DailyPuzzle }
 function IngredientFeedback({ puzzle, attempt }: { puzzle: DailyPuzzle; attempt: CookResult }) {
   return (
     <ul className="foodle-feedback foodle-ingredient-feedback" aria-label="선택한 재료 채점">
-      {ingredientResults(puzzle, attempt).map(({ id, label, correct }) => (
+      {ingredientResults(puzzle, attempt).map(({ id, label, iconUrl, correct }, index) => (
         <li key={id} data-correct={correct}>
-          <span>{label}</span>
-          <small>{correct ? "맞힘" : "틀림"}</small>
+          <Reveal className="foodle-feedback-identity" order={index}>
+            {iconUrl && <IngredientSprite url={iconUrl} />}
+            <span>{label}</span>
+          </Reveal>
+          <ScoreMark correct={correct} label={correct ? "맞힘" : "틀림"} />
         </li>
       ))}
     </ul>
@@ -71,7 +78,7 @@ export function AttemptComparison({ attempt, puzzle, order }: { attempt: CookRes
             return (
               <div key={slot.id} data-correct={result.correct}>
                 <dt>{slot.label}</dt>
-                <dd>{option?.label ?? result.optionId} <small>{result.correct ? "맞힘" : "틀림"}</small></dd>
+                <dd>{option?.label ?? result.optionId} <ScoreMark correct={result.correct} label={result.correct ? "맞힘" : "틀림"} /></dd>
               </div>
             );
           })}

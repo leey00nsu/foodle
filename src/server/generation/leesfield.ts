@@ -4,7 +4,9 @@ import {
   DEFAULT_LEESFIELD_ASSET_HOST,
   DEFAULT_LEESFIELD_BASE_URL,
   isLeesfieldAssetUrl,
+  isLeesfieldPixelAssetUrl,
   type LeesfieldImageInput,
+  type LeesfieldPixelParams,
 } from "./image-profile";
 
 const generationPath = "/api/external/generations";
@@ -29,8 +31,8 @@ const imageStatus = imageGeneration.extend({
 });
 const image = z.object({ url: z.unknown() });
 
-type Parameters = LeesfieldImageInput["dynamicParams"];
-type ParameterValue = Parameters[keyof Parameters];
+type PhotoParams = LeesfieldImageInput["dynamicParams"];
+type ParameterValue = PhotoParams[keyof PhotoParams];
 
 type ImageInspection =
   | { status: "pending" }
@@ -139,28 +141,42 @@ export class Leesfield {
     }
   }
 
-  async prepare(modelKey: string, dynamicParams: Parameters, signal: AbortSignal): Promise<LeesfieldImageInput> {
+  private async resolveModel(modelKey: string, signal: AbortSignal) {
     const query = new URLSearchParams({ type: "image", q: modelKey });
     const catalog = modelList.safeParse(await this.request(`${modelsPath}?${query}`, signal));
     if (!catalog.success) throw new LeesfieldError();
 
-    return this.prepareById(catalog.data.items[0].id, dynamicParams, signal);
+    return catalog.data.items[0].id;
   }
 
-  async prepareById(model: string, dynamicParams: Parameters, signal: AbortSignal): Promise<LeesfieldImageInput> {
+  async prepare(modelKey: string, dynamicParams: PhotoParams, signal: AbortSignal): Promise<LeesfieldImageInput> {
+    return this.prepareById(await this.resolveModel(modelKey, signal), dynamicParams, signal);
+  }
+
+  async prepareById(model: string, dynamicParams: PhotoParams, signal: AbortSignal): Promise<LeesfieldImageInput> {
+    const [input] = await this.prepareInputs(model, [dynamicParams], signal);
+    return input;
+  }
+
+  async preparePixelIcons(modelKey: string, params: LeesfieldPixelParams[], signal: AbortSignal) {
+    return this.prepareInputs(await this.resolveModel(modelKey, signal), params, signal);
+  }
+
+  private async prepareInputs<T extends LeesfieldPixelParams>(model: string, params: T[], signal: AbortSignal) {
     const schema = schemaResponse.safeParse(
       await this.request(`${modelsPath}/${encodeURIComponent(model)}/schema`, signal),
     );
     if (!schema.success || schema.data.model.id !== model) throw new LeesfieldError();
 
     const { properties, required } = schema.data.inputSchema;
-    if (!Number.isInteger(dynamicParams.seed) ||
-      Object.entries(dynamicParams).some(([key, value]) => !acceptsValue(properties[key], value)) ||
-      required.some((key) => !Object.hasOwn(dynamicParams, key))) {
-      throw new LeesfieldError();
-    }
-
-    return { type: "image", model, dynamicParams };
+    return params.map((dynamicParams) => {
+      if (!Number.isInteger(dynamicParams.seed) ||
+        Object.entries(dynamicParams).some(([key, value]) => !acceptsValue(properties[key], value)) ||
+        required.some((key) => !Object.hasOwn(dynamicParams, key))) {
+        throw new LeesfieldError();
+      }
+      return { type: "image" as const, model, dynamicParams };
+    });
   }
 
   async start(body: string, generationId: string, signal: AbortSignal) {
@@ -180,7 +196,7 @@ export class Leesfield {
     return result.status === "failed" ? { status: "failed" as const } : result;
   }
 
-  async inspect(requestId: string, signal: AbortSignal): Promise<ImageInspection> {
+  async inspect(requestId: string, signal: AbortSignal, pixel = false): Promise<ImageInspection> {
     const status = imageStatus.safeParse(
       await this.request(`${generationPath}/${encodeURIComponent(requestId)}`, signal),
     );
@@ -192,9 +208,10 @@ export class Leesfield {
     }
     if (status.data.status !== "completed") return { status: "pending" };
 
+    const isAssetUrl = pixel ? isLeesfieldPixelAssetUrl : isLeesfieldAssetUrl;
     for (const output of status.data.result?.images ?? []) {
       const parsed = image.safeParse(output);
-      if (parsed.success && isLeesfieldAssetUrl(parsed.data.url, this.assetHost)) {
+      if (parsed.success && isAssetUrl(parsed.data.url, this.assetHost)) {
         return { status: "ready", imageUrl: parsed.data.url };
       }
     }

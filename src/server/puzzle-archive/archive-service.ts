@@ -68,11 +68,18 @@ export async function getArchiveDetail(
     if (!leaderboard) return null;
     const { registeredCount, entries, myEntry } = leaderboard;
     const { title, slots } = publicPuzzleRecipe(dish.publicData, dish.answerRecipe);
+    const { ingredientIcons } = dish.publicData;
+    const ingredientIconUrls = ingredientIcons && slots.map(({ optionId }) => {
+      const url = ingredientIcons[optionId];
+      if (!url) throw new Error("Pixel ingredient has no matching icon.");
+      return url;
+    });
     return {
       date,
       title,
       imageUrl: dish.imageUrl,
       ingredientLabels: slots.map(({ optionLabel }) => optionLabel),
+      ...(ingredientIconUrls && { ingredientIconUrls }),
       leaderboard: { registeredCount, entries, myEntry },
     };
   }, { isolationLevel: "repeatable read", accessMode: "read only" });

@@ -7,6 +7,7 @@ import type { ArchiveDetail } from "@/entities/puzzle";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/shared/ui/dialog";
 import { DishImage } from "@/shared/ui/dish-image";
 import { FoodleButton } from "@/shared/ui/foodle-button";
+import { IngredientSprite } from "@/shared/ui/ingredient-sprite";
 import { LeaderboardTable } from "@/widgets/leaderboard-table";
 
 type ArchiveState =
@@ -78,9 +79,15 @@ export function ArchiveDialog({ date, label, open, onOpenChange, returnFocus }: 
               <DishImage src={state.detail.imageUrl} alt={state.detail.title + " 목표 사진"} priority />
               {state.detail.ingredientLabels.length > 0 && (
                 <ul className="archive-dialog-ingredients" role="list" aria-label="정답 재료">
-                  {state.detail.ingredientLabels.map((label, index) => (
-                    <li className="archive-dialog-ingredient" key={index}>{label}</li>
-                  ))}
+                  {state.detail.ingredientLabels.map((label, index) => {
+                    const url = state.detail.ingredientIconUrls?.[index];
+                    return (
+                      <li className="archive-dialog-ingredient" key={index}>
+                        {url && <IngredientSprite url={url} />}
+                        <span>{label}</span>
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
             </div>

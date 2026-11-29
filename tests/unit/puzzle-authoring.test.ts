@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { CookSelection } from "@/entities/puzzle";
+import { ingredientIconKey } from "@/server/authoring/ingredient-icon-key";
 import { authoringDateSchema, defaultAuthoringDate, parseAuthoredRecipe } from "@/server/authoring/recipe-contract";
 import { OpenAIRecipeClient, readOpenAIRecipe } from "@/server/authoring/openai-recipe";
 import { groundedRecipeSources } from "@/server/authoring/recipe-sources";
@@ -13,12 +14,20 @@ import {
   authoredAnswerPrompt,
   authoredPayload,
   authoredSource,
+  canonicalKimchiPayload,
   completedRecipe,
   threeSlotPayload,
   threeSlotSource,
 } from "../fixtures/authored-puzzle";
 
 describe("authored daily puzzle", () => {
+  it("shares a cache identity for spelling variants while keeping distinct ingredients separate", () => {
+    expect(ingredientIconKey(" 계 란 ")).toBe(ingredientIconKey("달걀"));
+    expect(ingredientIconKey("표고 버섯")).toBe(ingredientIconKey("표고"));
+    expect(ingredientIconKey("대파".normalize("NFD"))).toBe(ingredientIconKey("대파"));
+    expect(new Set(["대파", "쪽파", "부추"].map(ingredientIconKey)).size).toBe(3);
+  });
+
   it("normalizes tags and derives public IDs independently of the answers", () => {
     const input = structuredClone(authoredPayload);
     const firstAnswer = input.slots[0].answerIndex;
@@ -120,11 +129,58 @@ describe("authored daily puzzle", () => {
       const tags = Object.fromEntries(source.slots.map(({ answer }, index) => [index, { answer: answer.foodTag }]));
       expect(source.mode, source.id).toBe("ingredient-pool");
       expect(source.slots, source.id).toHaveLength(3);
+      const ingredientKeys = source.slots.map(({ answer }) => answer.ingredientKey);
+      expect(ingredientKeys, source.id).toEqual(Array(3).fill(expect.stringMatching(/^[a-z]+(-[a-z0-9]+)*$/)));
+      expect(new Set(ingredientKeys).size, source.id).toBe(3);
       expect(source.fixedFoodTagsEn, source.id).toHaveLength(2);
       expect(source.basePromptEn, source.id).toMatch(/, warm wooden tabletop, even neutral lighting$/);
       expect(composeFoodTagPrompt(slots, choices, tags, source.basePromptEn, source.fixedFoodTagsEn), source.id)
         .toBe([...source.slots.map(({ answer }) => answer.foodTag), ...source.fixedFoodTagsEn!, source.basePromptEn]
           .join(", "));
+    }
+  });
+
+  it("requires twelve registered keys and preserves the fixed keys, photo tags and roles", () => {
+    const source = groundedRecipeSources.find(({ id }) => id === "kimchi-jjigae")!;
+    const input = canonicalKimchiPayload(source);
+    const catalog = [
+      ["napa-cabbage-kimchi", "배추김치", "red napa kimchi leaf"],
+      ["napa-cabbage", "배추", "pale napa cabbage head"],
+      ["mustard-leaf-kimchi", "갓김치", "red mustard kimchi leaf"],
+      ["cabbage", "양배추", "round green cabbage head"],
+      ["pork-belly", "삼겹살", "pork belly slice"],
+      ["pork-shoulder", "돼지목살", "marbled pork shoulder steak"],
+      ["fish-cake", "어묵", "folded fish cake sheet"],
+      ["sausage", "소시지", "curved pork sausage"],
+      ["tofu", "두부", "firm white tofu block"],
+      ["egg", "계란", "fried egg"],
+      ["fried-tofu", "유부", "golden fried tofu pocket"],
+      ["soft-tofu", "순두부", "silky tofu curd"],
+    ].map(([key, label, pixelPrompt]) => ({ key, label, pixelPrompt, legacyAliases: [] }));
+    const recipe = parseAuthoredRecipe(input, source, true, catalog)!;
+    const eggId = Object.keys(recipe.ingredientKeys!).find((id) => recipe.ingredientKeys![id] === "egg")!;
+    expect(recipe.ingredientPixelPrompts?.[eggId]).toBe("fried egg");
+    expect(recipe.publicData.slots[2].options[0].label).toBe("계란");
+    expect(recipe.optionPrompts["slot-3"]["option-1"]).toBe("halved egg with golden yolk");
+    expect(recipe.answerRecipe.slots.map(({ optionLabel }) => optionLabel)).toEqual(["배추김치", "삼겹살", "두부"]);
+
+    const duplicate = structuredClone(input);
+    duplicate.slots[1].options[0].ingredientKey = input.slots[0].options[0].ingredientKey;
+    const alias = structuredClone(input);
+    alias.slots[2].options[0].ingredientKey = "달걀";
+    const wrongKey = structuredClone(input);
+    const fixed = wrongKey.slots[0].options[0];
+    [fixed.ingredientKey, wrongKey.slots[0].options[1].ingredientKey] =
+      [wrongKey.slots[0].options[1].ingredientKey, fixed.ingredientKey];
+    const wrongTag = structuredClone(input);
+    wrongTag.slots[0].options[0].foodTag += " on top";
+    const wrongRole = structuredClone(input);
+    wrongRole.slots[0].label = "다른 역할";
+    const extraField = structuredClone(input);
+    Object.assign(extraField.slots[0].options[1], { label: "다른 재료", pixelPrompt: "other ingredient" });
+
+    for (const invalid of [duplicate, alias, wrongKey, wrongTag, wrongRole, extraField]) {
+      expect(parseAuthoredRecipe(invalid, source, true, catalog)).toBeUndefined();
     }
   });
 
@@ -203,7 +259,7 @@ describe("authored daily puzzle", () => {
     expect(slots).toEqual([]);
     expect(ingredients).toHaveLength(12);
     expect(new Set(ingredients!.map(({ id }) => id)).size).toBe(12);
-    expect(new Set(ingredients!.map(({ label }) => label)).size).toBe(12);
+    expect(new Set(ingredients!.map((ingredient) => "label" in ingredient && ingredient.label)).size).toBe(12);
     expect(ingredients).toEqual(pool.map(({ id, slotId, optionId }) => ({
       id: expect.stringMatching(/^[a-f0-9-]{36}$/),
       label: publicData.slots.find((slot) => slot.id === slotId)!.options.find((option) => option.id === optionId)!.label,

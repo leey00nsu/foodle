@@ -1,5 +1,5 @@
 import {
-  ArrowRight, CheckCircle, Clock, HelpCircle, RotateRight, TriangleWarning, X,
+  ArrowRight, Clock, HelpCircle, RotateRight, TriangleWarning, X,
 } from "reicon-react";
 import Image from "next/image";
 import { useRef, type ReactNode, type RefObject } from "react";
@@ -8,6 +8,7 @@ import type { DailyPuzzle } from "@/entities/puzzle";
 import { requiredSelectionCount, type CookFailure } from "@/features/play-puzzle";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/shared/ui/dialog";
 import { FoodleButton } from "@/shared/ui/foodle-button";
+import { ScoreMark } from "@/shared/ui/score-mark";
 
 export function HelpTrigger({ buttonRef, className = "" }: {
   buttonRef: RefObject<HTMLButtonElement | null>;
@@ -37,12 +38,13 @@ export function HelpDialog({ puzzle, open, onOpenChange, onStart, returnFocus, c
   children: ReactNode;
 }) {
   const startButton = useRef<HTMLButtonElement>(null);
+  const pixelMode = puzzle.ingredients?.some((ingredient) => "iconUrl" in ingredient);
   const steps = [
     { title: "요리를 관찰하세요", image: "observe", description: "오늘의 목표 요리 사진을 자세히 살펴보세요." },
     { title: "재료를 선택하세요", image: "choose", description: puzzle.ingredients
-      ? `${puzzle.ingredients.length}개 중 재료 ${requiredSelectionCount(puzzle)}개를 골라요.`
+      ? `${puzzle.ingredients.length}개의 ${pixelMode ? "픽셀 그림" : "재료"} 중 ${requiredSelectionCount(puzzle)}개를 골라요.`
       : "슬롯마다 태그를 하나씩 골라요." },
-    { title: "직접 요리하세요", image: "cook", description: "푸들 셰프가 만든 요리를 목표 사진과 비교해요." },
+    { title: "직접 요리하세요", image: "cook", description: pixelMode ? "요리하면 고른 재료의 이름과 정답 여부가 공개돼요." : "푸들 셰프가 만든 요리를 목표 사진과 비교해요." },
     { title: "정답을 추리하세요", image: "guess", description: puzzle.ingredients
       ? "최대 3회 도전할 수 있어요. 맞힌 재료는 고정되고 틀린 재료는 다시 고를 수 없어요."
       : "최대 3회 도전할 수 있어요. 맞힌 태그는 고정되고 틀린 태그는 바꿀 수 있어요." },
@@ -131,7 +133,7 @@ export function FailureDialog({ failure, open, onDismiss, action, returnFocus }:
           </DialogClose>
         </div>
         {!load && (
-          <p className="foodle-failure-preserved"><CheckCircle weight="Filled" aria-hidden="true" /> 지금까지 고른 재료와 시도 기록을 그대로 이어가요.</p>
+          <p className="foodle-failure-preserved"><ScoreMark correct /> 지금까지 고른 재료와 시도 기록을 그대로 이어가요.</p>
         )}
       </DialogContent>
     </Dialog>

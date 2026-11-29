@@ -10,13 +10,18 @@ import { migrateDatabase } from "../../scripts/migrate";
 import { seedDailyPuzzle } from "../../scripts/seed-data";
 import type { CookSelection, PuzzlePublicData, RecipeAnswer } from "@/entities/puzzle";
 import { advancePuzzleAuthoring, handlePuzzleAuthoringRequest } from "@/server/authoring";
+import { loadIngredientCatalog } from "@/server/authoring/ingredient-catalog";
+import type { IngredientIconJob } from "@/server/authoring/ingredient-icon-jobs";
 import { lockMenuReservations } from "@/server/authoring/menu-reservation";
 import { OpenAIRecipeClient } from "@/server/authoring/openai-recipe";
 import { parseAuthoredRecipe } from "@/server/authoring/recipe-contract";
 import type { GroundedRecipeSource } from "@/server/authoring/recipe-sources";
 import { createDatabase } from "@/server/db/client";
 import { baseImagePrompt } from "@/server/generation/food-tag-prompt";
-import { DEFAULT_IMAGE_OUTPUT, DEFAULT_LEESFIELD_MODEL } from "@/server/generation/image-profile";
+import {
+  DEFAULT_IMAGE_OUTPUT, DEFAULT_LEESFIELD_MODEL, DEFAULT_LEESFIELD_PIXEL_MODEL,
+} from "@/server/generation/image-profile";
+import { ingredientLabels } from "@/server/public-puzzle-slots";
 import { handleCookRequest, handleCookStatus } from "@/server/play/cook-http";
 import { getCookStatus, getTodayPuzzle, submitCook } from "@/server/play/game-service";
 import { handleTodayPuzzleRequest } from "@/server/play/today-http";
@@ -24,12 +29,15 @@ import {
   authoredAnswerPrompt,
   authoredPayload,
   authoredSource,
+  canonicalKimchiPayload,
   completedRecipe,
   threeSlotPayload,
   threeSlotSource,
 } from "../fixtures/authored-puzzle";
 import { viggleModelId } from "../fixtures/viggle-schema";
-import { fakeApiKey, fakeAssetHost, imageUrlFor, startFakeLeesfield } from "./fake-leesfield";
+import {
+  alternatePixelModelKey, fakeApiKey, fakeAssetHost, imageUrlFor, pixelModelId, startFakeLeesfield,
+} from "./fake-leesfield";
 import { applyLegacyMigrations } from "./migration-fixture";
 
 const { sourceCatalog } = vi.hoisted(() => ({ sourceCatalog: [] as GroundedRecipeSource[] }));
@@ -40,6 +48,35 @@ const openaiKey = "openai-integration-only";
 const now = new Date("2032-06-10T03:00:00.000Z");
 const basePromptEn = baseImagePrompt("white ceramic bowl");
 const contextualSource = { ...authoredSource, basePromptEn };
+const pixelPrompts = [
+  ["white rice mound", "thin noodle", "crusty bread", "boiled potato"],
+  ["grilled chicken slice", "pork slice", "pink shrimp", "thin beef slice"],
+  ["zucchini round", "bean sprout", "cucumber round", "spinach leaf"],
+];
+const pixelSource: GroundedRecipeSource = {
+  ...threeSlotSource,
+  mode: "ingredient-pool",
+  slots: threeSlotSource.slots.map((slot, group) => ({
+    ...slot,
+    answer: {
+      ...slot.answer,
+      label: `먹기 좋게 준비한 ${slot.answer.label}`,
+      pixel: { shortLabel: slot.answer.label, pixelPrompt: pixelPrompts[group][threeSlotPayload.slots[group].answerIndex] },
+    },
+  })),
+};
+const pixelPayload = {
+  menuName: threeSlotPayload.menuName,
+  slots: threeSlotPayload.slots.map((slot, group) => ({
+    ...slot,
+    options: slot.options.map((option, index) => ({
+      ...option,
+      label: index === slot.answerIndex ? pixelSource.slots[group].answer.label : option.label,
+      shortLabel: option.label,
+      pixelPrompt: group === 0 && index === 1 ? "thin noodles" : pixelPrompts[group][index],
+    })),
+  })),
+};
 const alternateSelections = parseAuthoredRecipe(authoredPayload)!.answerRecipe.slots.map(({ slotId, optionId }) => ({
   slotId,
   optionId: slotId === "slot-4" ? "option-4" : optionId,
@@ -123,7 +160,9 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  await testDb.pool.query("truncate daily_puzzle_authoring, daily_puzzles, generation_limit_buckets cascade");
+  await testDb.pool.query(`
+    truncate daily_puzzle_authoring, daily_puzzles, generation_limit_buckets, ingredient_icon_cache cascade
+  `);
   sourceCatalog.splice(0, sourceCatalog.length, authoredSource);
   provider.setCatalogModelId(viggleModelId);
   vi.stubEnv("FOODLE_AUTHORING_SECRET", secret);
@@ -133,11 +172,13 @@ beforeEach(async () => {
   vi.stubEnv("LEESFIELD_BASE_URL", provider.url);
   vi.stubEnv("LEESFIELD_ASSET_HOST", fakeAssetHost);
   vi.stubEnv("LEESFIELD_MODEL", DEFAULT_LEESFIELD_MODEL);
+  vi.stubEnv("LEESFIELD_PIXEL_MODEL", "");
   openaiResponse = completedRecipe();
 });
 
 afterEach(() => {
   openaiHold = undefined;
+  vi.useRealTimers();
   vi.unstubAllEnvs();
 });
 
@@ -149,23 +190,23 @@ function request(date?: string, authorization: string | null = `Bearer ${secret}
   }), testDb.db, now, openai);
 }
 
-function advance(date: string) {
-  return advancePuzzleAuthoring(testDb.db, date, now, openai);
+function advance(date: string, database = testDb.db) {
+  return advancePuzzleAuthoring(database, date, now, openai);
 }
 
-async function jobFor(date: string) {
-  const { rows } = await testDb.pool.query("select * from daily_puzzle_authoring where puzzle_date = $1", [date]);
+async function jobFor(date: string, pool = testDb.pool) {
+  const { rows } = await pool.query("select * from daily_puzzle_authoring where puzzle_date = $1", [date]);
   expect(rows).toHaveLength(1);
   return rows[0];
 }
 
-async function makeDue(date: string, expireLease = false) {
-  await testDb.pool.query(`update daily_puzzle_authoring set next_check_at = now() - interval '1 second'
+async function makeDue(date: string, expireLease = false, pool = testDb.pool) {
+  await pool.query(`update daily_puzzle_authoring set next_check_at = now() - interval '1 second'
     ${expireLease ? ", lease_until = now() - interval '1 second'" : ""} where puzzle_date = $1`, [date]);
 }
 
-async function puzzleRows(date: string) {
-  return (await testDb.pool.query("select * from daily_puzzles where puzzle_date = $1", [date])).rows;
+async function puzzleRows(date: string, pool = testDb.pool) {
+  return (await pool.query("select * from daily_puzzles where puzzle_date = $1", [date])).rows;
 }
 
 async function prepare(date: string) {
@@ -173,11 +214,70 @@ async function prepare(date: string) {
   await advance(date);
 }
 
-async function submittedJob(date: string) {
-  const row = await jobFor(date);
+async function submittedJob(date: string, pool = testDb.pool) {
+  const row = await jobFor(date, pool);
   const job = provider.jobs.get(row.generation_id);
   if (!job) throw new Error("Missing fake Leesfield job");
   return job;
+}
+
+function pixelMenu(menuName: string) {
+  return {
+    source: { ...pixelSource, id: menuName, menuName, aliases: [] },
+    payload: { ...structuredClone(pixelPayload), menuName },
+  };
+}
+
+async function preparePixelPhoto(
+  date: string,
+  { source, payload }: { source: GroundedRecipeSource; payload: unknown } = { source: pixelSource, payload: pixelPayload },
+  model = DEFAULT_LEESFIELD_PIXEL_MODEL,
+  connection = testDb,
+) {
+  sourceCatalog[0] = source;
+  openaiResponse = completedRecipe(payload);
+  vi.stubEnv("LEESFIELD_PIXEL_MODEL", model);
+  await advance(date, connection.db);
+  vi.stubEnv("LEESFIELD_PIXEL_MODEL", "changed-after-queueing");
+  await advance(date, connection.db);
+  await advance(date, connection.db);
+  const photo = await submittedJob(date, connection.pool);
+  photo.status = "completed";
+  photo.result = { images: [{ url: imageUrlFor(photo) }] };
+  await makeDue(date, false, connection.pool);
+  await expect(advance(date, connection.db)).resolves.toMatchObject({ status: "pending" });
+  expect(await puzzleRows(date, connection.pool)).toEqual([]);
+  return photo;
+}
+
+async function preparePixelAuthoring(
+  date: string,
+  menu?: ReturnType<typeof pixelMenu>,
+  model?: string,
+) {
+  const photo = await preparePixelPhoto(date, menu, model);
+  await expect(advance(date)).resolves.toMatchObject({ status: "pending" });
+  return photo;
+}
+
+async function advanceDueIcons(date: string, database = testDb.db) {
+  vi.setSystemTime(Date.now() + 15_000);
+  await makeDue(date);
+  return advancePuzzleAuthoring(database, date, now, openai);
+}
+
+function finishIcon(icon: IngredientIconJob, url?: string) {
+  const imageUrl = url ?? `https://${fakeAssetHost}/cmjwsuzk20002qm2d42ck1x2j/${icon.generationId}-source-png.png`;
+  const job = provider.jobs.get(icon.generationId)!;
+  job.status = "completed";
+  job.result = { images: [{ url: imageUrl }] };
+  return imageUrl;
+}
+
+function publish(date: string) {
+  return runDailyPuzzleCommand(testDb.db, [
+    "publish", date, "--blind", "--reviewer", "독립 검수자", "--attempts", "2", "--evidence", "검수표",
+  ], now);
 }
 
 describe("daily puzzle authoring with local providers and PostgreSQL", () => {
@@ -507,6 +607,11 @@ describe("daily puzzle authoring with local providers and PostgreSQL", () => {
     const startCount = provider.starts.length;
     sourceCatalog[0] = { ...threeSlotSource, mode: "ingredient-pool" };
     openaiResponse = completedRecipe(threeSlotPayload);
+    await testDb.pool.query(`
+      insert into daily_puzzle_authoring
+        (puzzle_date, openai_model, generation_model, generation_seed, generation_output, deadline_at)
+      values ($1, 'legacy-text-model', $2, 123, $3, now() + interval '30 minutes')
+    `, [date, DEFAULT_LEESFIELD_MODEL, DEFAULT_IMAGE_OUTPUT]);
 
     await prepare(date);
     await advance(date);
@@ -1124,7 +1229,9 @@ describe("daily puzzle authoring with local providers and PostgreSQL", () => {
       const originalJobs = await legacy.pool.query("select * from daily_puzzle_authoring order by puzzle_date");
       await migrateDatabase(legacyUrl);
       expect((await legacy.pool.query("select * from daily_puzzle_authoring order by puzzle_date")).rows)
-        .toEqual(originalJobs.rows);
+        .toEqual(originalJobs.rows.map((row) => ({
+          ...row, pixel_model: null, target_image_url: null, ingredient_icon_jobs: null,
+        })));
       expect((await legacy.pool.query("select * from daily_puzzles order by puzzle_date")).rows)
         .toEqual(originalPuzzles.rows.map((row) => ({ ...row, fixed_food_tags_en: null })));
       await expect(getTodayPuzzle(legacy.db, "legacy", new Date("2032-06-11T02:00:00Z"))).resolves.toMatchObject({
@@ -1195,5 +1302,664 @@ describe("daily puzzle authoring with local providers and PostgreSQL", () => {
       await legacy.pool.end();
       await admin.query(`drop database "${legacyName}"`);
     }
+  });
+
+  it("pins the selected source and authors catalog IDs with server-owned labels and prompts", async () => {
+    const { groundedRecipeSources } = await vi.importActual<typeof import("@/server/authoring/recipe-sources")>(
+      "@/server/authoring/recipe-sources",
+    );
+    const catalog = await loadIngredientCatalog(testDb.db);
+    const catalogByKey = new Map(catalog.map((ingredient) => [ingredient.key, ingredient]));
+    expect(catalog.length).toBeGreaterThan(100);
+    for (const { slots } of groundedRecipeSources) {
+      for (const { answer } of slots) expect(catalogByKey.has(answer.ingredientKey!)).toBe(true);
+    }
+    expect(catalogByKey.get("egg")).toMatchObject({ label: "계란", pixelPrompt: "fried egg", legacyAliases: ["달걀"] });
+    expect(catalogByKey.get("fish-cake")?.label).toBe("어묵");
+    expect(["large-green-onion", "scallion", "garlic-chive"].map((key) => {
+      const { label, pixelPrompt } = catalogByKey.get(key)!;
+      return [label, pixelPrompt];
+    })).toEqual([
+      ["대파", "thick hollow green onion stalk"],
+      ["쪽파", "slender scallion with white bulb"],
+      ["부추", "flat dark green garlic chive leaf"],
+    ]);
+    expect(catalogByKey.get("manila-clam")?.legacyAliases).not.toContain("조개");
+    expect(catalogByKey.get("bell-pepper")?.legacyAliases).not.toContain("피망");
+    expect(catalogByKey.get("green-bell-pepper")?.label).toBe("피망");
+
+    const date = "2032-06-11";
+    const source = groundedRecipeSources.find(({ id }) => id === "kimchi-jjigae")!;
+    const payload = canonicalKimchiPayload(source);
+    sourceCatalog[0] = source;
+    openaiResponse = completedRecipe({ ...payload, menuName: "다른 메뉴" });
+    await expect(advance(date)).resolves.toMatchObject({ status: "failed", reason: "openai_invalid" });
+    expect((await jobFor(date)).recipe_source).toEqual(source);
+
+    sourceCatalog[0] = groundedRecipeSources[0];
+    openaiResponse = completedRecipe(payload);
+    await runDailyPuzzleCommand(testDb.db, ["retry", date], now);
+    await expect(advance(date)).resolves.toMatchObject({ status: "pending" });
+
+    const body = JSON.parse(requests.at(-1)!.body);
+    const input = JSON.parse(body.input);
+    const option = body.text.format.schema.properties.slots.items.properties.options.items;
+    expect(option).toEqual({
+      type: "object", required: ["ingredientKey", "foodTag"], additionalProperties: false,
+      properties: { ingredientKey: { type: "string", enum: catalog.map(({ key }) => key) }, foodTag: { type: "string" } },
+    });
+    expect(input.recipe).toEqual({
+      menuName: source.menuName, fixedFoodTagsEn: source.fixedFoodTagsEn,
+      slots: source.slots.map(({ label, answer: { ingredientKey, foodTag } }) => ({ label, answer: { ingredientKey, foodTag } })),
+    });
+    const saved = await jobFor(date);
+    const labels = ingredientLabels(saved.recipe.publicData);
+    expect(new Set(Object.values(saved.recipe.ingredientKeys))).toEqual(new Set(
+      payload.slots.flatMap(({ options }) => options.map(({ ingredientKey }) => ingredientKey)),
+    ));
+    for (const [id, key] of Object.entries<string>(saved.recipe.ingredientKeys)) {
+      const ingredient = catalogByKey.get(key)!;
+      expect(labels.get(id)).toBe(ingredient.label);
+      expect(saved.recipe.ingredientPixelPrompts[id]).toBe(ingredient.pixelPrompt);
+    }
+    expect(saved.recipe.answerRecipe.slots.map(({ optionLabel }: { optionLabel: string }) => optionLabel))
+      .toEqual(["배추김치", "삼겹살", "두부"]);
+  });
+
+  it("imports Unicode cache and sealed snapshot assets exactly and resumes a pending Unicode request", async () => {
+    const { groundedRecipeSources } = await vi.importActual<typeof import("@/server/authoring/recipe-sources")>(
+      "@/server/authoring/recipe-sources",
+    );
+    const source = groundedRecipeSources.find(({ id }) => id === "kimchi-jjigae")!;
+    const date = "2032-06-11";
+    const sealedDate = "2032-06-10";
+    const model = DEFAULT_LEESFIELD_PIXEL_MODEL;
+    const oldPayload = structuredClone(pixelPayload);
+    Object.assign(oldPayload.slots[0].options[1], { shortLabel: "오뎅", pixelPrompt: "fish cake" });
+    const oldRecipe = parseAuthoredRecipe(oldPayload, pixelSource, true)!;
+    const oldLabels = ingredientLabels(oldRecipe.publicData);
+    const snapshot = (ingredientId: string, prompt: string) => {
+      const generationId = randomUUID();
+      return {
+        ingredientId, generationId, providerRequestId: generationId,
+        startBody: JSON.stringify({ type: "image", model: pixelModelId, dynamicParams: { prompt, seed: 123 } }, null, 2),
+        imageUrl: `https://${fakeAssetHost}/generated/${generationId}.png`,
+      };
+    };
+    const oldIcons = [...oldLabels].map(([id, label]) => ({
+      ...snapshot(id, oldRecipe.ingredientPixelPrompts![id]), cacheKey: label === "오뎅" ? "오뎅" : label,
+    }));
+    const oldFishCake = oldIcons.find(({ cacheKey }) => cacheKey === "오뎅")!;
+    const puzzleIcons = Object.fromEntries(oldIcons.map(({ ingredientId, imageUrl }) => [ingredientId, imageUrl]));
+    const photo = `https://${fakeAssetHost}/legacy-photo.png`;
+    const { rows: [oldDraft] } = await testDb.pool.query(`
+      insert into daily_puzzles (puzzle_date, target_image_url, public_data, answer_recipe, internal_menu_name,
+        generation_prompt, generation_seed, generation_model, generation_model_id, generation_output, option_prompts)
+      values ($1, $2, $3, $4, $5, $6, 123, $7, $8, $9, $10) returning *
+    `, [sealedDate, photo, { ...oldRecipe.publicData, ingredientIcons: puzzleIcons }, oldRecipe.answerRecipe,
+      oldRecipe.answerRecipe.title, oldRecipe.generationPrompt, DEFAULT_LEESFIELD_MODEL, viggleModelId,
+      DEFAULT_IMAGE_OUTPUT, oldRecipe.optionPrompts]);
+    await testDb.pool.query(`
+      insert into daily_puzzle_authoring (puzzle_date, status, puzzle_id, provider_request_id, recipe, start_body,
+        target_image_url, ingredient_icon_jobs, openai_model, generation_model, pixel_model, generation_seed,
+        generation_output, deadline_at)
+      values ($1, 'draft', $2, 'legacy-photo', $3, '{}', $4, $5, 'legacy-text-model', $6, $7, 123, $8, now())
+    `, [sealedDate, oldDraft.id, oldRecipe, photo, JSON.stringify(oldIcons), DEFAULT_LEESFIELD_MODEL, model, DEFAULT_IMAGE_OUTPUT]);
+    const oldAuthoring = await jobFor(sealedDate);
+
+    const oldEgg = snapshot("unused", "poached egg");
+    const oldTofu = snapshot("unused", "tofu slice");
+    await testDb.pool.query(`
+      insert into ingredient_icon_cache (pixel_model, ingredient_key, generation_id, start_body, provider_request_id, image_url)
+      values ($1, '달걀', $2, $3, $4, $5), ($1, '두부', $6, $7, $8, null)
+    `, [model, oldEgg.generationId, oldEgg.startBody, oldEgg.providerRequestId, oldEgg.imageUrl,
+      oldTofu.generationId, oldTofu.startBody, oldTofu.providerRequestId]);
+    provider.jobs.set(oldTofu.generationId, {
+      type: "image", requestId: oldTofu.providerRequestId, status: "completed", result: { images: [{ url: oldTofu.imageUrl }] },
+    });
+
+    await preparePixelPhoto(date, { source, payload: canonicalKimchiPayload(source) });
+    const beforeIcons = provider.starts.length;
+    await advance(date);
+    const authored = await jobFor(date);
+    const icons = authored.ingredient_icon_jobs as IngredientIconJob[];
+    const keyed = new Map(icons.map((icon) => [authored.recipe.ingredientKeys[icon.ingredientId], icon]));
+    for (const [key, oldIcon] of [["egg", oldEgg], ["fish-cake", oldFishCake]] as const) {
+      expect(keyed.get(key)).toMatchObject({
+        cacheKey: key, generationId: oldIcon.generationId, startBody: oldIcon.startBody,
+        providerRequestId: oldIcon.providerRequestId, imageUrl: oldIcon.imageUrl,
+      });
+    }
+    expect(keyed.get("tofu")).toMatchObject({
+      cacheKey: "두부", canonicalKey: "tofu", startBody: oldTofu.startBody, providerRequestId: oldTofu.providerRequestId,
+    });
+    expect(JSON.parse(keyed.get("napa-cabbage-kimchi")!.startBody).dynamicParams.prompt)
+      .toContain("red napa kimchi leaf");
+
+    vi.useFakeTimers({ toFake: ["Date"] });
+    for (let batch = 0; batch < 3; batch++) await advanceDueIcons(date);
+    for (const [key, icon] of keyed) {
+      if (!["egg", "fish-cake", "tofu"].includes(key)) finishIcon(icon);
+    }
+    for (let batch = 0; batch < 4; batch++) await advanceDueIcons(date);
+    expect(await publish(date)).toMatchObject({ status: "published" });
+    const [published] = await puzzleRows(date);
+    expect(Object.keys(published.public_data.ingredientIcons)).toHaveLength(12);
+    expect(provider.starts.slice(beforeIcons)).toHaveLength(9);
+    const { rows: cacheRows } = await testDb.pool.query("select * from ingredient_icon_cache where pixel_model = $1", [model]);
+    for (const [key, oldIcon] of [["egg", oldEgg], ["fish-cake", oldFishCake], ["tofu", oldTofu]] as const) {
+      expect(published.public_data.ingredientIcons[keyed.get(key)!.ingredientId]).toBe(oldIcon.imageUrl);
+      expect(cacheRows.find(({ ingredient_key }) => ingredient_key === key)).toMatchObject({
+        generation_id: oldIcon.generationId, start_body: oldIcon.startBody,
+        provider_request_id: oldIcon.providerRequestId, image_url: oldIcon.imageUrl,
+      });
+    }
+    expect(cacheRows.find(({ ingredient_key }) => ingredient_key === "달걀")?.image_url).toBe(oldEgg.imageUrl);
+    expect(cacheRows.find(({ ingredient_key }) => ingredient_key === "두부")?.image_url).toBe(oldTofu.imageUrl);
+    const nextDate = "2032-06-12";
+    const secondSource = { ...source, id: "second-catalog-test", menuName: "두부 김치탕", aliases: [] };
+    const secondPayload = canonicalKimchiPayload(secondSource);
+    secondPayload.slots[2].options[0].foodTag = "thin golden egg ribbons";
+    await preparePixelPhoto(nextDate, { source: secondSource, payload: secondPayload });
+    const beforeReuse = provider.starts.length;
+    vi.stubEnv("LEESFIELD_API_KEY", "");
+    await expect(advance(nextDate)).resolves.toMatchObject({ status: "pending" });
+    await expect(advance(nextDate)).resolves.toMatchObject({ status: "draft" });
+    expect(provider.starts).toHaveLength(beforeReuse);
+    const after = await jobFor(nextDate);
+    const cacheKeysByIngredient = after.recipe.ingredientKeys;
+    for (const { ingredientId, cacheKey, imageUrl } of after.ingredient_icon_jobs as IngredientIconJob[]) {
+      expect(cacheKey).toBe(cacheKeysByIngredient[ingredientId]);
+      expect(imageUrl).toBe(published.public_data.ingredientIcons[keyed.get(cacheKey)!.ingredientId]);
+    }
+
+    expect(await puzzleRows(sealedDate)).toEqual([oldDraft]);
+    expect(await jobFor(sealedDate)).toEqual(oldAuthoring);
+  });
+
+  it("seals and resumes all 12 pixel jobs before exposing a draft, and publishes only the sealed assets", async () => {
+    const date = "2032-06-11";
+    const before = { starts: provider.starts.length, polls: provider.polls.length, openai: requests.length,
+      catalog: provider.catalogQueries.length, schema: provider.schemaCalls.length };
+    const photo = await preparePixelAuthoring(date);
+    const sealed = await jobFor(date);
+    const icons: IngredientIconJob[] = sealed.ingredient_icon_jobs;
+    expect(sealed).toMatchObject({
+      pixel_model: DEFAULT_LEESFIELD_PIXEL_MODEL, recipe_source: pixelSource,
+      target_image_url: imageUrlFor(photo),
+    });
+    expect(provider.catalogQueries.slice(before.catalog)).toEqual([
+      `?type=image&q=${DEFAULT_LEESFIELD_MODEL}`, `?type=image&q=${DEFAULT_LEESFIELD_PIXEL_MODEL}`,
+    ]);
+    expect(provider.schemaCalls.slice(before.schema)).toEqual([
+      `/api/external/models/${viggleModelId}/schema`, `/api/external/models/${pixelModelId}/schema`,
+    ]);
+    expect(provider.starts.slice(before.starts)).toHaveLength(1);
+    expect(icons).toHaveLength(12);
+    expect(new Set(icons.map(({ generationId }) => generationId)).size).toBe(12);
+    expect(icons.map(({ ingredientId }) => ingredientId)).toEqual(
+      sealed.recipe.publicData.ingredientPool.map(({ id }: { id: string }) => id),
+    );
+    expect(Object.values(sealed.recipe.ingredientPixelPrompts).sort()).toEqual(pixelPrompts.flat().sort());
+    for (const { startBody, ingredientId } of icons) {
+      expect(JSON.parse(startBody)).toEqual({
+        type: "image", model: pixelModelId, dynamicParams: {
+          prompt: sealed.recipe.ingredientPixelPrompts[ingredientId],
+          seed: sealed.generation_seed,
+        },
+      });
+    }
+    const responseFormat = JSON.parse(requests[before.openai].body).text.format.schema;
+    expect(responseFormat.properties.slots.items.properties.options.items.required)
+      .toEqual(["label", "foodTag", "shortLabel", "pixelPrompt"]);
+    expect(sealed.recipe.generationPrompt).toBe(`${authoredAnswerPrompt}, ${threeSlotSource.basePromptEn}`);
+    expect(sealed.recipe.answerRecipe.slots.map(({ optionLabel }: { optionLabel: string }) => optionLabel))
+      .toEqual(["흰밥", "소고기", "시금치"]);
+    for (const [index, slot] of pixelPayload.slots.entries()) {
+      expect(Object.values(sealed.recipe.optionPrompts[`slot-${index + 1}`]))
+        .toEqual(slot.options.map(({ foodTag }) => foodTag));
+    }
+
+    provider.nextStart("drop");
+    await Promise.all([advance(date), advance(date)]);
+    const firstBatch = provider.starts.slice(before.starts + 1);
+    expect(firstBatch).toHaveLength(4);
+    const afterLoss: IngredientIconJob[] = (await jobFor(date)).ingredient_icon_jobs;
+    const lost = firstBatch.find(({ key }) => !afterLoss.find((icon) => icon.generationId === key)?.providerRequestId)!;
+    const accepted = provider.jobs.get(lost.key)!;
+    expect(accepted.requestId).toBeTruthy();
+
+    const resumed = createDatabase(isolatedDatabaseUrl(databaseName));
+    try {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      for (let batch = 0; batch < 3; batch++) await advanceDueIcons(date, resumed.db);
+      const pixelStarts = provider.starts.slice(before.starts + 1);
+      expect(pixelStarts).toHaveLength(13);
+      expect(pixelStarts.filter(({ key }) => key === lost.key)).toEqual([lost, lost]);
+      for (const icon of icons) {
+        const match = pixelStarts.filter(({ key }) => key === icon.generationId);
+        expect(match).toHaveLength(icon.generationId === lost.key ? 2 : 1);
+        expect(match.every(({ serialized }) => serialized === icon.startBody)).toBe(true);
+      }
+      const receipts: IngredientIconJob[] = (await jobFor(date)).ingredient_icon_jobs;
+      expect(receipts.map(({ providerRequestId }) => providerRequestId)).toEqual(
+        icons.map(({ generationId }) => provider.jobs.get(generationId)?.requestId),
+      );
+      expect(receipts.find(({ generationId }) => generationId === lost.key)?.providerRequestId)
+        .toBe(accepted.requestId);
+      const delayed = receipts[0];
+      const byId = Object.fromEntries(receipts.slice(1).map((icon) => [icon.ingredientId, finishIcon(icon)]));
+      for (let batch = 0; batch < 3; batch++) await advanceDueIcons(date, resumed.db);
+      const eleven: IngredientIconJob[] = (await jobFor(date)).ingredient_icon_jobs;
+      expect(eleven.filter(({ imageUrl }) => imageUrl)).toHaveLength(11);
+      expect(await puzzleRows(date)).toEqual([]);
+      await expect(publish(date)).rejects.toThrow("draft_unavailable");
+      await expect(runDailyPuzzleCommand(testDb.db, ["hints", date], now)).rejects.toThrow("draft_unavailable");
+
+      byId[delayed.ingredientId] = finishIcon(delayed);
+      await expect(advanceDueIcons(date, resumed.db)).resolves.toMatchObject({ status: "pending" });
+      await expect(advanceDueIcons(date, resumed.db)).resolves.toMatchObject({ status: "draft" });
+      expect(provider.polls.slice(before.polls).filter((id) => id === photo.requestId)).toHaveLength(1);
+      expect(requests.slice(before.openai)).toHaveLength(1);
+      const [draft] = await puzzleRows(date);
+      expect(draft.public_data.ingredientIcons).toEqual(byId);
+      expect(draft.generation_prompt).toBe(sealed.recipe.generationPrompt);
+      expect(draft.generation_model_id).toBe(viggleModelId);
+      expect(await runDailyPuzzleCommand(testDb.db, ["hints", date], now)).toEqual({
+        date, targetImageUrl: imageUrlFor(photo),
+        ingredients: draft.public_data.ingredientPool.map(({ id, slotId, optionId }: {
+          id: string; slotId: string; optionId: string;
+        }) => {
+          const slot = draft.public_data.slots[Number(slotId.replace("slot-", "")) - 1];
+          const option = slot.options[Number(optionId.replace("option-", "")) - 1];
+          return { id, iconUrl: byId[id], labelLength: option.label.length };
+        }),
+      });
+      const operatorAnswer = await runDailyPuzzleCommand(testDb.db, ["answer", date], now);
+      expect(operatorAnswer).toMatchObject({
+        answerIngredients: draft.answer_recipe.slots.map(({ slotId, optionId, optionLabel }: {
+          slotId: string; optionId: string; optionLabel: string;
+        }) => ({
+          id: draft.public_data.ingredientPool.find((entry: { slotId: string; optionId: string }) =>
+            entry.slotId === slotId && entry.optionId === optionId).id,
+          label: optionLabel,
+        })),
+      });
+
+      await testDb.pool.query(`
+        update daily_puzzles set public_data = public_data #- array['ingredientIcons', $2] where id = $1
+      `, [draft.id, delayed.ingredientId]);
+      await expect(publish(date)).rejects.toThrow("draft_unavailable");
+      expect((await puzzleRows(date))[0].status).toBe("draft");
+      await testDb.pool.query("update daily_puzzles set public_data = $2 where id = $1", [draft.id, draft.public_data]);
+      await expect(publish(date)).resolves.toMatchObject({ status: "published", puzzleId: draft.id });
+      const published = await puzzleRows(date);
+      expect(published[0].public_data).toEqual(draft.public_data);
+      await expect(advanceDueIcons(date, resumed.db)).resolves.toMatchObject({ status: "published" });
+      await expect(publish(date)).resolves.toMatchObject({ status: "published" });
+      expect(await puzzleRows(date)).toEqual(published);
+      expect(provider.starts.slice(before.starts + 1)).toEqual(pixelStarts);
+    } finally {
+      await resumed.pool.end();
+    }
+  });
+
+  it("shares aliased icons within and across dates, replays a lost start, and fences a stale poll", async () => {
+    const firstDate = "2032-06-11";
+    const otherDate = "2032-06-12";
+    const laterDate = "2032-06-13";
+    const first = pixelMenu("달걀 비빔밥");
+    const other = pixelMenu("연근 덮밥");
+    const [firstEgg, formerAlias] = first.payload.slots[0].options.filter((_, index) =>
+      index !== first.payload.slots[0].answerIndex);
+    const [otherEgg, lotus] = other.payload.slots[0].options.filter((_, index) =>
+      index !== other.payload.slots[0].answerIndex);
+    Object.assign(firstEgg, { shortLabel: "계란", pixelPrompt: "fried egg" });
+    formerAlias.pixelPrompt = "boiled egg";
+    Object.assign(otherEgg, { shortLabel: "달 걀", pixelPrompt: "poached egg" });
+    Object.assign(lotus, { shortLabel: "연근", pixelPrompt: "lotus root slice" });
+
+    await preparePixelPhoto(firstDate, first);
+    // A stored recipe accepted before canonical label validation can contain both aliases.
+    const { recipe: oldRecipe } = await jobFor(firstDate);
+    oldRecipe.publicData.slots[0].options[first.payload.slots[0].options.indexOf(formerAlias)].label = "달걀";
+    await testDb.pool.query("update daily_puzzle_authoring set recipe = $2 where puzzle_date = $1",
+      [firstDate, oldRecipe]);
+    await expect(advance(firstDate)).resolves.toMatchObject({ status: "pending" });
+    const firstRow = await jobFor(firstDate);
+    const firstIcons: IngredientIconJob[] = firstRow.ingredient_icon_jobs;
+    const eggIcons = firstIcons.filter(({ cacheKey }) => cacheKey === "달걀");
+    expect(eggIcons.map(({ ingredientId }) => ingredientLabels(firstRow.recipe.publicData).get(ingredientId)).sort())
+      .toEqual(["계란", "달걀"]);
+    const egg = eggIcons[0];
+    expect(eggIcons.map(({ generationId }) => generationId)).toEqual([egg.generationId, egg.generationId]);
+    expect(new Set(firstIcons.map(({ generationId }) => generationId)).size).toBe(11);
+
+    await preparePixelAuthoring(otherDate, other);
+    const otherRow = await jobFor(otherDate);
+    const otherIcons: IngredientIconJob[] = otherRow.ingredient_icon_jobs;
+    const otherEggIcon = otherIcons.find(({ cacheKey }) => cacheKey === "달걀")!;
+    expect(otherRow.recipe.ingredientPixelPrompts[otherEggIcon.ingredientId]).toBe("poached egg");
+    expect(otherEggIcon).toMatchObject({ generationId: egg.generationId, startBody: egg.startBody });
+    expect(otherIcons.find(({ cacheKey }) => cacheKey === "연근")?.generationId).not.toBe(egg.generationId);
+    const cacheKeys = new Set(otherIcons.map(({ generationId }) => generationId));
+    expect(firstIcons.every(({ generationId }) => cacheKeys.has(generationId))).toBe(true);
+
+    const starts = provider.starts.length;
+    provider.nextStart("drop");
+    await advance(firstDate);
+    const afterLoss: IngredientIconJob[] = (await jobFor(firstDate)).ingredient_icon_jobs;
+    const lost = provider.starts.slice(starts)
+      .find(({ key }) => !afterLoss.find((icon) => icon.generationId === key)?.providerRequestId)!;
+    const accepted = provider.jobs.get(lost.key)!;
+
+    vi.useFakeTimers({ toFake: ["Date"] });
+    for (let batch = 0; batch < 4; batch++) await advanceDueIcons(otherDate);
+    const submitted: IngredientIconJob[] = (await jobFor(otherDate)).ingredient_icon_jobs;
+    expect(submitted.find(({ generationId }) => generationId === lost.key)?.providerRequestId)
+      .toBe(accepted.requestId);
+    expect(provider.starts.slice(starts).filter(({ key }) => key === lost.key)).toEqual([lost, lost]);
+    expect(provider.starts.slice(starts)).toHaveLength(13);
+    expect(new Set(provider.starts.slice(starts).map(({ key }) => key))).toEqual(cacheKeys);
+
+    const otherUrls = Object.fromEntries(submitted.filter(({ cacheKey }) => cacheKey !== "달걀")
+      .map((icon) => [icon.ingredientId, finishIcon(icon)]));
+    for (let batch = 0; batch < 4; batch++) await advanceDueIcons(otherDate);
+    const eggUrl = finishIcon(otherEggIcon);
+    otherUrls[otherEggIcon.ingredientId] = eggUrl;
+    const eggJob = provider.jobs.get(egg.generationId)!;
+    provider.holdNextPoll();
+    const polls = provider.polls.length;
+    const stale = advanceDueIcons(firstDate);
+    let held = false;
+    try {
+      await vi.waitFor(() => expect(provider.polls.slice(polls)).toEqual([eggJob.requestId]));
+      held = true;
+      await testDb.pool.query(`
+        update ingredient_icon_cache set lease_until = now() - interval '1 second'
+        where generation_id = $1
+      `, [egg.generationId]);
+      await advanceDueIcons(otherDate);
+    } finally {
+      if (held) provider.releaseHeldResponse({
+        ...eggJob, result: { images: [{ url: `https://${fakeAssetHost}/generated/${randomUUID()}.png` }] },
+      });
+      await stale;
+    }
+    await expect(advanceDueIcons(otherDate)).resolves.toMatchObject({ status: "draft" });
+    await expect(advanceDueIcons(firstDate)).resolves.toMatchObject({ status: "pending" });
+    await expect(advanceDueIcons(firstDate)).resolves.toMatchObject({ status: "draft" });
+    expect((await puzzleRows(otherDate))[0].public_data.ingredientIcons).toEqual(otherUrls);
+    const [draft] = await puzzleRows(firstDate);
+    expect(eggIcons.map(({ ingredientId }) => draft.public_data.ingredientIcons[ingredientId])).toEqual([eggUrl, eggUrl]);
+    expect(provider.starts.slice(starts)).toHaveLength(13);
+
+    const replacement = `https://${fakeAssetHost}/generated/${randomUUID()}.png`;
+    await testDb.pool.query(`
+      update ingredient_icon_cache set generation_id = $1, provider_request_id = $2, image_url = $3
+      where pixel_model = $4 and ingredient_key = '달걀'
+    `, [randomUUID(), "replacement-receipt", replacement, DEFAULT_LEESFIELD_PIXEL_MODEL]);
+    const later = pixelMenu("달걀 요리");
+    later.payload.slots = other.payload.slots;
+    await preparePixelPhoto(laterDate, later);
+    const calls = [provider.catalogQueries.length, provider.schemaCalls.length, provider.starts.length, provider.polls.length];
+    vi.stubEnv("LEESFIELD_API_KEY", "");
+    await expect(advance(laterDate)).resolves.toMatchObject({ status: "pending" });
+    await expect(advance(laterDate)).resolves.toMatchObject({ status: "draft" });
+    const laterIcons: IngredientIconJob[] = (await jobFor(laterDate)).ingredient_icon_jobs;
+    expect(laterIcons.filter(({ cacheKey }) => cacheKey === "달걀").map(({ imageUrl }) => imageUrl))
+      .toEqual([replacement]);
+    expect([provider.catalogQueries.length, provider.schemaCalls.length, provider.starts.length, provider.polls.length])
+      .toEqual(calls);
+
+    await expect(publish(firstDate)).resolves.toMatchObject({ status: "published" });
+    const restarted = createDatabase(isolatedDatabaseUrl(databaseName));
+    try {
+      const today = await getTodayPuzzle(restarted.db, "legacy", new Date(`${firstDate}T02:00:00Z`));
+      expect(today).toMatchObject({
+        status: "available",
+        puzzle: { ingredients: expect.arrayContaining(eggIcons.map(({ ingredientId }) =>
+          expect.objectContaining({ id: ingredientId, iconUrl: eggUrl }))) },
+      });
+      expect((await puzzleRows(firstDate))[0].public_data).toEqual(draft.public_data);
+    } finally {
+      await restarted.pool.end();
+    }
+  });
+
+  it("isolates cache work by the pinned model key even when the catalog resolves the same model ID", async () => {
+    const firstDate = "2032-06-11";
+    const otherDate = "2032-06-12";
+    const queries = provider.catalogQueries.length;
+    await preparePixelAuthoring(firstDate);
+    await preparePixelAuthoring(otherDate, pixelMenu("다른 비빔밥"), alternatePixelModelKey);
+    const first = await jobFor(firstDate);
+    const other = await jobFor(otherDate);
+    expect(first.pixel_model).toBe(DEFAULT_LEESFIELD_PIXEL_MODEL);
+    expect(other.pixel_model).toBe(alternatePixelModelKey);
+    expect(provider.catalogQueries.slice(queries)).toContain(`?type=image&q=${alternatePixelModelKey}`);
+    const firstIcons: IngredientIconJob[] = first.ingredient_icon_jobs;
+    const otherIcons: IngredientIconJob[] = other.ingredient_icon_jobs;
+    expect(new Set(otherIcons.map(({ cacheKey }) => cacheKey))).toEqual(new Set(firstIcons.map(({ cacheKey }) => cacheKey)));
+    expect(new Set([...firstIcons, ...otherIcons].map(({ generationId }) => generationId)).size).toBe(24);
+    expect([...firstIcons, ...otherIcons].map(({ startBody }) => JSON.parse(startBody).model))
+      .toEqual(Array(24).fill(pixelModelId));
+
+    vi.useFakeTimers({ toFake: ["Date"] });
+    for (let batch = 0; batch < 3; batch++) {
+      await advanceDueIcons(firstDate);
+      await advanceDueIcons(otherDate);
+    }
+    const firstUrls = new Map(firstIcons.map((icon) => [icon.cacheKey, finishIcon(icon)]));
+    for (const icon of otherIcons) expect(finishIcon(icon)).not.toBe(firstUrls.get(icon.cacheKey));
+    for (let batch = 0; batch < 4; batch++) {
+      await advanceDueIcons(firstDate);
+      await advanceDueIcons(otherDate);
+    }
+    const [firstDraft] = await puzzleRows(firstDate);
+    const [otherDraft] = await puzzleRows(otherDate);
+    for (const icon of firstIcons) expect(firstDraft.public_data.ingredientIcons[icon.ingredientId]).toBe(firstUrls.get(icon.cacheKey));
+    for (const icon of otherIcons) expect(otherDraft.public_data.ingredientIcons[icon.ingredientId]).not.toBe(firstUrls.get(icon.cacheKey));
+  });
+
+  it("resumes 0012 icon requests as stored and imports sealed 0012 URLs on the next cache miss", async () => {
+    const name = `foodle_pixel_legacy_${randomUUID().replaceAll("-", "")}`;
+    const url = isolatedDatabaseUrl(name);
+    await admin.query(`create database "${name}"`);
+    const legacy = createDatabase(url);
+    try {
+      await applyLegacyMigrations(legacy.db, 13);
+      const sealedDate = "2032-06-11";
+      const pendingDate = "2032-06-12";
+      const freshDate = "2032-06-13";
+      const recipe = parseAuthoredRecipe(pixelPayload, pixelSource, true)!;
+      const photo = `https://${fakeAssetHost}/legacy-photo.png`;
+      const photoBody = JSON.stringify({ type: "image", model: viggleModelId, dynamicParams: { seed: 123 } });
+      const snapshots = (): IngredientIconJob[] => recipe.publicData.ingredientPool!.map(({ id }) => {
+        const generationId = randomUUID();
+        return {
+          ingredientId: id,
+          generationId,
+          startBody: JSON.stringify({
+            type: "image", model: pixelModelId, dynamicParams: { prompt: recipe.ingredientPixelPrompts![id], seed: 123 },
+          }, null, 2),
+          providerRequestId: generationId,
+          imageUrl: `https://${fakeAssetHost}/generated/${generationId}.png`,
+        };
+      });
+      const sealed = snapshots();
+      const pending = snapshots();
+      const unsubmitted = pending[0];
+      unsubmitted.providerRequestId = undefined;
+      unsubmitted.imageUrl = undefined;
+      const received = pending[1];
+      const receivedUrl = received.imageUrl!;
+      provider.jobs.set(received.generationId, {
+        type: "image", requestId: received.providerRequestId!, status: "completed", result: { images: [{ url: receivedUrl }] },
+      });
+      received.imageUrl = undefined;
+      const sealedUrls = Object.fromEntries(sealed.map(({ ingredientId, imageUrl }) => [ingredientId, imageUrl]));
+      const { rows: [draft] } = await legacy.pool.query(`
+        insert into daily_puzzles (puzzle_date, target_image_url, public_data, answer_recipe, internal_menu_name,
+          generation_prompt, generation_seed, generation_model, generation_model_id, generation_output, option_prompts)
+        values ($1, $2, $3, $4, $5, $6, 123, $7, $8, $9, $10)
+        returning id
+      `, [sealedDate, photo, { ...recipe.publicData, ingredientIcons: sealedUrls }, recipe.answerRecipe,
+        recipe.answerRecipe.title, recipe.generationPrompt, DEFAULT_LEESFIELD_MODEL, viggleModelId,
+        DEFAULT_IMAGE_OUTPUT, recipe.optionPrompts]);
+      for (const [date, status, puzzleId, icons] of [
+        [sealedDate, "draft", draft.id, sealed], [pendingDate, "pending", null, pending],
+      ] as const) {
+        await legacy.pool.query(`
+          insert into daily_puzzle_authoring (puzzle_date, status, puzzle_id, provider_request_id,
+            recipe, start_body, target_image_url, ingredient_icon_jobs, openai_model, generation_model,
+            pixel_model, generation_seed, generation_output, deadline_at)
+          values ($1, $2, $3, 'legacy-photo', $4, $5, $6, $7, 'legacy-text-model', $8, $9, 123, $10, now() + interval '30 minutes')
+        `, [date, status, puzzleId, recipe, photoBody, photo, JSON.stringify(icons), DEFAULT_LEESFIELD_MODEL,
+          DEFAULT_LEESFIELD_PIXEL_MODEL, DEFAULT_IMAGE_OUTPUT]);
+      }
+
+      const oldDraft = await puzzleRows(sealedDate, legacy.pool);
+      const oldJob = await jobFor(sealedDate, legacy.pool);
+      const oldPending = await jobFor(pendingDate, legacy.pool);
+      await migrateDatabase(url);
+      expect(await jobFor(pendingDate, legacy.pool)).toEqual(oldPending);
+      expect(await jobFor(sealedDate, legacy.pool)).toEqual(oldJob);
+      expect(await puzzleRows(sealedDate, legacy.pool)).toEqual(oldDraft);
+      const starts = provider.starts.length;
+      const polls = provider.polls.length;
+      await expect(advance(pendingDate, legacy.db)).resolves.toMatchObject({ status: "pending" });
+      expect(provider.starts.slice(starts)).toMatchObject([{ key: unsubmitted.generationId, serialized: unsubmitted.startBody }]);
+      expect(provider.polls).toHaveLength(polls);
+      const resumedUrl = finishIcon(unsubmitted);
+      vi.useFakeTimers({ toFake: ["Date"] });
+      for (let batch = 0; batch < 2; batch++) {
+        vi.setSystemTime(Date.now() + 15_000);
+        await makeDue(pendingDate, false, legacy.pool);
+        await advance(pendingDate, legacy.db);
+      }
+      expect(new Set(provider.polls.slice(polls))).toEqual(new Set([
+        provider.jobs.get(unsubmitted.generationId)!.requestId, received.providerRequestId!,
+      ]));
+      const [resumed] = await puzzleRows(pendingDate, legacy.pool);
+      expect(resumed.public_data.ingredientIcons).toEqual({
+        ...Object.fromEntries(pending.map(({ ingredientId, imageUrl }) => [ingredientId, imageUrl])),
+        [unsubmitted.ingredientId]: resumedUrl,
+        [received.ingredientId]: receivedUrl,
+      });
+
+      await preparePixelPhoto(freshDate, pixelMenu("새 비빔밥"), DEFAULT_LEESFIELD_PIXEL_MODEL, legacy);
+      const before = [provider.catalogQueries.length, provider.schemaCalls.length, provider.starts.length, provider.polls.length];
+      vi.stubEnv("LEESFIELD_API_KEY", "");
+      await expect(advance(freshDate, legacy.db)).resolves.toMatchObject({ status: "pending" });
+      await expect(advance(freshDate, legacy.db)).resolves.toMatchObject({ status: "draft" });
+      const fresh = await jobFor(freshDate, legacy.pool);
+      const labels = ingredientLabels(recipe.publicData);
+      const byLabel = new Map(sealed.map((icon) => [labels.get(icon.ingredientId), icon]));
+      for (const icon of fresh.ingredient_icon_jobs as IngredientIconJob[]) {
+        const original = byLabel.get(ingredientLabels(fresh.recipe.publicData).get(icon.ingredientId))!;
+        expect(icon).toMatchObject({
+          generationId: original.generationId, providerRequestId: original.providerRequestId,
+          startBody: original.startBody, imageUrl: original.imageUrl,
+        });
+      }
+      expect([provider.catalogQueries.length, provider.schemaCalls.length, provider.starts.length, provider.polls.length])
+        .toEqual(before);
+      expect(await jobFor(sealedDate, legacy.pool)).toEqual(oldJob);
+      expect(await puzzleRows(sealedDate, legacy.pool)).toEqual(oldDraft);
+    } finally {
+      await legacy.pool.end();
+      await admin.query(`drop database "${name}"`);
+    }
+  });
+
+  it("rejects changing a grounded pixel answer or repeating a pixel phrase", () => {
+    const alteredLabel = structuredClone(pixelPayload);
+    const alteredPrompt = structuredClone(pixelPayload);
+    const duplicatePrompt = structuredClone(pixelPayload);
+    const index = alteredLabel.slots[0].answerIndex;
+    alteredLabel.slots[0].options[index].shortLabel = "홍합";
+    alteredPrompt.slots[0].options[index].pixelPrompt = "black mussel";
+    duplicatePrompt.slots[0].options[(index + 1) % 4].pixelPrompt =
+      duplicatePrompt.slots[0].options[index].pixelPrompt + "s";
+    expect(parseAuthoredRecipe(pixelPayload, pixelSource, true)).toBeDefined();
+    for (const payload of [alteredLabel, alteredPrompt, duplicatePrompt]) {
+      expect(parseAuthoredRecipe(payload, pixelSource, true)).toBeUndefined();
+    }
+  });
+
+  it.each([
+    ["thin green onions", "thin green onion"],
+    ["chrysanthemum leaves", "chrysanthemum leaf"],
+    ["cherry tomatoes", "cherry tomato"],
+    ["asparagus", "asparagus"],
+    ["couscous", "couscous"],
+  ])("sends the ingredient icon noun in singular form (%s)", (input, expected) => {
+    const payload = structuredClone(pixelPayload);
+    const slot = payload.slots[0];
+    const distractorIndex = (slot.answerIndex + 1) % 4;
+    slot.options[distractorIndex].pixelPrompt = input;
+    const recipe = parseAuthoredRecipe(payload, pixelSource, true)!;
+    const id = recipe.publicData.ingredientPool!.find((entry) =>
+      entry.slotId === "slot-1" && entry.optionId === `option-${distractorIndex + 1}`)!.id;
+    expect(recipe.ingredientPixelPrompts?.[id]).toBe(expected);
+    expect(recipe.optionPrompts["slot-1"][`option-${distractorIndex + 1}`])
+      .toBe(slot.options[distractorIndex].foodTag);
+  });
+
+  it("fails a pixel job with a descriptive URL and retries only that confirmed failure", async () => {
+    const date = "2032-06-11";
+    const otherDate = "2032-06-12";
+    await preparePixelAuthoring(date);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    for (let batch = 0; batch < 3; batch++) await advanceDueIcons(date);
+    const started = await jobFor(date);
+    const original: IngredientIconJob[] = started.ingredient_icon_jobs;
+    for (const icon of original.slice(0, -1)) finishIcon(icon);
+    const invalid = original.at(-1)!;
+    const descriptiveUrl = finishIcon(invalid, `https://${fakeAssetHost}/generated/tofu.png`);
+    for (let batch = 0; batch < 2; batch++) await advanceDueIcons(date);
+    await expect(advanceDueIcons(date)).resolves.toMatchObject({ status: "failed", reason: "leesfield_url" });
+    const failure: IngredientIconJob[] = (await jobFor(date)).ingredient_icon_jobs;
+    expect(failure.filter(({ imageUrl }) => imageUrl)).toHaveLength(11);
+    expect(failure.at(-1)).toMatchObject({ providerRequestId: invalid.providerRequestId, failure: "leesfield_url" });
+    expect(await puzzleRows(date)).toEqual([]);
+    await expect(publish(date)).rejects.toThrow("draft_unavailable");
+    const { rows: [cached] } = await testDb.pool.query(
+      "select image_url, failure from ingredient_icon_cache where generation_id = $1", [invalid.generationId],
+    );
+    expect(cached).toEqual({ image_url: null, failure: "leesfield_url" });
+
+    await preparePixelAuthoring(otherDate, pixelMenu("두 번째 비빔밥"));
+    await expect(advanceDueIcons(otherDate)).resolves.toMatchObject({ status: "failed", reason: "leesfield_url" });
+    expect(JSON.stringify((await jobFor(otherDate)).ingredient_icon_jobs)).not.toContain(descriptiveUrl);
+    expect(await puzzleRows(otherDate)).toEqual([]);
+
+    const priorStarts = provider.starts.length;
+    const priorPolls = provider.polls.length;
+    await Promise.all([date, otherDate].map((day) => runDailyPuzzleCommand(testDb.db, ["retry", day], now)));
+    const afterRetry = await jobFor(date);
+    const retried: IngredientIconJob = afterRetry.ingredient_icon_jobs.at(-1);
+    expect(afterRetry.generation_id).toBe(started.generation_id);
+    expect(afterRetry.target_image_url).toBe(started.target_image_url);
+    expect(afterRetry.ingredient_icon_jobs.slice(0, -1)).toEqual(failure.slice(0, -1));
+    expect(retried).toEqual({
+      ingredientId: invalid.ingredientId, cacheKey: invalid.cacheKey,
+      generationId: expect.any(String), startBody: invalid.startBody,
+    });
+    expect(retried.generationId).not.toBe(invalid.generationId);
+    const otherIcons: IngredientIconJob[] = (await jobFor(otherDate)).ingredient_icon_jobs;
+    const otherRetry = otherIcons.find(({ cacheKey }) => cacheKey === retried.cacheKey)!;
+    expect(otherRetry).toMatchObject({ generationId: retried.generationId, startBody: retried.startBody });
+    await Promise.all([advanceDueIcons(date), advanceDueIcons(otherDate)]);
+    const validUrl = finishIcon(retried);
+    await advanceDueIcons(date);
+    await expect(advanceDueIcons(date)).resolves.toMatchObject({ status: "draft" });
+    expect(provider.starts.slice(priorStarts)).toMatchObject([{ key: retried.generationId, serialized: invalid.startBody }]);
+    expect(provider.polls.slice(priorPolls)).toEqual([provider.jobs.get(retried.generationId)?.requestId]);
+    expect((await puzzleRows(date))[0].public_data.ingredientIcons[invalid.ingredientId]).toBe(validUrl);
+    await expect(advanceDueIcons(otherDate)).resolves.toMatchObject({ status: "pending" });
+    await expect(advanceDueIcons(otherDate)).resolves.toMatchObject({ status: "draft" });
+    expect((await puzzleRows(otherDate))[0].public_data.ingredientIcons[otherRetry.ingredientId]).toBe(validUrl);
   });
 });
