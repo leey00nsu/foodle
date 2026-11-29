@@ -50,7 +50,12 @@ export function parseDraft(puzzle: DailyPuzzle, value: unknown): Draft {
   return {
     selections: validSelections(puzzle, selections),
     ...(typeof recovery?.submissionId === "string" && RECOVERY_ID.test(recovery.submissionId)
-      ? { recovery: { submissionId: recovery.submissionId, selections: submitted.length === 5 ? submitted : undefined } }
+      ? {
+        recovery: {
+          submissionId: recovery.submissionId,
+          selections: submitted.length === puzzle.slots.length ? submitted : undefined,
+        },
+      }
       : {}),
   };
 }
@@ -90,14 +95,18 @@ export function restorePlay(today: TodayPuzzle, draft: Draft): PlaySession {
   };
 }
 
-export function startCook(session: PlaySession, submissionId: string): PlaySession {
-  if (session.progress.completed || session.recovery || session.attemptResultId || session.selections.length !== 5) {
+export function startCook(puzzle: DailyPuzzle, session: PlaySession, submissionId: string): PlaySession {
+  if (session.progress.completed || session.recovery || session.attemptResultId
+    || session.selections.length !== puzzle.slots.length) {
     return session;
   }
 
+  const selections = validSelections(puzzle, session.selections);
+  if (selections.length !== puzzle.slots.length) return session;
+
   return {
     ...session,
-    recovery: { submissionId, selections: session.selections },
+    recovery: { submissionId, selections },
     request: { method: "POST", delay: 0 },
     error: undefined,
   };

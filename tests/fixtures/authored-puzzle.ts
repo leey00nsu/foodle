@@ -1,4 +1,5 @@
 import type { GroundedRecipeSource } from "@/server/authoring/recipe-sources";
+import { baseImagePrompt } from "@/server/generation/food-tag-prompt";
 
 import { fixtureOptionPrompts, fixturePublicData, fixtureRecipe } from "../../scripts/seed-data";
 
@@ -26,6 +27,22 @@ export const authoredSource: GroundedRecipeSource = {
     answer: options[answerIndex],
   })),
 };
+
+export const threeSlotPayload = {
+  menuName: authoredPayload.menuName,
+  slots: authoredPayload.slots.slice(0, 3).map(({ label, options, answerIndex }) => {
+    const answer = options[answerIndex];
+    const choices = options.filter((option, index) => option === answer || index < (answerIndex === 4 ? 3 : 4));
+    return { label, options: choices, answerIndex: choices.indexOf(answer) };
+  }),
+};
+
+export const threeSlotSource = {
+  ...authoredSource,
+  basePromptEn: baseImagePrompt("white ceramic bowl", "warm wooden tabletop"),
+  fixedFoodTagsEn: ["red gochujang sauce", "a fried egg"],
+  slots: authoredSource.slots.slice(0, 3),
+} satisfies GroundedRecipeSource;
 
 export function completedRecipe(payload: unknown = authoredPayload) {
   return {

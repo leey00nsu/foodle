@@ -55,7 +55,6 @@ const firstAttempt: CookResult = {
 };
 const pending = { status: "pending" as const, puzzleId: puzzle.id, submissionId };
 const today = { status: "available" as const, puzzle, progress };
-const draft = { selections };
 
 describe("play draft", () => {
   it("leaves a slot unlocked when its formerly correct candidate has been retired", () => {
@@ -108,115 +107,164 @@ describe("play draft", () => {
     ]);
     expect(parseDraft(puzzle, "bad storage")).toEqual({ selections: [] });
   });
+});
+
+describe.each([
+  { format: "3×4", slotCount: 3, optionCount: 4 },
+  { format: "5×5", slotCount: 5, optionCount: 5 },
+])("cook recovery for a $format puzzle", ({ slotCount, optionCount }) => {
+  const currentPuzzle = {
+    ...puzzle,
+    slots: puzzle.slots.slice(0, slotCount).map((slot) => ({
+      ...slot,
+      options: slot.options.slice(0, optionCount),
+    })),
+  };
+  const currentToday = { ...today, puzzle: currentPuzzle };
+  const choices = selections.slice(0, slotCount);
+  const currentDraft = { selections: choices };
+  const attempt = { ...firstAttempt, slots: firstAttempt.slots.slice(0, slotCount) };
+  const recipe = { ...fixtureRecipe, slots: fixtureRecipe.slots.slice(0, slotCount) };
 
   it("keeps a valid ID for lookup even when its original options can no longer be posted", () => {
-    const parsed = parseDraft(puzzle, {
+    const parsed = parseDraft(currentPuzzle, {
       selections: [],
-      recovery: { submissionId, selections: [...selections.slice(0, 4), { slotId: "topping", optionId: "retired" }] },
+      recovery: {
+        submissionId,
+        selections: [...choices.slice(1), { slotId: choices[0].slotId, optionId: "retired" }],
+      },
     });
-    const state = restorePlay(today, parsed);
+    const state = restorePlay(currentToday, parsed);
     expect(state.request?.method).toBe("GET");
     expect(state.recovery?.submissionId).toBe(submissionId);
     expect(retryMissingSubmission(state)).toBeUndefined();
   });
-});
 
-describe("cook recovery", () => {
+  it("requires one valid choice from each puzzle slot", () => {
+    const base = restorePlay(currentToday, currentDraft);
+    const incomplete = { ...base, selections: choices.slice(1) };
+    const duplicated = { ...base, selections: [choices[1], ...choices.slice(1)] };
+    const wrongSlot = {
+      ...base,
+      selections: [{ ...choices[0], optionId: choices[1].optionId }, ...choices.slice(1)],
+    };
+    const extra = { ...base, selections: [choices[0], ...choices] };
+    for (const state of [incomplete, duplicated, wrongSlot, extra]) {
+      expect(startCook(currentPuzzle, state, submissionId)).toBe(state);
+    }
+  });
+
   it("looks up a lost response on reload and only resends the original ID and choices", () => {
-    const base = restorePlay(today, draft);
-    const submitting = startCook(base, submissionId);
-    expect(startCook({ ...base, selections: selections.slice(0, 4) }, submissionId).request).toBeUndefined();
-    expect(startCook(submitting, earlierId)).toBe(submitting);
+    const base = restorePlay(currentToday, currentDraft);
+    const submitting = startCook(currentPuzzle, base, submissionId);
+    expect(startCook(currentPuzzle, submitting, earlierId)).toBe(submitting);
     expect(submitting.request?.method).toBe("POST");
 
-    const restored = restorePlay(today, parseDraft(puzzle, submitting));
+    const restored = restorePlay(currentToday, parseDraft(currentPuzzle, submitting));
     expect(restored.request?.method).toBe("GET");
     const replay = retryMissingSubmission(restored);
     expect(replay?.request?.method).toBe("POST");
-    expect(replay?.recovery).toEqual({ submissionId, selections });
+    expect(replay?.recovery).toEqual({ submissionId, selections: choices });
     expect(retryStatus({ ...restored, request: undefined }).recovery?.submissionId).toBe(submissionId);
 
-    const waiting = applyCookResponse(puzzle, replay!, pending);
+    const waiting = applyCookResponse(currentPuzzle, replay!, pending);
     expect(waiting.request).toEqual({ method: "GET", delay: 2000 });
     expect(waiting.progress.remainingAttempts).toBe(3);
     expect(waiting.attemptResultId).toBeUndefined();
-    const scored = applyCookResponse(puzzle, waiting, firstAttempt);
+    const scored = applyCookResponse(currentPuzzle, waiting, attempt);
     expect(scored.progress.remainingAttempts).toBe(2);
     expect(scored.recovery).toBeUndefined();
     expect(scored.attemptResultId).toBe(submissionId);
-    expect(restorePlay({ ...today, progress: scored.progress }, restored)).toMatchObject({
+    expect(restorePlay({ ...currentToday, progress: scored.progress }, restored)).toMatchObject({
       request: undefined,
       progress: scored.progress,
     });
-    expect(restorePlay({ ...today, progress: scored.progress }, restored).attemptResultId).toBeUndefined();
+    expect(restorePlay({ ...currentToday, progress: scored.progress }, restored).attemptResultId).toBeUndefined();
   });
 
-  it("shows a direct POST result once, then lets the next submission start", () => {
-    const submitting = startCook(restorePlay(today, draft), submissionId);
-    const scored = applyCookResponse(puzzle, submitting, firstAttempt);
+  it("shows intermediate results once and closes play after three attempts", () => {
+    const submitting = startCook(currentPuzzle, restorePlay(currentToday, currentDraft), submissionId);
+    const scored = applyCookResponse(currentPuzzle, submitting, attempt);
     expect(scored.attemptResultId).toBe(submissionId);
-    expect(scored.progress.attempts).toEqual([firstAttempt]);
-    expect(startCook(scored, earlierId)).toBe(scored);
+    expect(scored.progress.attempts).toEqual([attempt]);
+    expect(startCook(currentPuzzle, scored, earlierId)).toBe(scored);
 
     const dismissed = dismissAttemptResult(scored);
     expect(dismissed.attemptResultId).toBeUndefined();
     expect(dismissed.progress).toBe(scored.progress);
-    expect(applyCookResponse(puzzle, dismissed, firstAttempt)).toBe(dismissed);
+    expect(applyCookResponse(currentPuzzle, dismissed, attempt)).toBe(dismissed);
 
-    const next = startCook(dismissed, earlierId);
+    const next = startCook(currentPuzzle, dismissed, earlierId);
     expect(next.recovery?.submissionId).toBe(earlierId);
     expect(next.attemptResultId).toBeUndefined();
-    expect(applyCookResponse(puzzle, next, firstAttempt)).toBe(next);
-    const second = { ...firstAttempt, submissionId: earlierId, attemptNumber: 2, remainingAttempts: 1 };
-    expect(applyCookResponse(puzzle, next, second).attemptResultId).toBe(earlierId);
+    expect(applyCookResponse(currentPuzzle, next, attempt)).toBe(next);
+    const second = { ...attempt, submissionId: earlierId, attemptNumber: 2, remainingAttempts: 1 };
+    const secondResult = applyCookResponse(currentPuzzle, next, second);
+    expect(secondResult.attemptResultId).toBe(earlierId);
+
+    const finalId = "70a34df8-ebeb-4e70-bccb-49ab7a556e0d";
+    const last = startCook(currentPuzzle, dismissAttemptResult(secondResult), finalId);
+    const ended = applyCookResponse(currentPuzzle, last, {
+      ...attempt, submissionId: finalId, attemptNumber: 3, remainingAttempts: 0, completed: true, recipe,
+    });
+    expect(ended.progress).toMatchObject({ attemptsUsed: 3, remainingAttempts: 0, completed: true });
+    expect(ended.attemptResultId).toBeUndefined();
+    expect(startCook(currentPuzzle, ended, submissionId)).toBe(ended);
   });
 
   it("keeps result feedback closed after a request error", () => {
-    const submitting = startCook(restorePlay(today, draft), submissionId);
-    const waiting = applyCookResponse(puzzle, submitting, pending);
+    const submitting = startCook(currentPuzzle, restorePlay(currentToday, currentDraft), submissionId);
+    const waiting = applyCookResponse(currentPuzzle, submitting, pending);
     const uncertain = applyCookError(waiting, "연결 오류", "uncertain");
     expect(uncertain.attemptResultId).toBeUndefined();
     expect(uncertain.recovery).toBe(waiting.recovery);
-    expect(applyCookResponse(puzzle, uncertain, firstAttempt)).toBe(uncertain);
-    expect(applyCookResponse(puzzle, retryStatus(uncertain), firstAttempt).attemptResultId).toBe(submissionId);
+    expect(applyCookResponse(currentPuzzle, uncertain, attempt)).toBe(uncertain);
+    expect(applyCookResponse(currentPuzzle, retryStatus(uncertain), attempt).attemptResultId).toBe(submissionId);
 
     const failed = applyCookError(waiting, "이미지 생성 오류", "failed");
     expect(failed.attemptResultId).toBeUndefined();
     expect(failed.recovery).toBeUndefined();
     expect(failed.progress.pending).toBeUndefined();
     expect(failed.progress.remainingAttempts).toBe(3);
-    expect(applyCookResponse(puzzle, failed, firstAttempt)).toBe(failed);
+    expect(applyCookResponse(currentPuzzle, failed, attempt)).toBe(failed);
   });
 
   it("prioritizes server pending and ignores responses for a different day or submission", () => {
     const restored = restorePlay(
-      { ...today, progress: { ...progress, pending } },
-      { ...draft, recovery: { submissionId: earlierId, selections } },
+      { ...currentToday, progress: { ...progress, pending } },
+      { ...currentDraft, recovery: { submissionId: earlierId, selections: choices } },
     );
     expect(restored.recovery).toEqual({ submissionId });
-    expect(applyCookResponse(puzzle, restored, { ...pending, submissionId: earlierId })).toBe(restored);
-    expect(applyCookResponse(puzzle, restored, { ...pending, puzzleId: "yesterday" })).toBe(restored);
-    expect(applyCookResponse(puzzle, restored, { ...firstAttempt, attemptNumber: 0 })).toBe(restored);
+    expect(applyCookResponse(currentPuzzle, restored, { ...pending, submissionId: earlierId })).toBe(restored);
+    expect(applyCookResponse(currentPuzzle, restored, { ...pending, puzzleId: "yesterday" })).toBe(restored);
+    expect(applyCookResponse(currentPuzzle, restored, { ...attempt, attemptNumber: 0 })).toBe(restored);
   });
 
   it("restores submitted choices from the score when no local draft exists", () => {
-    const restored = restorePlay({ ...today, progress: { ...progress, pending } }, { selections: [] });
+    const restored = restorePlay({ ...currentToday, progress: { ...progress, pending } }, { selections: [] });
     expect(restored.selections).toEqual([]);
-    const scored = applyCookResponse(puzzle, restored, firstAttempt);
+    const scored = applyCookResponse(currentPuzzle, restored, attempt);
     expect(scored.attemptResultId).toBe(submissionId);
-    expect(scored.selections).toEqual(selections);
-    expect(startCook(dismissAttemptResult(scored), earlierId).recovery?.selections).toEqual(selections);
+    expect(scored.selections).toEqual(choices);
+    expect(startCook(currentPuzzle, dismissAttemptResult(scored), earlierId).recovery?.selections).toEqual(choices);
+
+    const changedDraft = { selections: [{ slotId: "protein", optionId: "chicken" }] };
+    const reloaded = restorePlay({ ...currentToday, progress: scored.progress }, changedDraft);
+    expect(reloaded.selections).toEqual(
+      attempt.slots.filter(({ correct }) => correct).map(({ slotId, optionId }) => ({ slotId, optionId })),
+    );
   });
 
   it("discards any in-progress recipe and exposes the server recipe after a terminal result", () => {
-    const state = startCook(restorePlay(today, draft), submissionId);
-    expect(applyCookResponse(puzzle, state, { ...firstAttempt, recipe: fixtureRecipe }).progress.recipe).toBeUndefined();
-    const ended = applyCookResponse(puzzle, state, {
-      ...firstAttempt, completed: true, success: true, stars: 3, recipe: fixtureRecipe,
+    const state = startCook(currentPuzzle, restorePlay(currentToday, currentDraft), submissionId);
+    expect(applyCookResponse(currentPuzzle, state, { ...attempt, recipe }).progress.recipe).toBeUndefined();
+    const ended = applyCookResponse(currentPuzzle, state, {
+      ...attempt, completed: true, success: true, stars: 3, recipe,
     });
-    expect(ended.progress).toMatchObject({ completed: true, success: true, stars: 3, recipe: fixtureRecipe });
+    expect(ended.progress).toMatchObject({ completed: true, success: true, stars: 3, recipe });
     expect(ended.attemptResultId).toBeUndefined();
-    expect(restorePlay({ ...today, progress: ended.progress }, state).request).toBeUndefined();
+    expect(restorePlay({ ...currentToday, progress: ended.progress }, state).request).toBeUndefined();
+    expect(startCook(currentPuzzle, ended, earlierId)).toBe(ended);
   });
 });
 

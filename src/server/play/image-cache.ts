@@ -9,6 +9,7 @@ import {
   composeFoodTagPrompt,
   FOOD_TAG_PROMPT_VERSION,
   SHARED_FOOD_TAG_PROMPT_VERSION,
+  THREE_SLOT_FOOD_TAG_PROMPT_VERSION,
 } from "@/server/generation/food-tag-prompt";
 import type { LeesfieldImageInput } from "@/server/generation/image-profile";
 import {
@@ -44,20 +45,28 @@ function generationFields() {
   };
 }
 
-export async function getOrCreateImageCache(
-  tx: FoodleDatabase,
-  puzzleId: string,
-  selections: CookSelection[],
+export function imageComboKey(
+  selections: readonly CookSelection[],
   basePromptEn?: string | null,
+  fixedFoodTagsEn?: readonly string[] | null,
 ) {
   const orderedIds = normalizeSelections(selections).map(({ slotId, optionId }) => [slotId, optionId]);
-  // Preserve the serialized key of puzzles that use the legacy tag-only prompt.
-  const combo = basePromptEn == null
+  const legacyCombo = basePromptEn == null
     ? [FOOD_TAG_PROMPT_VERSION, orderedIds]
     : [SHARED_FOOD_TAG_PROMPT_VERSION, orderedIds, basePromptEn];
-  const comboKey = createHash("sha256")
-    .update(JSON.stringify(combo))
-    .digest("hex");
+  const combo = selections.length === 3 && fixedFoodTagsEn != null
+    ? [THREE_SLOT_FOOD_TAG_PROMPT_VERSION, orderedIds, basePromptEn, fixedFoodTagsEn]
+    : legacyCombo;
+  return createHash("sha256").update(JSON.stringify(combo)).digest("hex");
+}
+
+export async function getOrCreateImageCache(
+  tx: FoodleDatabase,
+  puzzle: Pick<DailyPuzzle, "id" | "basePromptEn" | "fixedFoodTagsEn">,
+  selections: CookSelection[],
+) {
+  const { id: puzzleId, basePromptEn, fixedFoodTagsEn } = puzzle;
+  const comboKey = imageComboKey(selections, basePromptEn, fixedFoodTagsEn);
   const filter = and(eq(imageCache.puzzleId, puzzleId), eq(imageCache.comboKey, comboKey));
 
   const [inserted] = await tx.insert(imageCache)
@@ -154,7 +163,9 @@ async function checkProvider(
 
   let body = lease.startBody;
   if (body === null) {
-    const prompt = composeFoodTagPrompt(puzzle.publicData.slots, selections, puzzle.optionPrompts, puzzle.basePromptEn);
+    const prompt = composeFoodTagPrompt(
+      puzzle.publicData.slots, selections, puzzle.optionPrompts, puzzle.basePromptEn, puzzle.fixedFoodTagsEn,
+    );
     const model = puzzle.generationModelId ?? puzzle.generationModel;
     if (!model || !puzzle.generationOutput || !prompt) {
       throw new LeesfieldError();

@@ -4,7 +4,15 @@ import { authoringDateSchema, defaultAuthoringDate, parseAuthoredRecipe } from "
 import { OpenAIRecipeClient, readOpenAIRecipe } from "@/server/authoring/openai-recipe";
 import { groundedRecipeSources } from "@/server/authoring/recipe-sources";
 import { baseImagePrompt, composeFoodTagPrompt, normalizeFoodTag } from "@/server/generation/food-tag-prompt";
-import { authoredAnswerPrompt, authoredPayload, authoredSource, completedRecipe } from "../fixtures/authored-puzzle";
+import { imageComboKey } from "@/server/play/image-cache";
+import {
+  authoredAnswerPrompt,
+  authoredPayload,
+  authoredSource,
+  completedRecipe,
+  threeSlotPayload,
+  threeSlotSource,
+} from "../fixtures/authored-puzzle";
 
 describe("authored daily puzzle", () => {
   it("normalizes tags and derives public IDs independently of the answers", () => {
@@ -75,6 +83,8 @@ describe("authored daily puzzle", () => {
       ]) {
         expect(body.instructions).toContain(rule);
       }
+      expect(body.instructions).not.toContain("egg-state slot");
+      expect(body.instructions).not.toContain("For green garnishes");
       expect(recipe.generationPrompt).toBe(authoredAnswerPrompt);
     } finally {
       vi.unstubAllEnvs();
@@ -98,15 +108,131 @@ describe("authored daily puzzle", () => {
       .toBe("steamed white rice, sliced beef, blanched spinach, dark soy sauce, a fried egg");
   });
 
-  it("gives all 37 catalog recipes valid fixed context and keeps their original answer tags", () => {
+  it("gives all 37 catalog recipes three answer clues and two fixed food cues in a shared scene", () => {
     expect(groundedRecipeSources).toHaveLength(37);
     for (const source of groundedRecipeSources) {
       const slots = source.slots.map((_, index) => ({ id: String(index) }));
       const choices = slots.map(({ id }) => ({ slotId: id, optionId: "answer" }));
       const tags = Object.fromEntries(source.slots.map(({ answer }, index) => [index, { answer: answer.foodTag }]));
-      expect(source.basePromptEn, source.id).toMatch(/, even neutral lighting$/);
-      expect(composeFoodTagPrompt(slots, choices, tags, source.basePromptEn), source.id)
-        .toBe([...source.slots.map(({ answer }) => answer.foodTag), source.basePromptEn].join(", "));
+      expect(source.slots, source.id).toHaveLength(3);
+      expect(source.fixedFoodTagsEn, source.id).toHaveLength(2);
+      expect(source.basePromptEn, source.id).toMatch(/, warm wooden tabletop, even neutral lighting$/);
+      expect(composeFoodTagPrompt(slots, choices, tags, source.basePromptEn, source.fixedFoodTagsEn), source.id)
+        .toBe([...source.slots.map(({ answer }) => answer.foodTag), ...source.fixedFoodTagsEn!, source.basePromptEn]
+          .join(", "));
+    }
+  });
+
+  it("requests strict 3×4 output and keeps one grounded answer among four distinct choices", async () => {
+    vi.stubEnv("OPENAI_API_KEY", "unit-test-only");
+    try {
+      const request = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
+        Response.json(completedRecipe(threeSlotPayload)));
+      const recipe = await new OpenAIRecipeClient(request)
+        .create("gpt-6-luna", "2032-06-11", threeSlotSource, new AbortController().signal);
+      const body = JSON.parse(String(request.mock.calls[0][1]?.body));
+      expect(body.text.format).toMatchObject({
+        type: "json_schema",
+        strict: true,
+        schema: { additionalProperties: false, required: ["menuName", "slots"], properties: {
+          slots: { minItems: 3, maxItems: 3, items: {
+            additionalProperties: false,
+            required: ["label", "options", "answerIndex"],
+            properties: {
+              options: { minItems: 4, maxItems: 4, items: {
+                additionalProperties: false, required: ["label", "foodTag"],
+              } },
+              answerIndex: { type: "integer", minimum: 0, maximum: 3 },
+            },
+          } },
+        } },
+      });
+      expect(JSON.parse(body.input).recipe).toEqual({
+        menuName: threeSlotSource.menuName, slots: threeSlotSource.slots, fixedFoodTagsEn: threeSlotSource.fixedFoodTagsEn,
+      });
+      expect(body.instructions).toContain("same visible role");
+      expect(body.instructions).toContain("Reject obvious synonyms and near-synonyms");
+      for (const rule of [
+        "four visibly different silhouettes",
+        "an intact central yolk, a halved hard-boiled egg, thin egg ribbons, and cut omelette strips",
+        "Exclude doneness or subjective differences without a distinct visible shape or cut",
+        "Soft and fully cooked yolks with the same intact silhouette count as one clue",
+        "yolk dissolved into broth and yolk broken and spread into broth as the same clue",
+        "For green garnishes, choose distinct silhouettes or cuts",
+        "Exclude two finely chopped green garnishes that would have the same outline",
+      ]) {
+        expect(body.instructions).toContain(rule);
+      }
+      expect(body.instructions).toContain("keep the other two choices fixed");
+      expect(recipe.fixedFoodTagsEn).toEqual(threeSlotSource.fixedFoodTagsEn);
+      expect(recipe.generationPrompt).toBe(`${authoredAnswerPrompt}, ${threeSlotSource.basePromptEn}`);
+      expect(recipe.publicData.slots).toHaveLength(3);
+      for (const [index, slot] of recipe.publicData.slots.entries()) {
+        expect(new Set(slot.options.map(({ label }) => label)).size).toBe(4);
+        const fixedAnswer = threeSlotSource.slots[index].answer;
+        const answer = recipe.answerRecipe.slots[index];
+        expect(slot.options.filter(({ label }) => label === fixedAnswer.label)).toEqual([
+          { id: answer.optionId, label: answer.optionLabel },
+        ]);
+        expect(recipe.optionPrompts[slot.id][answer.optionId]).toBe(fixedAnswer.foodTag);
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("gives every wrong selection its own key and includes the ordered fixed cues and scene", () => {
+    const { publicData, answerRecipe, basePromptEn, fixedFoodTagsEn, optionPrompts } =
+      parseAuthoredRecipe(threeSlotPayload, threeSlotSource)!;
+    const selectionsBySlot = publicData.slots.map(({ id, options }) =>
+      options.map(({ id: optionId }) => ({ slotId: id, optionId })));
+    const [first, second, third] = selectionsBySlot;
+    const answerKey = imageComboKey(answerRecipe.slots, basePromptEn, fixedFoodTagsEn);
+    const keys = new Set<string>();
+    for (const firstChoice of first) {
+      for (const secondChoice of second) {
+        for (const thirdChoice of third) {
+          const choices = [firstChoice, secondChoice, thirdChoice];
+          expect(composeFoodTagPrompt(publicData.slots, choices, optionPrompts, basePromptEn, fixedFoodTagsEn))
+            .toBeDefined();
+          const key = imageComboKey(choices, basePromptEn, fixedFoodTagsEn);
+          if (!choices.every(({ optionId }, index) => optionId === answerRecipe.slots[index].optionId)) keys.add(key);
+        }
+      }
+    }
+    expect(keys.size).toBe(63);
+    expect(keys.has(answerKey)).toBe(false);
+    const reversedAnswers = [...answerRecipe.slots].reverse();
+    expect(imageComboKey(reversedAnswers, basePromptEn, fixedFoodTagsEn)).toBe(answerKey);
+    expect(imageComboKey(reversedAnswers, basePromptEn, [...fixedFoodTagsEn!].reverse())).not.toBe(answerKey);
+    expect(imageComboKey(reversedAnswers, baseImagePrompt("white ceramic plate", "warm wooden tabletop"), fixedFoodTagsEn))
+      .not.toBe(answerKey);
+  });
+
+  it("rejects a three-slot source without exactly two visible fixed cues and the shared tabletop", () => {
+    for (const source of [
+      { ...threeSlotSource, fixedFoodTagsEn: undefined },
+      { ...threeSlotSource, fixedFoodTagsEn: ["a fried egg"] },
+      { ...threeSlotSource, fixedFoodTagsEn: ["a fried egg", "A  FRIED EGG"] },
+      { ...threeSlotSource, fixedFoodTagsEn: ["a fried egg", "white ceramic bowl"] },
+      { ...threeSlotSource, basePromptEn: baseImagePrompt("white ceramic bowl") },
+      { ...threeSlotSource, basePromptEn: undefined },
+    ]) {
+      expect(parseAuthoredRecipe(threeSlotPayload, source)).toBeUndefined();
+    }
+  });
+
+  it("rejects 5×5 output, duplicate tags, and nonvisible options for three-slot sources", () => {
+    expect(parseAuthoredRecipe(authoredPayload, threeSlotSource)).toBeUndefined();
+    expect(parseAuthoredRecipe(threeSlotPayload, authoredSource)).toBeUndefined();
+    for (const foodTag of [
+      "A  FRIED EGG", "sliced beef", "steamed white-rice", "red gochujang sauce with purple rice",
+      "fried egg", "soft studio lighting", "hidden fish sauce", "a pinch of salt",
+    ]) {
+      const payload = structuredClone(threeSlotPayload);
+      const first = payload.slots[0];
+      first.options[(first.answerIndex + 1) % first.options.length].foodTag = foodTag;
+      expect(parseAuthoredRecipe(payload, threeSlotSource), foodTag).toBeUndefined();
     }
   });
 

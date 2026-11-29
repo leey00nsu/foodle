@@ -68,7 +68,7 @@ function StartScreen({ puzzle, start }: { puzzle: DailyPuzzle; start: () => void
       </section>
       <Reveal className="foodle-start-rules" order={5}>
         <div><CalendarDays aria-hidden="true" /><p>매일 새로운 요리</p></div>
-        <div><SlidersHorizontal aria-hidden="true" /><p>다섯 가지 태그를 골라요</p></div>
+        <div><SlidersHorizontal aria-hidden="true" /><p>태그 {puzzle.slots.length}개를 골라요</p></div>
         <div><Utensils aria-hidden="true" /><p>세 번 안에 완성해요</p></div>
       </Reveal>
     </main>
@@ -90,7 +90,12 @@ function AttemptsMeter({ progress }: { progress: PuzzleProgress }) {
   );
 }
 
-function PlayHeader({ date, streak, back }: { date: string; streak: number; back?: () => void }) {
+function PlayHeader({ date, streak, slotCount, back }: {
+  date: string;
+  streak: number;
+  slotCount?: number;
+  back?: () => void;
+}) {
   return (
     <Reveal className="foodle-header">
       <div className="foodle-header-logo">
@@ -100,7 +105,7 @@ function PlayHeader({ date, streak, back }: { date: string; streak: number; back
       <div className="foodle-header-meta">
         <DateTicket date={date} />
         <span className="foodle-ticket foodle-streak"><Flame aria-hidden="true" /> <span>연속 성공 <strong>{streak}일</strong></span></span>
-        <HelpDialog />
+        <HelpDialog slotCount={slotCount} />
       </div>
     </Reveal>
   );
@@ -120,6 +125,7 @@ function readStarted(puzzle: DailyPuzzle) {
 
 function PlayExperience({ screen, game }: { screen: Available; game: Game }) {
   const { puzzle } = screen.today;
+  const slotCount = puzzle.slots.length;
   const { session, choose, submit, recheck, dismissResult } = usePlaySession(screen, game);
   const { selections, progress, recovery, request, error, attemptResultId } = session;
   const [started, setStarted] = useState(() => Boolean(progress.attemptsUsed || selections.length || recovery) || readStarted(puzzle));
@@ -151,7 +157,12 @@ function PlayExperience({ screen, game }: { screen: Available; game: Game }) {
 
   return (
     <main className="foodle-page foodle-play">
-      <PlayHeader date={puzzle.date} streak={game.streak} back={progress.attemptsUsed || selections.length || recovery ? undefined : back} />
+      <PlayHeader
+        date={puzzle.date}
+        streak={game.streak}
+        slotCount={slotCount}
+        back={progress.attemptsUsed || selections.length || recovery ? undefined : back}
+      />
       <section className="foodle-play-hero" aria-labelledby="play-title">
         <Reveal className="foodle-play-photo" order={1}>
           <figure className="foodle-polaroid">
@@ -164,12 +175,12 @@ function PlayExperience({ screen, game }: { screen: Available; game: Game }) {
           <AttemptsMeter progress={progress} />
           <div className="foodle-tip">
             <Image src="/foodle-art/chef-cheer.webp" alt="" width={100} height={90} />
-            <p>사진을 보고 태그 다섯 개를 골라<br /><strong>요리하기</strong>를 눌러보세요!</p>
+            <p>사진을 보고 태그 {slotCount}개를 골라<br /><strong>요리하기</strong>를 눌러보세요!</p>
           </div>
         </Reveal>
       </section>
 
-      <section className="foodle-recipes" aria-label="재료 고르기">
+      <section className="foodle-recipes" data-slot-count={slotCount} aria-label="재료 고르기">
         {puzzle.slots.map((slot, index) => {
           const selection = selections.find(({ slotId }) => slotId === slot.id)?.optionId;
           const fixed = locked.some(({ slotId }) => slotId === slot.id);
@@ -179,7 +190,7 @@ function PlayExperience({ screen, game }: { screen: Available; game: Game }) {
 
           return (
             <Reveal className="foodle-slot-reveal" key={slot.id} order={3 + index}>
-              <Card className="foodle-slot" data-slot-color={index % 5}>
+              <Card className="foodle-slot" data-slot-color={index}>
                 <div className="foodle-slot-heading">
                   <Icon aria-hidden="true" />
                   <h2 id={labelId}>{slot.label}</h2>
@@ -221,7 +232,7 @@ function PlayExperience({ screen, game }: { screen: Available; game: Game }) {
         })}
       </section>
 
-      <Reveal className="foodle-actions" order={8}>
+      <Reveal className="foodle-actions" order={3 + slotCount}>
         {error && <p className="foodle-error" role="alert">{error}</p>}
         {progress.completed ? (
           <ResultDialog key={latest?.submissionId} puzzle={puzzle} progress={progress} />
@@ -229,15 +240,15 @@ function PlayExperience({ screen, game }: { screen: Available; game: Game }) {
           <MotionButton ref={cookButton} className="foodle-cta" size="lg" onClick={recheck}><RotateCw aria-hidden="true" /> 같은 제출 다시 확인</MotionButton>
         ) : (
           <>
-            <MotionButton ref={cookButton} className="foodle-cta" size="lg" disabled={Boolean(request || recovery) || selections.length !== puzzle.slots.length} onClick={submit}>
+            <MotionButton ref={cookButton} className="foodle-cta" size="lg" disabled={Boolean(request || recovery) || selections.length !== slotCount} onClick={submit}>
               <ChefHat aria-hidden="true" /> {request ? "요리 중" : "요리하기"}
             </MotionButton>
-            <p role="status">{selections.length} / {puzzle.slots.length}가지 선택</p>
+            <p role="status">{selections.length} / {slotCount}가지 선택</p>
           </>
         )}
       </Reveal>
 
-      <Reveal className="foodle-history-wrap" order={9}>
+      <Reveal className="foodle-history-wrap" order={4 + slotCount}>
         <AttemptHistory key={latest?.submissionId} puzzle={puzzle} attempts={progress.attempts} />
       </Reveal>
       {!progress.completed && latest && (

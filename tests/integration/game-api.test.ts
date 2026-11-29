@@ -1037,7 +1037,7 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
       `, [toKstDate(new Date()), targetUrl, fixturePublicData, fixtureRecipe,
         expectedAnswerPrompt, DEFAULT_LEESFIELD_MODEL, fixtureGenerationOutput, fixtureOptionPrompts]);
       const beforeCutover = await db.query.dailyPuzzles.findFirst({
-        columns: { basePromptEn: false, generationModelId: false },
+        columns: { basePromptEn: false, fixedFoodTagsEn: false, generationModelId: false },
         where: (puzzles, { eq }) => eq(puzzles.id, id),
       });
       if (!beforeCutover) throw new Error("Missing legacy puzzle fixture");
@@ -1101,7 +1101,7 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
       fake.holdNextPoll();
       // Start the generation worker with the puzzle snapshot available before the cutover.
       lateCheck = advanceGeneration(db, { id: legacyCacheId, generationId: legacyGeneration }, {
-        ...beforeCutover, basePromptEn: null, generationModelId: null,
+        ...beforeCutover, basePromptEn: null, fixedFoodTagsEn: null, generationModelId: null,
       }, wrongSelections);
       await expect.poll(() => fake.polls).toEqual([legacyJob.requestId]);
       const { rows: [held] } = await pool.query(`

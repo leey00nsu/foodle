@@ -1,0 +1,10 @@
+{
+  "executor": "subagent",
+  "reviewer": "01a2257d-5d60-73d0-ad65-8b837de95be3",
+  "reviewRound": 1,
+  "targetSha": "2f7cf267f14a09c0c1efe84632a706dca4769723",
+  "targetTree": "25a8a8a694bb685b5f03eb3494b87a7ac0d6055a",
+  "baseSha": "951f518481e9cdf3774ec7c5a6a5de49c6b10bb6",
+  "decision": "changes_requested",
+  "review": "**Round 1 decision: `changes_requested`**\n\n- **[P2] Reject visually duplicate choices and choices that repeat a fixed cue.** An in-memory check confirmed that the 3×4 parser accepts `steamed white-rice` as a distractor for `steamed white rice`. It also accepts `red gochujang sauce with purple rice` while `red gochujang sauce` is already fixed. Both reach prompt assembly, and the publication checks allow either draft through with valid review evidence. Reject these deterministic overlaps before saving the draft. [Recipe validation](/Volumes/sn850x/programming-2/foodle/.worktrees/feat-NUSZ9J42ALVH-three-slot-recipe-puzzles/src/server/authoring/recipe-contract.ts:86) · [Publication checks](/Volumes/sn850x/programming-2/foodle/.worktrees/feat-NUSZ9J42ALVH-three-slot-recipe-puzzles/src/server/authoring/authoring-service.ts:399)\n- **[P3] Reconcile the design-system documentation.** It still describes five tag groups on narrow screens, while new puzzles use three groups in three columns. The Plan records `NONE` for additional curated impacts, and the discrepancy has no tracked disposition. [Design system](/Volumes/sn850x/programming-2/foodle/.worktrees/feat-NUSZ9J42ALVH-three-slot-recipe-puzzles/docs/designs/design-system.md:16) · [Grid CSS](/Volumes/sn850x/programming-2/foodle/.worktrees/feat-NUSZ9J42ALVH-three-slot-recipe-puzzles/src/_app/styles/globals.css:315) · [Plan](/Volumes/sn850x/programming-2/foodle/.worktrees/feat-NUSZ9J42ALVH-three-slot-recipe-puzzles/docs/features/NUSZ9J42ALVH-three-slot-recipe-puzzles/plan.md:31)\n\nReviewed head `2f7cf267f14a09c0c1efe84632a706dca4769723`  \nReviewed tree `25a8a8a694bb685b5f03eb3494b87a7ac0d6055a`"
+}

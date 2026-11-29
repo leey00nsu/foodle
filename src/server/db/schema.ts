@@ -38,6 +38,7 @@ export const dailyPuzzles = pgTable(
     internalMenuName: text("internal_menu_name").notNull(),
     generationPrompt: text("generation_prompt").notNull(),
     basePromptEn: text("base_prompt_en"),
+    fixedFoodTagsEn: jsonb("fixed_food_tags_en").$type<readonly string[]>(),
     generationSeed: integer("generation_seed").notNull(),
     generationModel: text("generation_model"),
     generationModelId: text("generation_model_id"),

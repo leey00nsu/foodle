@@ -306,7 +306,7 @@ export function usePlaySession(
   function submit() {
     if (!checkDay(date, signal)) return;
     const submissionId = window.crypto.randomUUID();
-    setSession((current) => startCook(current, submissionId));
+    setSession((current) => startCook(puzzle, current, submissionId));
   }
 
   function recheck() {

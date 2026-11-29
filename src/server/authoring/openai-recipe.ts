@@ -1,24 +1,51 @@
 import { z } from "zod";
 
-import { authoredRecipeSchema, parseAuthoredRecipe } from "./recipe-contract";
+import { authoredRecipeSchema, parseAuthoredRecipe, threeSlotAuthoredRecipeSchema } from "./recipe-contract";
 import type { GroundedRecipeSource } from "./recipe-sources";
 
 export const DEFAULT_OPENAI_MODEL = "gpt-6-luna";
 
-const { $schema: _schemaVersion, ...recipeSchema } = z.toJSONSchema(authoredRecipeSchema, {
-  target: "draft-7",
-});
+function responseSchema(schema: typeof authoredRecipeSchema) {
+  const { $schema: _schemaVersion, ...format } = z.toJSONSchema(schema, { target: "draft-7" });
+  return format;
+}
 
-const instructions = `Complete one Korean daily food puzzle using the fixed recipe in the input.
-Copy menuName and the five food-specific slot roles exactly, preserving their order.
+const recipeSchema = responseSchema(authoredRecipeSchema);
+const threeSlotRecipeSchema = responseSchema(threeSlotAuthoredRecipeSchema);
+
+function instructions(isThreeSlot: boolean) {
+  const [slots, options, distractors, otherSlots] = isThreeSlot
+    ? ["three", "four", "three", "two"]
+    : ["five", "five", "four", "four"];
+  const fixedCueRule = isThreeSlot
+    ? `
+The two fixedFoodTagsEn phrases stay present in every image.
+Never use either as an option, rephrase it as an option, or include it inside another tag.
+Keep all option tags distinct across slots. Exclude seasonings or components that cannot be pointed to in the finished dish.
+Reject obvious synonyms and near-synonyms in either language even when their labels differ.
+
+For an egg-state slot, build four visibly different silhouettes.
+One example set uses an intact central yolk, a halved hard-boiled egg, thin egg ribbons, and cut omelette strips.
+Make the ribbons wispy and curled and the strips thick and straight.
+Keep the fixed answer verbatim and pick three alternatives with their own visible shapes or cuts.
+Exclude doneness or subjective differences without a distinct visible shape or cut.
+Soft and fully cooked yolks with the same intact silhouette count as one clue.
+Treat yolk dissolved into broth and yolk broken and spread into broth as the same clue.
+
+For green garnishes, choose distinct silhouettes or cuts.
+Examples include hollow scallion rings, long chive batons, whole lobed cilantro leaves, and broad perilla ribbons.
+Exclude two finely chopped green garnishes that would have the same outline in the photo.`
+    : "";
+  return `Complete one Korean daily food puzzle using the fixed recipe in the input.
+Copy menuName and the ${slots} food-specific slot roles exactly, preserving their order.
 For each slot, copy its fixed answer label and foodTag exactly into one option and point answerIndex to it.
-Return exactly five distinct choices per slot: one correct choice and four plausible distractors, with one 0-based answerIndex.
+Return exactly ${options} distinct choices per slot: one correct choice and ${distractors} plausible distractors, with one 0-based answerIndex.
 Vary answer positions across slots.
 
 Each distractor must plausibly replace the correct choice in the same visible role and still belong in that dish.
 For a pasta noodle-shape slot, rigatoni tubes, fusilli spirals, farfalle bows, spaghetti strands, and conchiglie shells are interchangeable but visibly distinct.
 The fixed answer is the clue the player can point to in the target photo, such as the food's color, shape, surface texture, or visible cooking result.
-Avoid near-identical choices such as white sandwich bread and milk bread or two similar brown sauces.
+Avoid near-identical choices such as white sandwich bread and milk bread or two similar brown sauces.${fixedCueRule}
 
 Use Korean for menuName, slot labels, and choice labels. Keep the menu name out of the public labels.
 Use one short English food phrase per foodTag describing the visible ingredient, cooking result, sauce, or topping.
@@ -26,7 +53,7 @@ Good phrases include black squid-ink bun, green pesto coating, red strawberry sl
 Exclude taste, aroma, hidden ingredients, and quality claims such as delicious, smoky aroma, hidden pinch of salt, and premium quality.
 Exclude non-food details such as overhead shot, soft daylight, wooden tabletop, rustic mood, and white ceramic bowl.
 
-Before returning the draft, substitute each distractor into just its own slot and keep the other four choices fixed.
+Before returning the draft, substitute each distractor into just its own slot and keep the other ${otherSlots} choices fixed.
 The substitution should change only that slot's visible clue and leave a coherent dish.
 For image review, compare with the same model, seed, and output settings.
 If the difference is ambiguous, revise the distractors in that slot and recheck the substitution.
@@ -35,6 +62,7 @@ Before publication, an independent blind reviewer should get only the target pho
 Give per-slot correctness feedback after each guess. Keep the answer key, menu name, English tags, and prompt hidden.
 The reviewer must solve the puzzle in at most three guesses and identify the visible clues.
 Repeat the review after replacing ambiguous distractors.`;
+}
 
 const responseEnvelope = z.object({
   status: z.string(),
@@ -91,6 +119,12 @@ export class OpenAIRecipeClient {
   async create(model: string, puzzleDate: string, source: GroundedRecipeSource, signal: AbortSignal) {
     const apiKey = process.env.OPENAI_API_KEY;
     if (!apiKey?.trim()) throw new OpenAIRecipeError("openai_request");
+    const isThreeSlot = source.slots.length === 3;
+    const recipe = {
+      menuName: source.menuName,
+      slots: source.slots,
+      ...(isThreeSlot ? { fixedFoodTagsEn: source.fixedFoodTagsEn } : {}),
+    };
 
     let response: Response;
     try {
@@ -99,10 +133,15 @@ export class OpenAIRecipeClient {
         headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
         body: JSON.stringify({
           model,
-          instructions,
-          input: JSON.stringify({ puzzleDate, recipe: { menuName: source.menuName, slots: source.slots } }),
+          instructions: instructions(isThreeSlot),
+          input: JSON.stringify({ puzzleDate, recipe }),
           store: false,
-          text: { format: { type: "json_schema", name: "daily_food_puzzle", strict: true, schema: recipeSchema } },
+          text: { format: {
+            type: "json_schema",
+            name: "daily_food_puzzle",
+            strict: true,
+            schema: isThreeSlot ? threeSlotRecipeSchema : recipeSchema,
+          } },
         }),
         signal,
         redirect: "error",

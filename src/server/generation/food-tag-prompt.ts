@@ -3,6 +3,7 @@ import type { OptionPrompts } from "./image-profile";
 
 export const FOOD_TAG_PROMPT_VERSION = "food-tags-v1";
 export const SHARED_FOOD_TAG_PROMPT_VERSION = "food-tags-v2";
+export const THREE_SLOT_FOOD_TAG_PROMPT_VERSION = "food-tags-v3";
 
 const vessels = [
   "black earthenware pot",
@@ -15,11 +16,16 @@ const vessels = [
 ] as const;
 export type VesselName = (typeof vessels)[number];
 
-export function baseImagePrompt(vessel: VesselName): string {
-  return `${vessel}, even neutral lighting`;
+const TABLETOP = "warm wooden tabletop";
+
+export function baseImagePrompt(vessel: VesselName, tabletop?: typeof TABLETOP): string {
+  return tabletop == null
+    ? `${vessel}, even neutral lighting`
+    : `${vessel}, ${tabletop}, even neutral lighting`;
 }
 
-const basePrompts = new Set(vessels.map(baseImagePrompt));
+const basePrompts = new Set(vessels.map((vessel) => baseImagePrompt(vessel)));
+const tabletopPrompts = new Set(vessels.map((vessel) => baseImagePrompt(vessel, TABLETOP)));
 const SHARED_VESSEL_TERMS = /\b(?:(?:brass|ceramic|clay|copper|earthenware|glass|iron|metal|porcelain|steel|stoneware|wooden) (?:bowls?|dishes|pans?|plates?|platters?|pots?|saucepans?|trays?)|(?:serving|soup|stock|stew) pots?|(?:serving|soup) bowls?|(?:shallow|deep|wide|round|rectangular) (?:bowls?|plates?|platters?|pots?))\b/i;
 const SHARED_LIGHT_TERMS = /\b(?:(?:ambient|artificial|ceiling|colored|coloured|diffused|dramatic|fill|key|neon|ring|studio|sun) lights?|(?:bright|dim|dramatic|harsh|warm|cool) lights?\s*$)\b/i;
 
@@ -30,6 +36,7 @@ const QUALITIES = /\b(?:[248]k|ultra hd|high (?:quality|resolution|definition)|p
 const PLATING_TERMS = /\b(?:(?:white|black|wooden|ceramic|porcelain|glass|metal|stoneware|paper|plastic|serving) (?:plates?|bowls?|platters?|trays?|cups?|dishes)|(?:served|plated) (?:on|in) (?:[a-z]+ ){0,3}(?:plates?|bowls?|platters?|trays?|cups?|dishes)|wooden cutting board)\b/i;
 const SCENE_TERMS = /\b(?:rustic|modern|fancy) (?:restaurant|kitchen|cafe)\b/i;
 const forbiddenTerms = [PHOTOGRAPHY_TERMS, QUALITIES, PLATING_TERMS, SCENE_TERMS];
+const NONVISIBLE_TERMS = /\b(?:a pinch of|aroma(?:tic)?|aromatic note|flavo[u]r(?:ing| profile)?|fragrance|hidden|invisible|scent|secret ingredient|taste)\b/i;
 
 export function normalizeFoodTag(value: unknown, withSharedContext = false): string | undefined {
   if (typeof value !== "string" || /[\r\n\u2028\u2029]/.test(value)) return undefined;
@@ -40,14 +47,49 @@ export function normalizeFoodTag(value: unknown, withSharedContext = false): str
   return tag;
 }
 
+export function normalizeVisibleFoodTag(value: unknown): string | undefined {
+  const tag = normalizeFoodTag(value, true);
+  if (!tag || tag.length > 100 || !/[a-z]/i.test(tag) || NONVISIBLE_TERMS.test(tag.replaceAll("-", " "))) {
+    return undefined;
+  }
+  return tag;
+}
+
+export function foodTagKey(tag: string): string {
+  return tag.toLowerCase().replaceAll("-", " ");
+}
+
+export function overlapsFixedFoodTag(tag: string, fixedTags: readonly string[]): boolean {
+  const option = ` ${foodTagKey(tag)} `;
+  return fixedTags.some((fixed) => {
+    const cue = ` ${foodTagKey(fixed)} `;
+    return option.includes(cue) || cue.includes(option);
+  });
+}
+
+export function normalizeFixedFoodTags(values: readonly string[] | null | undefined): [string, string] | undefined {
+  if (!Array.isArray(values) || values.length !== 2) return undefined;
+  const first = normalizeVisibleFoodTag(values[0]);
+  const second = normalizeVisibleFoodTag(values[1]);
+  if (!first || !second || overlapsFixedFoodTag(first, [second])) return undefined;
+  return [first, second];
+}
+
 export function composeFoodTagPrompt(
   slots: readonly Pick<PuzzleSlot, "id">[],
   selections: readonly CookSelection[],
   optionPrompts: OptionPrompts | null,
   basePromptEn?: string | null,
+  fixedFoodTagsEn?: readonly string[] | null,
 ): string | undefined {
   const withSharedContext = basePromptEn != null;
-  if (withSharedContext && !basePrompts.has(basePromptEn)) return undefined;
+  const isThreeSlot = slots.length === 3;
+  const fixedTags = isThreeSlot ? normalizeFixedFoodTags(fixedFoodTagsEn) : undefined;
+  if (isThreeSlot) {
+    if (!fixedTags || !basePromptEn || !tabletopPrompts.has(basePromptEn)) return undefined;
+  } else if (fixedFoodTagsEn != null || (withSharedContext && !basePrompts.has(basePromptEn))) {
+    return undefined;
+  }
 
   const optionBySlot = new Map(selections.map(({ slotId, optionId }) => [slotId, optionId]));
   if (slots.length === 0 || selections.length !== slots.length || optionBySlot.size !== slots.length) {
@@ -57,11 +99,16 @@ export function composeFoodTagPrompt(
   const tags: string[] = [];
   for (const { id } of slots) {
     const optionId = optionBySlot.get(id);
-    const tag = optionId === undefined
-      ? undefined
-      : normalizeFoodTag(optionPrompts?.[id]?.[optionId], withSharedContext);
+    if (optionId === undefined) return undefined;
+    const value = optionPrompts?.[id]?.[optionId];
+    const tag = isThreeSlot ? normalizeVisibleFoodTag(value) : normalizeFoodTag(value, withSharedContext);
     if (!tag) return undefined;
     tags.push(tag);
+  }
+  if (fixedTags) {
+    if (tags.some((tag) => overlapsFixedFoodTag(tag, fixedTags))
+      || new Set(tags.map(foodTagKey)).size !== tags.length) return undefined;
+    tags.push(...fixedTags);
   }
   if (withSharedContext) tags.push(basePromptEn);
   return tags.join(", ");

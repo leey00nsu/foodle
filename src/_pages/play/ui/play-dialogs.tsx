@@ -15,7 +15,7 @@ import { AttemptComparison } from "./attempt-history";
 import { DishImage } from "./dish-image";
 import { Reveal } from "./play-motion";
 
-export function HelpDialog() {
+export function HelpDialog({ slotCount }: { slotCount?: number }) {
   return (
     <Dialog>
       <DialogTrigger render={<MotionButton variant="outline" size="icon-sm" className="foodle-help" aria-label="게임 방법" />}>
@@ -25,7 +25,7 @@ export function HelpDialog() {
         <DialogTitle className="foodle-dialog-title">게임 방법</DialogTitle>
         <DialogDescription>하루 한 문제를 최대 세 번 요리할 수 있어요.</DialogDescription>
         <ol className="foodle-help-steps">
-          <li>목표 사진을 보고 다섯 종류의 태그를 하나씩 고르세요.</li>
+          <li>목표 사진을 보고 {slotCount ? `${slotCount}가지 재료에 맞는` : "재료마다"} 태그를 하나씩 고르세요.</li>
           <li>요리하기를 누르면 내 요리와 태그별 정오답을 확인할 수 있어요.</li>
           <li>맞힌 태그는 자동으로 고정돼요. 틀린 태그를 바꿔 다시 도전하세요.</li>
         </ol>
@@ -151,14 +151,21 @@ function Confetti() {
 export function ResultDialog({ puzzle, progress }: { puzzle: DailyPuzzle; progress: PuzzleProgress }) {
   const { success, stars, recipe } = progress;
   const latest = progress.attempts.at(-1);
+  const resultButton = useRef<HTMLButtonElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
 
   return (
     <Dialog defaultOpen>
-      <DialogTrigger render={<MotionButton className="foodle-cta" size="lg" />}>
+      <DialogTrigger ref={resultButton} render={<MotionButton className="foodle-cta" size="lg" />}>
         결과 보기 <ArrowRight aria-hidden="true" />
       </DialogTrigger>
-      <DialogContent className="foodle-dialog foodle-result-dialog" data-result={success ? "success" : "failure"} showCloseButton={false} initialFocus={closeButton}>
+      <DialogContent
+        className="foodle-dialog foodle-result-dialog"
+        data-result={success ? "success" : "failure"}
+        showCloseButton={false}
+        initialFocus={closeButton}
+        finalFocus={resultButton}
+      >
         <ResultClose buttonRef={closeButton} />
         <Reveal className="foodle-result-banner">
           {success && <Confetti />}
