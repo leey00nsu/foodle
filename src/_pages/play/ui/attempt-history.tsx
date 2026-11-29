@@ -1,4 +1,4 @@
-import { Check, History, X } from "lucide-react";
+import { Check, History, X } from "reicon-react";
 import { useState } from "react";
 
 import type { CookResult, DailyPuzzle } from "@/entities/puzzle";
@@ -28,7 +28,7 @@ function Marks({ attempt, puzzle }: { attempt: CookResult; puzzle: DailyPuzzle }
     <span className="foodle-attempt-marks">
       {marks.map(({ id, label, correct }) => (
         <span className="foodle-mark" key={id} data-correct={correct}>
-          {correct ? <Check aria-hidden="true" /> : <X aria-hidden="true" />}
+          {correct ? <Check weight="Filled" aria-hidden="true" /> : <X weight="Filled" aria-hidden="true" />}
           <span className="sr-only">{label} {correct ? "맞힘" : "틀림"}</span>
         </span>
       ))}
@@ -88,7 +88,7 @@ export function AttemptHistory({ puzzle, attempts }: { puzzle: DailyPuzzle; atte
   return (
     <section className="foodle-history" aria-labelledby="foodle-history-title">
       <header className="foodle-history-head">
-        <h2 id="foodle-history-title"><History aria-hidden="true" /> 이전 시도 히스토리</h2>
+        <h2 id="foodle-history-title"><History weight="Filled" aria-hidden="true" /> 이전 시도 히스토리</h2>
         <span>{puzzle.ingredients ? "맞힌 재료 자동 고정" : "맞힌 태그 자동 고정"}</span>
       </header>
       {attempts.length === 0 ? <p className="foodle-history-empty">요리하면 여기에 시도 기록이 쌓여요.</p> : (

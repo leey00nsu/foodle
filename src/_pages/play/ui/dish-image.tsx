@@ -1,4 +1,4 @@
-import { ImageOff } from "lucide-react";
+import { GallerySlash } from "reicon-react";
 import Image from "next/image";
 import { useState } from "react";
 
@@ -19,7 +19,7 @@ export function DishImage({ src, alt, priority }: { src?: string | null; alt: st
         />
       ) : (
         <span className="foodle-image-empty">
-          <ImageOff size={20} aria-hidden="true" />
+          <GallerySlash weight="Filled" size={20} aria-hidden="true" />
           {broken ? "이미지를 불러오지 못했어요" : "저장된 이미지가 없어요"}
         </span>
       )}

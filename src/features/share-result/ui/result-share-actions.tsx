@@ -1,6 +1,6 @@
 "use client";
 
-import { Copy, Download, Share2 } from "lucide-react";
+import { Copy, Download, Share } from "reicon-react";
 import { useState } from "react";
 
 import { MotionButton } from "@/shared/ui/motion-button";
@@ -44,17 +44,17 @@ export function ResultShareActions({ puzzle, progress }: { puzzle: DailyPuzzle; 
     }[imageStatus];
   return (
     <div className="foodle-result-share">
-      <div className="foodle-share-title"><Share2 aria-hidden="true" /> <span>결과 공유하기</span></div>
+      <div className="foodle-share-title"><Share weight="Filled" aria-hidden="true" /> <span>결과 공유하기</span></div>
       <div className="foodle-share-actions">
         <MotionButton variant="outline" onClick={copy}>
-          <Copy aria-hidden="true" /> 결과 텍스트 복사
+          <Copy weight="Filled" aria-hidden="true" /> 결과 텍스트 복사
         </MotionButton>
         <MotionButton
           variant="outline"
           disabled={!hasComparisonImages || imageStatus === "saving" || imageStatus === "unavailable"}
           onClick={saveImage}
         >
-          <Download aria-hidden="true" /> 비교 이미지 저장
+          <Download weight="Filled" aria-hidden="true" /> 비교 이미지 저장
         </MotionButton>
       </div>
       <p className="foodle-share-preview">{text}</p>

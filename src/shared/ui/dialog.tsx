@@ -9,7 +9,7 @@ import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { cn } from "../lib/utils"
 
 import { Button } from "./button"
-import { XIcon } from "lucide-react"
+import { X } from "reicon-react"
 
 const ExitContext = React.createContext<((present: boolean) => void) | undefined>(undefined);
 function Dialog<Payload>({ actionsRef, onOpenChange, ...props }: DialogPrimitive.Root.Props<Payload>) {
@@ -82,7 +82,7 @@ function DialogContent({
               />
             }
           >
-            <XIcon aria-hidden="true" />
+            <X weight="Filled" aria-hidden="true" />
             <span className="sr-only">Close</span>
           </DialogPrimitive.Close>
         )}

@@ -21,22 +21,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: foodle
 - **브랜치**: `feat/V2ACC4T7WRZE-reicon-filled-icons`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: docs/features/V2ACC4T7WRZE-reicon-filled-icons/artifacts/feature-review.json
+- **Feature 리뷰 Decision**: 결정: changes_requested
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: 53b45790b72dc838f7e880ecb9496a09be796aed
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: a6a8bc7e52b2829257da315899328dbbe99c9099
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -75,6 +75,21 @@
 
 ---
 
+- [DONE][NON-PRD] T-V2ACC4T7WRZE-reicon-filled-icons-01 Reicon Filled 아이콘 27종 적용 및 검증
+  - Date: 2026-11-29
+  - Acceptance:
+    - 승인한 27종과 상태별 색을 적용했다. 두 화면 너비의 앱에서 정오답·이전 문제·이미지 실패와 접근성·공유 동작을 확인했다.
+  - Checklist:
+    - [x] React UI와 디자인 시스템 문서를 변경하고 Lucide 직접 의존성을 제거한다.
+    - [x] 브라우저에서 표시와 동작을 확인하고 pnpm test와 pnpm build를 실행한다.
+  - Docs:
+    - docs:designs/design-system.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Repository Knowledge (완료 비차단)
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -85,11 +100,13 @@
 
 ## 완료 조건
 
+사용자가 확인한 Filled 시안의 적용을 지시했다. 27종과 앱 검증 결과를 공유했다. 프로젝트 설정에서 구현 및 로컬 통합 승인 체크포인트는 자동 진행한다.
+
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
 
 ### 테스트 실행 기록
 
@@ -99,5 +116,10 @@
 | 명령어                   | 마지막 실행(로컬, YYYY-MM-DD) | 결과               |
 | ------------------------ | ----------------------------- | ------------------ |
 | `{실행한 테스트 명령어}` | `-`                           | `{PASS/FAIL 요약}` |
+
+| `pnpm test` | 2026-11-29 | PASS, 108개 |
+| `pnpm build` | 2026-11-29 | PASS |
+| Chromium 390px · 1440px | 2026-11-29 | PASS, 27종 Filled SVG·색, 이전 슬롯, 이미지 실패, 키보드와 공유 텍스트·PNG |
+| 정적 매핑 및 의존성 검사 | 2026-11-29 | PASS, 36개 JSX 지점, 공통 닫기, Lucide 제거 |
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.

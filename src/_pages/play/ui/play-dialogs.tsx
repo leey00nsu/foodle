@@ -1,4 +1,4 @@
-import { ArrowRight, Check, CircleHelp, Sparkles, Star, X } from "lucide-react";
+import { ArrowRight, Check, HelpCircle, Sparkles, Star, X } from "reicon-react";
 import Image from "next/image";
 import { motion } from "motion/react";
 import { useRef, type RefObject } from "react";
@@ -19,7 +19,7 @@ export function HelpDialog({ selectionCount, ingredientMode }: { selectionCount?
   return (
     <Dialog>
       <DialogTrigger render={<MotionButton variant="outline" size="icon-sm" className="foodle-help" aria-label="게임 방법" />}>
-        <CircleHelp aria-hidden="true" />
+        <HelpCircle weight="Filled" aria-hidden="true" />
       </DialogTrigger>
       <DialogContent className="foodle-dialog" showCloseButton={false}>
         <DialogTitle className="foodle-dialog-title">게임 방법</DialogTitle>
@@ -63,7 +63,7 @@ export function CookingDialog({
         {open && (
           <>
             <Reveal>
-              <DialogTitle className="foodle-dialog-title">요리를 만들고 있어요! <Sparkles aria-hidden="true" /></DialogTitle>
+              <DialogTitle className="foodle-dialog-title">요리를 만들고 있어요! <Sparkles weight="Filled" aria-hidden="true" /></DialogTitle>
               <DialogDescription>선택한 태그로 푸들 셰프가 조리 중이에요.</DialogDescription>
             </Reveal>
             <Reveal className="foodle-cooking-art" order={1}>
@@ -101,7 +101,7 @@ function AttemptScore({ attempt }: { attempt: CookResult }) {
 function ResultClose({ buttonRef }: { buttonRef: RefObject<HTMLButtonElement | null> }) {
   return (
     <DialogClose ref={buttonRef} render={<MotionButton variant="ghost" size="icon-sm" className="foodle-result-close" aria-label="닫기" />}>
-      <X aria-hidden="true" />
+      <X weight="Filled" aria-hidden="true" />
     </DialogClose>
   );
 }
@@ -135,7 +135,7 @@ export function AttemptResultDialog({
         </Reveal>
         <AttemptComparison attempt={attempt} puzzle={puzzle} order={1} />
         <DialogClose render={<MotionButton className="foodle-dialog-close" />}>
-          다시 도전하기 <ArrowRight aria-hidden="true" />
+          다시 도전하기 <ArrowRight weight="Filled" aria-hidden="true" />
         </DialogClose>
       </DialogContent>
     </Dialog>
@@ -145,7 +145,7 @@ export function AttemptResultDialog({
 function Stars({ count }: { count: number }) {
   return (
     <div className="foodle-stars" role="img" aria-label={"별 3개 중 " + count + "개"}>
-      {[1, 2, 3].map((value) => <Star key={value} data-earned={value <= count} aria-hidden="true" />)}
+      {[1, 2, 3].map((value) => <Star weight="Filled" key={value} data-earned={value <= count} aria-hidden="true" />)}
     </div>
   );
 }
@@ -167,7 +167,7 @@ export function ResultDialog({ puzzle, progress }: { puzzle: DailyPuzzle; progre
   return (
     <Dialog defaultOpen>
       <DialogTrigger ref={resultButton} render={<MotionButton className="foodle-cta" size="lg" />}>
-        결과 보기 <ArrowRight aria-hidden="true" />
+        결과 보기 <ArrowRight weight="Filled" aria-hidden="true" />
       </DialogTrigger>
       <DialogContent
         className="foodle-dialog foodle-result-dialog"
@@ -219,7 +219,7 @@ export function ResultDialog({ puzzle, progress }: { puzzle: DailyPuzzle; progre
                 {recipe.slots.map((slot) => (
                   <div key={slot.slotId}>
                     <dt>{slot.slotLabel}</dt>
-                    <dd>{slot.optionLabel} <Check aria-hidden="true" /></dd>
+                    <dd>{slot.optionLabel} <Check weight="Filled" aria-hidden="true" /></dd>
                   </div>
                 ))}
               </dl>

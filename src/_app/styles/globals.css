@@ -124,7 +124,7 @@ body {
   box-shadow: 0 .15rem .28rem #5b210e52;
   font-size: clamp(.74rem, 2.6cqw, 1.15rem);
 }
-.foodle-ribbon--intro svg { width: .95em; height: .95em; fill: #ffd76e; color: #ffd76e; }
+.foodle-ribbon--intro svg { width: .95em; height: .95em; color: #ffd76e; }
 .foodle-start-copy {
   margin: .53rem 0 0;
   font-size: clamp(.86rem, 2.65cqw, 1.2rem);
@@ -307,8 +307,8 @@ body {
 .foodle-play-break { display: none; }
 .foodle-meter, .foodle-hearts { display: flex; flex-wrap: wrap; align-items: center; gap: .31rem; }
 .foodle-meter { gap: .43rem; color: #49281e; font-size: .86rem; }
-.foodle-hearts svg { width: clamp(1.1rem, 3vw, 1.72rem); height: auto; color: #aa755c; }
-.foodle-hearts [data-open="true"] { color: #b3374e; fill: #df4960; filter: drop-shadow(0 1px #96243a51); }
+.foodle-hearts svg { width: clamp(1.1rem, 3vw, 1.72rem); height: auto; color: #baa398; }
+.foodle-hearts [data-open="true"] { color: #df4960; filter: drop-shadow(0 1px #96243a51); }
 .foodle-tip { display: flex; align-items: center; margin-top: .81rem; }
 .foodle-tip img { width: clamp(2.6rem, 11vw, 5.5rem); height: auto; margin-right: -.1rem; z-index: 1; }
 .foodle-tip p {
@@ -371,7 +371,7 @@ body {
   gap: .165rem;
   text-align: center;
 }
-.foodle-slot-heading > svg { width: 1.36rem; height: 1.36rem; color: var(--slot-icon); stroke-width: 2.5; }
+.foodle-slot-heading > svg { width: 1.36rem; height: 1.36rem; color: var(--slot-icon); }
 .foodle-slot-heading h2 { margin: 0; font-size: .92rem; font-weight: 790; line-height: 1.18; }
 .foodle-locked { display: flex; align-items: center; gap: .17rem; font-size: .6rem; color: #226235; font-weight: 800; }
 .foodle-locked svg { width: .72rem; height: .72rem; }
@@ -449,7 +449,7 @@ body {
 .foodle-attempt-marks { display: flex; gap: .3rem; flex-wrap: wrap; }
 .foodle-mark { width: 1.35rem; height: 1.35rem; display: grid; place-items: center; border: 2px solid #fff1e8; border-radius: 50%; background: #c53540; color: white; }
 .foodle-mark[data-correct="true"] { background: #3f8b3b; border-color: #e7f2dc; }
-.foodle-mark svg { width: .83rem; height: .83rem; stroke-width: 3; }
+.foodle-mark svg { width: .83rem; height: .83rem; }
 .foodle-attempt-detail { display: grid; grid-template-columns: 1.15fr 1fr; gap: .55rem; padding: .42rem; }
 .foodle-comparison { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .45rem; min-width: 0; }
 .foodle-comparison figure { min-width: 0; margin: 0; text-align: center; }
@@ -537,9 +537,9 @@ body {
 }
 [data-result="failure"] .foodle-ribbon--result { background: linear-gradient(#9a6247, #663a2b); color: #fff4e3; }
 .foodle-result-banner [data-slot="dialog-description"] { color: #5d3528; font-size: .82rem; font-weight: 700; line-height: 1.24; }
-.foodle-stars { position: relative; z-index: 1; display: flex; justify-content: center; gap: 0; color: #bc9781; }
-.foodle-stars svg { width: min(28%, 2.35rem); height: auto; stroke-width: 2.4; }
-.foodle-stars svg[data-earned="true"] { color: #a95811; fill: #ffc531; filter: drop-shadow(0 2px #ffe6a2); }
+.foodle-stars { position: relative; z-index: 1; display: flex; justify-content: center; gap: 0; color: #baa398; }
+.foodle-stars svg { width: min(28%, 2.35rem); height: auto; }
+.foodle-stars svg[data-earned="true"] { color: #ffc531; filter: drop-shadow(0 2px #ffe6a2); }
 .foodle-confetti { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .foodle-confetti span { position: absolute; background: #ffd15d; width: .37rem; height: .77rem; border-radius: .35rem; transform: rotate(35deg); }
 .foodle-confetti span:nth-child(3n + 1) { background: #e67e99; transform: rotate(-36deg); }
