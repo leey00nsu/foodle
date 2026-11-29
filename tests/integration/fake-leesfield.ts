@@ -29,6 +29,7 @@ export async function startFakeLeesfield() {
   const starts: { key: string; body: unknown; serialized: string }[] = [];
   const polls: string[] = [];
   const jobs = new Map<string, Job>();
+  let catalogModelId = viggleModelId;
   let nextStart: StartOutcome;
   let holdPoll = false;
   let held: ServerResponse | undefined;
@@ -40,11 +41,13 @@ export async function startFakeLeesfield() {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
     if (request.method === "GET" && url.pathname === "/api/external/models") {
       catalogQueries.push(url.search);
-      return json(response, { items: [viggleSchema.model] });
+      return json(response, { items: [{ ...viggleSchema.model, id: catalogModelId }] });
     }
-    if (request.method === "GET" && url.pathname === `/api/external/models/${viggleModelId}/schema`) {
+    if (request.method === "GET" && [viggleModelId, catalogModelId].some((id) =>
+      url.pathname === `/api/external/models/${id}/schema`)) {
       schemaCalls.push(url.pathname);
-      return json(response, viggleSchema);
+      const id = url.pathname.split("/").at(-2);
+      return json(response, { ...viggleSchema, model: { ...viggleSchema.model, id } });
     }
 
     if (request.method === "POST" && url.pathname === "/api/external/generations") {
@@ -109,6 +112,9 @@ export async function startFakeLeesfield() {
     starts,
     polls,
     jobs,
+    setCatalogModelId(modelId: string) {
+      catalogModelId = modelId;
+    },
     nextStart(outcome: StartOutcome) {
       nextStart = outcome;
     },

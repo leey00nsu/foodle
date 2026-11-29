@@ -144,7 +144,10 @@ export class Leesfield {
     const catalog = modelList.safeParse(await this.request(`${modelsPath}?${query}`, signal));
     if (!catalog.success) throw new LeesfieldError();
 
-    const model = catalog.data.items[0].id;
+    return this.prepareById(catalog.data.items[0].id, dynamicParams, signal);
+  }
+
+  async prepareById(model: string, dynamicParams: Parameters, signal: AbortSignal): Promise<LeesfieldImageInput> {
     const schema = schemaResponse.safeParse(
       await this.request(`${modelsPath}/${encodeURIComponent(model)}/schema`, signal),
     );

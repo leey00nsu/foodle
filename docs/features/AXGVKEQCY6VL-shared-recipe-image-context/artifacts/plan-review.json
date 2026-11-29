@@ -1,0 +1,9 @@
+{
+  "executor": "subagent",
+  "reviewer": "01a22555-22ad-7fd0-93a0-4f4203be3b91",
+  "reviewRound": 1,
+  "specHash": "3e51b9c76ee4e4b428fe6522b8ce164e93ffd24157c5a91c27bc7ef7afdedfa2",
+  "planHash": "a8395aac4523ae63a919c1324261b371f6632a044703e8aae1dc37f074c8faa4",
+  "decision": "changes_requested",
+  "review": "Preserve source-only legacy reservations, existing parsed recipe and persisted body. Pin the resolved model ID for new puzzles and validate live submitted payload and images. Assert operator hints omit internal prompt and context."
+}

@@ -21,22 +21,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: foodle
 - **브랜치**: `feat/AXGVKEQCY6VL-shared-recipe-image-context`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: docs/features/AXGVKEQCY6VL-shared-recipe-image-context/artifacts/feature-review.json
+- **Feature 리뷰 Decision**: 결정: changes_requested
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: 90429d112c9dbe5ac9d20cad1a601ae44015c201
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: d6f85af07006faf8c4ee149c6389413e550c0393
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -75,6 +75,22 @@
 
 ---
 
+- [DONE][PRD-FR-005] T-AXGVKEQCY6VL-shared-recipe-image-context-01 공통 기본 프롬프트와 모델 설정을 고정
+  - Date: 2026-11-29
+  - Acceptance:
+    - 목표와 시도의 공통 기본 문구, 공급자 모델 ID와 시드가 일치함을 확인했다. 실제 생성한 두 이미지의 요청 본문은 국물 슬롯 하나만 달랐다.
+  - Checklist:
+    - [x] 카탈로그와 출제·플레이·캐시·마이그레이션을 연결한다.
+    - [x] 단위 및 통합 테스트, 실제 생성 비교와 문서를 확인한다.
+  - Docs:
+    - docs:prd/foodle-prd.md
+    - docs:prd/runtime-contract.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Repository Knowledge (완료 비차단)
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -87,9 +103,9 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
 
 ### 테스트 실행 기록
 
@@ -98,6 +114,11 @@
 
 | 명령어                   | 마지막 실행(로컬, YYYY-MM-DD) | 결과               |
 | ------------------------ | ----------------------------- | ------------------ |
-| `{실행한 테스트 명령어}` | `-`                           | `{PASS/FAIL 요약}` |
+| `pnpm test` | 2026-11-29 | PASS, 88개 |
+| `pnpm test:integration` | 2026-11-29 | PASS, 53개. 0007·0008 이전 예약·캐시와 접수 본문 보존, 고정 공급자 ID, 공개 자료 비노출 |
+| `pnpm build` | 2026-11-29 | PASS, 프로덕션 빌드와 TypeScript |
+| 카탈로그 37개와 Leesfield 비교 2장 | 2026-11-29 | PASS, 공통 뚝배기 및 한 슬롯 색 차이 확인. 두부 가시성 한계는 결정 기록에 남김 |
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.
+
+<!-- lee-spec-kit:workflow-sync sha256:98317c010a0f51418ceb73d5ff19423c934d039ec6bcdcc3a20c9bb316485ec1 -->

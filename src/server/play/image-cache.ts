@@ -5,7 +5,12 @@ import { and, eq, sql } from "drizzle-orm";
 import type { CookSelection } from "@/entities/puzzle";
 import type { FoodleDatabase } from "@/server/db/client";
 import { imageCache, pendingCooks, type DailyPuzzle, type ImageCache } from "@/server/db/schema";
-import { composeFoodTagPrompt, FOOD_TAG_PROMPT_VERSION } from "@/server/generation/food-tag-prompt";
+import {
+  composeFoodTagPrompt,
+  FOOD_TAG_PROMPT_VERSION,
+  SHARED_FOOD_TAG_PROMPT_VERSION,
+} from "@/server/generation/food-tag-prompt";
+import type { LeesfieldImageInput } from "@/server/generation/image-profile";
 import {
   LEESFIELD_POLL_INTERVAL_MS,
   Leesfield,
@@ -43,11 +48,15 @@ export async function getOrCreateImageCache(
   tx: FoodleDatabase,
   puzzleId: string,
   selections: CookSelection[],
+  basePromptEn?: string | null,
 ) {
   const orderedIds = normalizeSelections(selections).map(({ slotId, optionId }) => [slotId, optionId]);
-  // 슬롯과 선택 ID가 조합을 식별한다. 프롬프트 조립 규칙을 바꿀 때 버전을 올린다.
+  // Preserve the serialized key of puzzles that use the legacy tag-only prompt.
+  const combo = basePromptEn == null
+    ? [FOOD_TAG_PROMPT_VERSION, orderedIds]
+    : [SHARED_FOOD_TAG_PROMPT_VERSION, orderedIds, basePromptEn];
   const comboKey = createHash("sha256")
-    .update(JSON.stringify([FOOD_TAG_PROMPT_VERSION, orderedIds]))
+    .update(JSON.stringify(combo))
     .digest("hex");
   const filter = and(eq(imageCache.puzzleId, puzzleId), eq(imageCache.comboKey, comboKey));
 
@@ -145,18 +154,22 @@ async function checkProvider(
 
   let body = lease.startBody;
   if (body === null) {
-    const prompt = composeFoodTagPrompt(puzzle.publicData.slots, selections, puzzle.optionPrompts);
-    if (!puzzle.generationModel || !puzzle.generationOutput || !prompt) {
+    const prompt = composeFoodTagPrompt(puzzle.publicData.slots, selections, puzzle.optionPrompts, puzzle.basePromptEn);
+    const model = puzzle.generationModelId ?? puzzle.generationModel;
+    if (!model || !puzzle.generationOutput || !prompt) {
       throw new LeesfieldError();
     }
 
-    const input = await provider.prepare(puzzle.generationModel, {
+    const dynamicParams: LeesfieldImageInput["dynamicParams"] = {
       ...puzzle.generationOutput,
       prompt,
       seed: puzzle.generationSeed,
       randomize_seed: false,
       enhance: "Off",
-    }, signal);
+    };
+    const input = puzzle.generationModelId == null
+      ? await provider.prepare(model, dynamicParams, signal)
+      : await provider.prepareById(model, dynamicParams, signal);
 
     body = JSON.stringify(input);
     // 응답 유실 시 다음 소유자가 직렬화된 본문을 그대로 재전송한다.

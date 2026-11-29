@@ -1014,21 +1014,33 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
     const { createDatabase } = await import("@/server/db/client");
     const { handleCookRequest, handleCookStatus } = await import("@/server/play");
     const { getTodayPuzzle } = await import("@/server/play/game-service");
+    const { advanceGeneration } = await import("@/server/play/image-cache");
     const { migrateDatabase } = await import("../../scripts/migrate");
     const cutoverUrl = databaseUrlFor(cutoverName);
     const { db, pool } = createDatabase(cutoverUrl);
     const fake = await startFakeLeesfield();
     const token = randomUUID();
     const cookie = `foodle_session=${token}`;
-    let lateCheck: Promise<Response> | undefined;
+    let lateCheck: Promise<void> | undefined;
     vi.stubEnv("LEESFIELD_BASE_URL", fake.url);
     vi.stubEnv("LEESFIELD_ASSET_HOST", fakeAssetHost);
     vi.stubEnv("LEESFIELD_API_KEY", fakeApiKey);
     try {
       await admin.query(`create database "${cutoverName}"`);
       await applyLegacyMigrations(db, 3);
-      const { id } = await seedDailyPuzzle(db, toKstDate(new Date()));
       const targetUrl = "/fixture-target.svg";
+      const { rows: [{ id }] } = await pool.query<{ id: string }>(`
+        insert into daily_puzzles (puzzle_date, status, target_image_url, public_data, answer_recipe,
+          internal_menu_name, generation_prompt, generation_seed, generation_model, generation_output, option_prompts)
+        values ($1, 'published', $2, $3, $4, 'fixture-beef-bibimbap', $5, 20261128, $6, $7, $8)
+        returning id
+      `, [toKstDate(new Date()), targetUrl, fixturePublicData, fixtureRecipe,
+        expectedAnswerPrompt, DEFAULT_LEESFIELD_MODEL, fixtureGenerationOutput, fixtureOptionPrompts]);
+      const beforeCutover = await db.query.dailyPuzzles.findFirst({
+        columns: { basePromptEn: false, generationModelId: false },
+        where: (puzzles, { eq }) => eq(puzzles.id, id),
+      });
+      if (!beforeCutover) throw new Error("Missing legacy puzzle fixture");
       const legacyImageUrl = `https://${fakeAssetHost}/generated/committed-before-cutover.png`;
       const completedId = randomUUID();
       const pendingId = randomUUID();
@@ -1087,7 +1099,10 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
 
       fake.jobs.set(legacyGeneration, legacyJob);
       fake.holdNextPoll();
-      lateCheck = status(pendingId);
+      // Start the generation worker with the puzzle snapshot available before the cutover.
+      lateCheck = advanceGeneration(db, { id: legacyCacheId, generationId: legacyGeneration }, {
+        ...beforeCutover, basePromptEn: null, generationModelId: null,
+      }, wrongSelections);
       await expect.poll(() => fake.polls).toEqual([legacyJob.requestId]);
       const { rows: [held] } = await pool.query(`
         select lease_token, lease_until > clock_timestamp() as lease_active from image_cache where id = $1
@@ -1096,7 +1111,8 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
 
       await migrateDatabase(cutoverUrl);
       fake.releaseHeldResponse(legacyJob);
-      for (const response of [await lateCheck, await status(pendingId), await post(wrongSelections, pendingId)]) {
+      await lateCheck;
+      for (const response of [await status(pendingId), await post(wrongSelections, pendingId)]) {
         expect(response.status).toBe(502);
         expect(await response.json()).toMatchObject({ error: { code: "IMAGE_GENERATION_FAILED" } });
       }

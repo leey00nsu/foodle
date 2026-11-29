@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import { authoringDateSchema, defaultAuthoringDate, parseAuthoredRecipe } from "@/server/authoring/recipe-contract";
 import { OpenAIRecipeClient, readOpenAIRecipe } from "@/server/authoring/openai-recipe";
-import { composeFoodTagPrompt } from "@/server/generation/food-tag-prompt";
+import { groundedRecipeSources } from "@/server/authoring/recipe-sources";
+import { baseImagePrompt, composeFoodTagPrompt, normalizeFoodTag } from "@/server/generation/food-tag-prompt";
 import { authoredAnswerPrompt, authoredPayload, authoredSource, completedRecipe } from "../fixtures/authored-puzzle";
 
 describe("authored daily puzzle", () => {
@@ -81,16 +82,62 @@ describe("authored daily puzzle", () => {
   });
 
   it("uses the shared slot-ordered food prompt when one choice changes", () => {
-    const { generationPrompt, publicData, answerRecipe, optionPrompts } = readOpenAIRecipe(completedRecipe(), authoredSource);
+    const basePromptEn = baseImagePrompt("white ceramic bowl");
+    const recipe = readOpenAIRecipe(completedRecipe(), { ...authoredSource, basePromptEn });
+    const { generationPrompt, publicData, answerRecipe, optionPrompts } = recipe;
     const choices = answerRecipe.slots.map(({ slotId, optionId }) => ({
       slotId,
       optionId: slotId === "slot-4" ? "option-4" : optionId,
     }));
 
-    expect(generationPrompt).toBe(authoredAnswerPrompt);
-    expect(composeFoodTagPrompt(publicData.slots, choices.reverse(), optionPrompts))
+    expect(recipe.basePromptEn).toBe(basePromptEn);
+    expect(generationPrompt).toBe(`${authoredAnswerPrompt}, ${basePromptEn}`);
+    expect(composeFoodTagPrompt(publicData.slots, choices.reverse(), optionPrompts, basePromptEn))
+      .toBe(`steamed white rice, sliced beef, blanched spinach, dark soy sauce, a fried egg, ${basePromptEn}`);
+    expect(composeFoodTagPrompt(publicData.slots, choices, optionPrompts, null))
       .toBe("steamed white rice, sliced beef, blanched spinach, dark soy sauce, a fried egg");
   });
+
+  it("gives all 37 catalog recipes valid fixed context and keeps their original answer tags", () => {
+    expect(groundedRecipeSources).toHaveLength(37);
+    for (const source of groundedRecipeSources) {
+      const slots = source.slots.map((_, index) => ({ id: String(index) }));
+      const choices = slots.map(({ id }) => ({ slotId: id, optionId: "answer" }));
+      const tags = Object.fromEntries(source.slots.map(({ answer }, index) => [index, { answer: answer.foodTag }]));
+      expect(source.basePromptEn, source.id).toMatch(/, even neutral lighting$/);
+      expect(composeFoodTagPrompt(slots, choices, tags, source.basePromptEn), source.id)
+        .toBe([...source.slots.map(({ answer }) => answer.foodTag), source.basePromptEn].join(", "));
+    }
+  });
+
+  it.each(["", "wooden tabletop, even neutral lighting", "white ceramic bowl, cinematic lighting",
+    "white ceramic bowl, even neutral lighting, red pepper"])("rejects an invalid base prompt %j", (basePromptEn) => {
+    const { publicData, answerRecipe, optionPrompts } = parseAuthoredRecipe(authoredPayload)!;
+    expect(composeFoodTagPrompt(publicData.slots, answerRecipe.slots, optionPrompts, basePromptEn)).toBeUndefined();
+    expect(parseAuthoredRecipe(authoredPayload, { ...authoredSource, basePromptEn })).toBeUndefined();
+  });
+
+  it.each(["black earthenware pot", "shallow metal pot", "brass bowl", "earthenware pot", "warm studio lights"])(
+    "rejects %s as a contextual option while preserving its legacy validation",
+    (foodTag) => {
+      const basePromptEn = baseImagePrompt("white ceramic bowl");
+      const input = structuredClone(authoredPayload);
+      const slot = input.slots[0];
+      const distractorIndex = (slot.answerIndex + 1) % slot.options.length;
+      slot.options[distractorIndex].foodTag = foodTag;
+      expect(normalizeFoodTag(foodTag)).toBe(foodTag);
+      const legacy = readOpenAIRecipe(completedRecipe(input), authoredSource);
+      expect(() => readOpenAIRecipe(completedRecipe(input), { ...authoredSource, basePromptEn }))
+        .toThrow("openai_invalid");
+      const choices = legacy.answerRecipe.slots.map(({ slotId, optionId }) => ({
+        slotId,
+        optionId: slotId === "slot-1" ? `option-${distractorIndex + 1}` : optionId,
+      }));
+      expect(composeFoodTagPrompt(legacy.publicData.slots, choices, legacy.optionPrompts)).toContain(foodTag);
+      expect(composeFoodTagPrompt(legacy.publicData.slots, choices, legacy.optionPrompts, basePromptEn))
+        .toBeUndefined();
+    },
+  );
 
   it.each(["light soy sauce", "smoked paprika flakes", "golden-brown seared crust", "white rice bowl"])(
     "accepts the food phrase %s",

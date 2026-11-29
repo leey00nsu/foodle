@@ -15,6 +15,7 @@ import {
   DEFAULT_LEESFIELD_ASSET_HOST,
   DEFAULT_LEESFIELD_MODEL,
   isLeesfieldAssetUrl,
+  type LeesfieldImageInput,
 } from "@/server/generation/image-profile";
 import { LEESFIELD_POLL_INTERVAL_MS, Leesfield, LeesfieldError } from "@/server/generation/leesfield";
 import { publicPuzzleSlots } from "@/server/public-puzzle-slots";
@@ -38,7 +39,7 @@ type Lease = DailyPuzzleAuthoring & { leaseToken: string };
 type JobUpdate = Partial<Pick<DailyPuzzleAuthoring,
   "recipe" | "startBody" | "providerRequestId" | "failure" | "status" | "nextCheckAt"
 >>;
-type StageResult = { update: JobUpdate } | { imageUrl: string };
+type StageResult = { update: JobUpdate } | { imageUrl: string; generationModelId: string | null };
 type AuthoringStatus =
   | { date: string; status: "pending" }
   | { date: string; status: "failed"; reason: AuthoringFailure }
@@ -218,7 +219,13 @@ async function runStage(
     }
 
     const image = await provider.inspect(job.providerRequestId, signal);
-    if (image.status === "ready") return { imageUrl: image.imageUrl };
+    if (image.status === "ready") {
+      // The saved request body is the source of truth for the model used by the target image.
+      const generationModelId = job.recipe.basePromptEn == null
+        ? null
+        : (JSON.parse(job.startBody) as LeesfieldImageInput).model;
+      return { imageUrl: image.imageUrl, generationModelId };
+    }
     if (image.status === "pending") {
       return { update: { nextCheckAt: new Date(Date.now() + LEESFIELD_POLL_INTERVAL_MS) } };
     }
@@ -262,6 +269,7 @@ async function saveStage(database: FoodleDatabase, lease: Lease, result: StageRe
         targetImageUrl: result.imageUrl,
         internalMenuName: recipe.answerRecipe.title,
         generationModel: lease.generationModel,
+        generationModelId: result.generationModelId,
         generationSeed: lease.generationSeed,
         generationOutput: lease.generationOutput,
       }).onConflictDoNothing({ target: dailyPuzzles.puzzleDate }).returning({ id: dailyPuzzles.id });

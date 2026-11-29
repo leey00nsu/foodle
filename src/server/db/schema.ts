@@ -37,8 +37,10 @@ export const dailyPuzzles = pgTable(
     answerRecipe: jsonb("answer_recipe").$type<RecipeAnswer>().notNull(),
     internalMenuName: text("internal_menu_name").notNull(),
     generationPrompt: text("generation_prompt").notNull(),
+    basePromptEn: text("base_prompt_en"),
     generationSeed: integer("generation_seed").notNull(),
     generationModel: text("generation_model"),
+    generationModelId: text("generation_model_id"),
     generationOutput: jsonb("generation_output").$type<ImageOutputProfile>(),
     optionPrompts: jsonb("option_prompts").$type<OptionPrompts>(),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })

@@ -12,6 +12,7 @@ export type AuthoredRecipe = {
   answerRecipe: RecipeAnswer;
   optionPrompts: OptionPrompts;
   generationPrompt: string;
+  basePromptEn?: string;
 };
 
 export const authoredRecipeSchema = z.strictObject({
@@ -45,6 +46,7 @@ export function parseAuthoredRecipe(payload: unknown, source?: GroundedRecipeSou
   const answerRecipe: RecipeAnswer = { title, slots: [] };
   const optionPrompts: OptionPrompts = {};
   const slotLabels = new Set<string>();
+  const basePromptEn = source?.basePromptEn;
 
   for (const [slotIndex, slot] of parsed.data.slots.entries()) {
     if (source) {
@@ -67,7 +69,7 @@ export function parseAuthoredRecipe(payload: unknown, source?: GroundedRecipeSou
     for (const [optionIndex, option] of slot.options.entries()) {
       const id = `option-${optionIndex + 1}`;
       const label = koreanLabel(option.label);
-      const tag = normalizeFoodTag(option.foodTag);
+      const tag = normalizeFoodTag(option.foodTag, basePromptEn != null);
       if (!label || label === title || !tag || tag.length > 100 || !/[a-z]/i.test(tag) ||
         photoStyle.test(tag.replaceAll("-", " ")) || labels.has(label) || tags.has(tag.toLowerCase())) {
         return undefined;
@@ -84,8 +86,12 @@ export function parseAuthoredRecipe(payload: unknown, source?: GroundedRecipeSou
     optionPrompts[slotId] = prompts;
   }
 
-  const generationPrompt = composeFoodTagPrompt(publicData.slots, answerRecipe.slots, optionPrompts);
-  return generationPrompt ? { publicData, answerRecipe, optionPrompts, generationPrompt } : undefined;
+  const generationPrompt = composeFoodTagPrompt(publicData.slots, answerRecipe.slots, optionPrompts, basePromptEn);
+  if (!generationPrompt) return undefined;
+  return {
+    publicData, answerRecipe, optionPrompts, generationPrompt,
+    ...(basePromptEn == null ? {} : { basePromptEn }),
+  };
 }
 
 export const authoringDateSchema = z.iso.date().refine((date) => !date.startsWith("0000-"));

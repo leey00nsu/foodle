@@ -310,11 +310,11 @@ export async function submitCook(
       return recordAttempt(tx, submission, orderedSelections, slots, puzzle.targetImageUrl);
     }
 
-    if (!composeFoodTagPrompt(puzzle.publicData.slots, orderedSelections, puzzle.optionPrompts)) {
+    if (!composeFoodTagPrompt(puzzle.publicData.slots, orderedSelections, puzzle.optionPrompts, puzzle.basePromptEn)) {
       throw imageGenerationFailed();
     }
 
-    const { cache, isNewGeneration } = await getOrCreateImageCache(tx, puzzle.id, orderedSelections);
+    const { cache, isNewGeneration } = await getOrCreateImageCache(tx, puzzle.id, orderedSelections, puzzle.basePromptEn);
     if (cache.imageUrl !== null) {
       const result = await recordAttempt(tx, submission, orderedSelections, slots, cache.imageUrl);
       await countImageUse(tx, cache.id);
