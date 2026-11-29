@@ -21,22 +21,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: foodle
 - **브랜치**: `feat/UALYJH8QHH93-play-redesign-onboarding`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: docs/features/UALYJH8QHH93-play-redesign-onboarding/artifacts/feature-review.json
+- **Feature 리뷰 Decision**: 결정: changes_requested
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: 00e03bd490e15adeadb5acb23cbf62f194ceb439
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: ff159bcdbcb792d4770ac359cac053d3c41810ad
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -75,6 +75,37 @@
 
 ---
 
+- [DONE][PRD-FR-006] T-UALYJH8QHH93-play-redesign-onboarding-01 메인 플레이 개편, 첫 방문과 요청 실패 모달 구현
+  - Date: 2026-11-29
+  - Acceptance:
+    - 첨부 기준으로 개편한 메인 플레이와 첫 방문 및 요청 실패 복구를 검증했다.
+  - Checklist:
+    - [x] 디자인과 화면, 저장·복구를 구현했다.
+    - [x] 390px·1440px 브라우저, 테스트와 빌드를 확인했다.
+  - Docs:
+    - docs:prd/foodle-prd.md
+    - docs:prd/runtime-contract.md
+    - docs:designs/design-system.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-FR-006] T-UALYJH8QHH93-play-redesign-onboarding-02 버튼 안 가로·세로 정렬 검증과 고정 정답 체크 표시
+  - Date: 2026-11-29
+  - Acceptance:
+    - 390px·1440px에서 버튼과 태그의 아이콘·텍스트 정렬을 확인한다. 재료 태그는 요리하기와 어울리는 둥근 형태이고, 정답 재료는 Filled 체크로 표시한다. 로고가 이어하기를 보존하며 시작 화면을 열고, 날짜 배지를 11월 29 일의 요리 형식으로 제공한다.
+  - Checklist:
+    - [x] 잠금 그림을 체크로 바꾸고 실제 버튼 정렬을 확인·교정했다.
+  - Docs:
+    - docs:designs/design-system.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Repository Knowledge (완료 비차단)
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -87,9 +118,9 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
 
 ### 테스트 실행 기록
 
@@ -99,5 +130,10 @@
 | 명령어                   | 마지막 실행(로컬, YYYY-MM-DD) | 결과               |
 | ------------------------ | ----------------------------- | ------------------ |
 | `{실행한 테스트 명령어}` | `-`                           | `{PASS/FAIL 요약}` |
+
+| `pnpm test` | 2026-11-29 | PASS, 108개 |
+| `pnpm build` | 2026-11-29 | PASS, 프로덕션과 타입 검사 |
+| Chromium 390px · 1440px | 2026-11-29 | PASS, 첫 방문·도움말·저장 예외, 사진 cover, 세로 기록, 86개 버튼·정렬과 pill 및 체크, 로고 귀환과 시도 복원 |
+| 조리·조회 실패 fixture | 2026-11-29 | PASS, 생성 확정 실패 POST 새 UUID, 응답 유실 GET 기존 UUID, 대기·로드·복구·선택 없는 실패·포커스 복귀·Retry-After 해제 |
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.

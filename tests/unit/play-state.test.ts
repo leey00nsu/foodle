@@ -316,13 +316,13 @@ describe.each([
   it("keeps result feedback closed after a request error", () => {
     const submitting = startCook(currentPuzzle, restorePlay(currentToday, currentDraft), submissionId);
     const waiting = applyCookResponse(currentPuzzle, submitting, pending);
-    const uncertain = applyCookError(waiting, "연결 오류", "uncertain");
+    const uncertain = applyCookError(waiting, { kind: "uncertain", message: "연결 오류" });
     expect(uncertain.attemptResultId).toBeUndefined();
     expect(uncertain.recovery).toBe(waiting.recovery);
     expect(applyCookResponse(currentPuzzle, uncertain, attempt)).toBe(uncertain);
     expect(applyCookResponse(currentPuzzle, retryStatus(uncertain), attempt).attemptResultId).toBe(submissionId);
 
-    const failed = applyCookError(waiting, "이미지 생성 오류", "failed");
+    const failed = applyCookError(waiting, { kind: "generation", message: "이미지 생성 오류", retryWithSelections: true });
     expect(failed.attemptResultId).toBeUndefined();
     expect(failed.recovery).toBeUndefined();
     expect(failed.progress.pending).toBeUndefined();

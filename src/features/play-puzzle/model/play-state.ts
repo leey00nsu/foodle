@@ -21,11 +21,16 @@ type CookRequest = {
   delay: number;
 };
 
+export type CookFailure =
+  | { kind: "generation"; message: string; retryWithSelections: boolean }
+  | { kind: "rate-limit"; message: string; retryAt?: number }
+  | { kind: "uncertain" | "request"; message: string };
+
 export type PlaySession = Draft & {
   progress: PuzzleProgress;
   request?: CookRequest;
   attemptResultId?: string;
-  error?: string;
+  error?: CookFailure;
 };
 
 export const POLL_INTERVAL = 2_000;
@@ -172,8 +177,8 @@ export function retryMissingSubmission(session: PlaySession): PlaySession | unde
   return { ...session, request: { method: "POST", delay: 0 }, error: undefined };
 }
 
-export function applyCookError(session: PlaySession, error: string, kind: "uncertain" | "failed"): PlaySession {
-  if (kind === "uncertain") return { ...session, request: undefined, error };
+export function applyCookError(session: PlaySession, error: CookFailure): PlaySession {
+  if (error.kind === "uncertain") return { ...session, request: undefined, error };
 
   return {
     ...session,

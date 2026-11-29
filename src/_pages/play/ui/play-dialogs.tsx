@@ -1,4 +1,4 @@
-import { ArrowRight, Check, HelpCircle, Sparkles, Star, X } from "reicon-react";
+import { ArrowRight, Check, Sparkles, Star, X } from "reicon-react";
 import Image from "next/image";
 import { motion } from "motion/react";
 import { useRef, type RefObject } from "react";
@@ -14,36 +14,6 @@ import { MotionButton } from "@/shared/ui/motion-button";
 import { AttemptComparison, IngredientFeedback } from "./attempt-history";
 import { DishImage } from "./dish-image";
 import { Reveal } from "./play-motion";
-
-export function HelpDialog({ selectionCount, ingredientMode }: { selectionCount?: number; ingredientMode?: boolean }) {
-  return (
-    <Dialog>
-      <DialogTrigger render={<MotionButton variant="outline" size="icon-sm" className="foodle-help" aria-label="게임 방법" />}>
-        <HelpCircle weight="Filled" aria-hidden="true" />
-      </DialogTrigger>
-      <DialogContent className="foodle-dialog" showCloseButton={false}>
-        <DialogTitle className="foodle-dialog-title">게임 방법</DialogTitle>
-        <DialogDescription>하루 한 문제를 최대 세 번 요리할 수 있어요.</DialogDescription>
-        <ol className="foodle-help-steps">
-          {ingredientMode ? (
-            <>
-              <li>목표 사진을 보고 재료 {selectionCount}개를 고르세요.</li>
-              <li>요리하기를 누르면 내 요리 사진과 재료별 정오답을 확인할 수 있어요.</li>
-              <li>맞힌 재료는 고정되고 틀린 재료는 다시 고를 수 없어요.</li>
-            </>
-          ) : (
-            <>
-              <li>목표 사진을 보고 {selectionCount ? `${selectionCount}가지 재료에 맞는` : "재료마다"} 태그를 하나씩 고르세요.</li>
-              <li>요리하기를 누르면 내 요리와 태그별 정오답을 확인할 수 있어요.</li>
-              <li>맞힌 태그는 자동으로 고정돼요. 틀린 태그를 바꿔 다시 도전하세요.</li>
-            </>
-          )}
-        </ol>
-        <DialogClose render={<MotionButton className="foodle-dialog-close" />}>닫기</DialogClose>
-      </DialogContent>
-    </Dialog>
-  );
-}
 
 export function CookingDialog({
   open, returnFocus,
@@ -113,7 +83,7 @@ export function AttemptResultDialog({
   attempt: CookResult;
   open: boolean;
   onDismiss: () => void;
-  returnFocus: RefObject<HTMLButtonElement | null> | (() => HTMLButtonElement | true);
+  returnFocus: RefObject<HTMLButtonElement | null> | (() => HTMLElement | true);
 }) {
   const closeButton = useRef<HTMLButtonElement>(null);
 
@@ -179,7 +149,7 @@ export function ResultDialog({ puzzle, progress }: { puzzle: DailyPuzzle; progre
         <ResultClose buttonRef={closeButton} />
         <Reveal className="foodle-result-banner">
           {success && <Confetti />}
-          <Image src={success ? "/foodle-art/chef-cheer.webp" : "/foodle-art/chef-retry.webp"} alt="" width={160} height={145} />
+          <Image src={success ? "/foodle-art/chef-cheer.webp" : "/foodle-art/chef-failure.webp"} alt="" width={160} height={success ? 145 : 160} />
           <div className="foodle-result-heading">
             <DialogTitle className="foodle-ribbon foodle-ribbon--result">{success ? "클리어!" : "도전 종료"}</DialogTitle>
             <DialogDescription>
