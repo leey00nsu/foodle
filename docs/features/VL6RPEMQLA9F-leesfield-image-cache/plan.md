@@ -1,4 +1,6 @@
-# Leesfield 이미지 생성과 URL 캐시 구현 계획
+# Implementation Plan: Leesfield 이미지 생성과 URL 캐시
+
+## 개요
 
 - **기능 ID**: VL6RPEMQLA9F
 - **대상 레포**: foodle
@@ -11,7 +13,15 @@
 - **Plan 검수 Spec Hash**: cd6f3d851de3f0f80cef3bc331c4cd37662fa8831aec8a5488fd9bd1c7b8f0d7
 - **Plan 검수 Plan Hash**: 740144943b2656408ce6b18cd525cda8f3cf2ab072f223e4934506947dc21846
 
-## 설계
+통합 시점의 구현 계획이다. 상단 검수 필드의 해시와 근거는 당시 검수 대상을 가리킨다.
+
+이미지가 준비되면 기존 채점과 함께 보여 준다.
+
+## 기술 스택
+
+Next.js Route Handlers, PostgreSQL·Drizzle, Leesfield 비동기 API.
+
+## 아키텍처
 
 - 문제에 고정한 모델 키, 시드, 공통 영문 프롬프트, 출력 프로필과 슬롯·후보 영문 구문을 저장한다. 서버는 공개 슬롯 순서대로 영문 구문을 조립한다. 기존 검수용 문제만 리드를 보존하며 필요한 생성 설정을 마이그레이션한다. 새 검수 시드는 같은 프로필을 넣는다.
 - Leesfield 어댑터는 `LEESFIELD_MODEL`을 새 생성 프로필의 기본값으로 사용하고, 실제 요청에서는 해당 문제의 저장 모델 키를 우선한다. `GET /api/external/models?type=image&q=...`에서 단일 결과의 내부 ID를 얻는다. 스키마 조회로 `prompt`, 정수 `seed`, `randomize_seed=false`, `enhance=Off`, 크기, 스텝과 버전 필드를 검증한다. 운영 기본은 `LEESFIELD_BASE_URL=https://leesfield.leey00nsu.com`, 결과 호스트는 `LEESFIELD_ASSET_HOST=assets.leey00nsu.com`이다.
@@ -20,6 +30,23 @@
 - HTTP 상태 확인이 처리 기한과 짧은 DB lease를 사용해 공급자 생성 시작 또는 현재 작업 상태 확인을 한 번 진행한다. 공급자 호출은 트랜잭션 밖에서 실행한다. [Leesfield OpenAPI](https://leesfield.leey00nsu.com/api/openapi)의 `Idempotency-Key` 계약에 따라 생성 세대별 멱등 키, API 키와 정규화된 입력이 같으면 기존 작업으로 수렴한다. 시작 응답 유실 시에는 같은 입력과 같은 멱등 키를 재전송한다. 시험 공급자에서 첫 접수 응답을 버리고, lease 교체 뒤 원래 외부 ID로 복원하는지와 늦은 소유자의 쓰기가 무시되는지 확인한다. `Retry-After`가 있는 공급자 오류와 일시 장애는 다음 처리 시점으로 넘긴다.
 - 이미 완료한 멱등 요청의 결과는 자정과 종료 상태 뒤에도 유지한다. 자정 전에 접수한 pending 제출은 원래 문제에서 마무리할 수 있다. 이전 문제의 신규 제출은 기존 동작대로 충돌한다. 생성 완료와 시도 기록을 분리하되 시도 번호·세션 갱신·완료 제출 저장은 게임 세션 행 잠금 아래 한 번만 커밋한다.
 - 이미지 타입의 완료 응답 `result.images`에 있는 URL 중 HTTPS, 설정된 정확한 호스트, 사용자 정보와 포트 없는 기본 HTTPS, 쿼리·프래그먼트 없음의 조건을 충족하는 결과만 캐시한다. 경로는 비어 있지 않아야 한다. 같은 URL 검증 함수를 이후 출제의 목표에도 사용할 수 있게 한다. 공급자 실패·취소·기한 초과·조건을 충족하는 URL 없는 완료는 대기 중 제출을 실패 처리해 다음 새 제출이 이전 실패 세대와 구별되게 한다. 실패 후에는 시도 카운터가 유지된다. 유효성 오류의 메시지는 외부 응답이나 API 키를 포함하지 않는다.
+
+## 파일 구조
+
+통합 커밋에서 확인한 주요 경로다. 후속 리팩터링으로 현재 경로가 달라졌을 수 있다.
+
+- 환경과 실행 — `.env.example`, `scripts/seed-data.ts`
+- 서버와 저장소 — `drizzle/0002_leesfield_image_cache.sql`, `drizzle/meta/0002_snapshot.json`, `drizzle/meta/_journal.json`
+- Next.js 진입점 — `src/app/api/cook/[submissionId]/route.ts`, `src/app/api/puzzles/today/route.ts`
+- 애플리케이션과 UI — `src/db/schema.ts`, `src/lib/contracts.ts`, `src/lib/cook-input.ts`
+- 검증 — `tests/fixtures/viggle-schema.ts`, `tests/integration/fake-leesfield.ts`, `tests/integration/game-api.test.ts`
+
+## Technical Decisions
+
+- **ADR Status**: Required
+- **ADR Rationale**: 중복 저장과 비용을 줄이며 응답 유실이 나도 같은 제출을 이어갈 수 있다.
+- **ADR Refs**:
+  - [D001 Leesfield URL을 저장 원본으로 사용](decisions.md#d001-leesfield-url을-저장-원본으로-사용-2026-11-28)
 
 ## Curated Documentation Impact
 
@@ -74,6 +101,7 @@
 
 - [Spec](spec.md)
 - [결정 기록](decisions.md)
+- [검증 결과](tasks.md)
 
 ## 리뷰 반영
 

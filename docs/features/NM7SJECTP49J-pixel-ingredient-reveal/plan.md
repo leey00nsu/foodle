@@ -1,4 +1,6 @@
-# 픽셀 재료 구현 계획
+# Implementation Plan: 픽셀 재료와 이름 공개
+
+## 개요
 
 - **기능 ID**: NM7SJECTP49J
 - **상태**: Approved
@@ -9,7 +11,15 @@
 - **Plan 검수 Spec Hash**: e1f72dbcdd366298da71a3086530ab1c2a1f2ef4afb4d16ef7191ef103baba34
 - **Plan 검수 Plan Hash**: 726d0724e65ce4afe52a7e5772469e51e83f62efdfb3133f0471170374d5338b
 
-## 구현
+통합 시점의 구현 계획이다. 상단 검수 필드의 해시와 근거는 당시 검수 대상을 가리킨다.
+
+픽셀 아이콘으로 재료를 추리하고 채점 뒤 이름을 공개한다.
+
+## 기술 스택
+
+Leesfield CPU 픽셀 모델, PostgreSQL·Drizzle, 영문 재료 카탈로그, Leement·Reicon.
+
+## 아키텍처
 
 - 실제 메뉴 기반 출제에서 표시 이름과 그림용 영어 명사구, 음식 태그를 분리한다. 정답의 음식 태그 및 배경·그릇·조명은 기존 출제 규칙을 쓴다.
 - 새 출제에 픽셀 모델 키를 저장한다. 원본 목표 이미지와 12개 에셋은 출제 작업에서 접수·재개하고 성공 URL만 저장한다. 저장한 요청 본문·멱등 키와 공급자 ID를 재사용한다. 기존 진행 작업과 텍스트 문제는 기존 계약을 사용한다.
@@ -23,6 +33,25 @@
 - 최종 레시피의 정오답은 해당 정답 ID의 실제 시도 이력에서 결정한다. 성공과 일부 정답을 맞힌 실패를 확인한다.
 
 - 고정 영문 키의 재료 카탈로그에서 표시명과 그림 프롬프트를 가져온다. 등록된 키에 대해 서버가 선택을 검증하고, 기존 작업과 캐시가 남아 있으면 저장된 URL이나 작업을 이어 쓴다. 새 오늘 문제는 복제 DB에서 생성·검수한 뒤 미리보기로 연결한다.
+
+## 파일 구조
+
+통합 커밋에서 확인한 주요 경로다. 후속 리팩터링으로 현재 경로가 달라졌을 수 있다.
+
+- 환경과 실행 — `.env.example`
+- 서버와 저장소 — `drizzle/0012_pixel_ingredient_authoring.sql`, `drizzle/0013_ingredient_icon_cache.sql`, `drizzle/0014_ingredient_catalog.sql`
+- 애플리케이션과 UI — `src/_app/styles/globals.css`, `src/_pages/play/ui/attempt-history.tsx`, `src/_pages/play/ui/daily-leaderboard.tsx`
+- 검증 — `tests/fixtures/authored-puzzle.ts`, `tests/integration/fake-leesfield.ts`, `tests/integration/game-api.test.ts`
+
+## Technical Decisions
+
+- **ADR Status**: Required
+- **ADR Rationale**: 추리 난이도를 높이면서 이름을 공개한 세션의 진행과 새로고침을 지원한다.
+- **ADR Refs**:
+  - [D001 채점 이후 해당 세션에만 재료명 공개](decisions.md#d001-채점-이후-해당-세션에만-재료명-공개-2026-11-29)
+  - [D002 재료와 모델 단위로 픽셀 아이콘 재사용](decisions.md#d002-재료와-모델-단위로-픽셀-아이콘-재사용-2026-11-29)
+  - [D003 영문 키와 한글 대표명](decisions.md#d003-영문-키와-한글-대표명-2026-11-29)
+  - [D004 종료 레시피를 실제 이력으로 표시](decisions.md#d004-종료-레시피를-실제-이력으로-표시-2026-11-29)
 
 ## Curated Documentation Impact
 
@@ -62,3 +91,9 @@
 - 처음·대기·실패·다른 익명 세션에서는 재료 이름을 숨긴다. 현재 세션의 저장된 성공 채점만 제출 후보명을 공개하고 게임 종료 때 정답만 더 공개한다. URL과 접근성 이름에는 미공개 재료명이 나오지 않는지 확인한다.
 - 12개 작업은 각각 실제 접수 전에 저장한 본문과 멱등 키를 사용한다. 외부 접수 직후 응답 유실과 중간 재시작, 12장 미만 게시 거절을 검증한다. 네 열과 픽셀 보존, 깨진 이미지와 동작 줄이기를 검증한다.
 - 이전 앱 롤백 시 픽셀 문제가 공개되기 전에 되돌리거나 공개 시점에 맞춰 교체한다. 저장된 레시피와 태그 ID는 보존한다.
+
+## 관련 문서
+
+- [Spec](spec.md)
+- [ADR 및 근거](decisions.md)
+- [검증 결과](tasks.md)

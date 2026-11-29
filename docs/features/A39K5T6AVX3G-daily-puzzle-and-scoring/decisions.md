@@ -1,4 +1,6 @@
-# 결정 기록
+# Decisions Log
+
+기존 기록과 아래 ADR은 이 Feature의 통합 시점을 설명한다. 번호가 부여된 ADR은 세션 결정과 통합 커밋을 대조해 소급 작성했다. 당시 검수 결과는 원래 검수 파일과 Git 이력에 남아 있다.
 
 ## Spec 결정 확인
 
@@ -15,3 +17,11 @@
 ## 근거
 
 - [현재와 제안 동작 비교](artifacts/change-report.html)
+
+## D001: 서버가 시도와 채점을 확정 (2026-11-28)
+
+- **Context**: 새로고침과 동시 제출이 시도 횟수를 변경할 수 있었다.
+- **Decision**: 익명 세션과 UUID 제출을 기준으로 채점·시도 저장·종료를 한 트랜잭션에서 확정한다.
+- **Rationale**: 동일 제출의 재시도와 마지막 자리의 경합에도 인정 횟수를 유지할 수 있다.
+- **Trace**: 통합 커밋 `bc0d32a19ab5`의 [Spec](spec.md) AC-01~07.
+- **Evidence**: [태스크 완료 및 테스트 기록](tasks.md), [통합 변경 보고서](artifacts/change-report.html).

@@ -1,4 +1,6 @@
-# 오늘의 문제와 서버 채점 구현 계획
+# Implementation Plan: 오늘의 문제와 서버 채점
+
+## 개요
 
 - **기능 ID**: A39K5T6AVX3G
 - **대상 레포**: foodle
@@ -11,7 +13,15 @@
 - **Plan 검수 Spec Hash**: c5b4bbe8784bc3692c354ac9c9da17f7b50f9b6dc9f971b40162db333bc3f67e
 - **Plan 검수 Plan Hash**: 5743fd2e6264e4b31c787976f38e4186d3b9330659cef1d89ba6c7ad3811d20b
 
-## 기술과 구조
+통합 시점의 구현 계획이다. 상단 검수 필드의 해시와 근거는 당시 검수 대상을 가리킨다.
+
+첫 일일 문제의 조회부터 세 번의 채점까지 검증한다.
+
+## 기술 스택
+
+Next.js App Router, PostgreSQL, Drizzle, Docker Compose.
+
+## 아키텍처
 
 - 단일 TypeScript Next.js App Router 앱을 pnpm으로 구성한다. PostgreSQL과 Drizzle ORM을 사용하며 커밋한 마이그레이션을 적용한다. Compose의 PostgreSQL은 프로젝트 전용 볼륨과 `127.0.0.1:55432` 호스트 바인딩을 쓴다.
 - `daily_puzzles`는 KST 날짜 유일성과 게시 상태, 목표 이미지, 내부 레시피·프롬프트·시드 값을 가진다. `game_sessions`는 문제별 익명 플레이 상태이며 브라우저 토큰의 해시와 문제 ID 조합이 유일하다. `cook_attempts`는 시도 번호와 제출 식별자를 세션별로 유일하게 보관하며, 정렬한 선택과 각 제출 시점의 결과를 저장한다.
@@ -20,6 +30,24 @@
 - `POST /api/cook`은 문제 ID, UUID 제출 ID, 슬롯·후보 ID 선택 배열을 받는다. 한 DB 트랜잭션에서 같은 문제·세션·제출 ID의 기존 기록을 오늘 날짜 확인보다 먼저 찾는다. 같은 선택의 재시도는 KST 자정 이후에도 첫 결과를 반환한다. 같은 제출 ID에 다른 선택을 보내거나, 자정 이후 이전 문제에 새 제출 ID를 보내면 충돌한다. 당일 유효 요청의 세션 행을 생성하거나 잠근 후 기존 제출과 종료 상태를 다시 확인한다. 채점, 결과 기록, 종료 변경을 함께 커밋하며 세션 잠금과 고유 제약이 마지막 시도 경합을 막는다.
 - 로컬 검수 데이터는 고정한 입력 날짜 또는 오늘 KST로 실행하는 반복 가능한 명령을 통해 넣는다. 기존 날짜의 행을 유지한다. 단일 개발 fixture는 이후 문제 자동 생성을 검증할 때 운영 데이터와 구별한다.
 - 비밀이 없는 `.env.example`에 로컬 DB 접속값과 요청받은 이미지·텍스트 모델 설정을 문서화한다. 첫 Feature는 DB 설정만 사용한다. 프로젝트의 승인 정책은 사용자의 자동진행 요청을 반영한다.
+
+## 파일 구조
+
+통합 커밋에서 확인한 주요 경로다. 후속 리팩터링으로 현재 경로가 달라졌을 수 있다.
+
+- 환경과 실행 — `.env.example`, `compose.yaml`, `package.json`
+- 서버와 저장소 — `drizzle/0000_cooing_master_mold.sql`, `drizzle/0001_neutral_fixture_image_url.sql`, `drizzle/meta/0000_snapshot.json`
+- 정적 자산 — `public/fixture-target.svg`
+- Next.js 진입점 — `src/app/api/cook/route.ts`, `src/app/api/puzzles/today/route.ts`, `src/app/globals.css`
+- 애플리케이션과 UI — `src/db/client.ts`, `src/db/schema.ts`, `src/lib/contracts.ts`
+- 검증 — `tests/integration/game-api.test.ts`, `tests/unit/game-contract.test.ts`
+
+## Technical Decisions
+
+- **ADR Status**: Required
+- **ADR Rationale**: 동일 제출의 재시도와 마지막 자리의 경합에도 인정 횟수를 유지할 수 있다.
+- **ADR Refs**:
+  - [D001 서버가 시도와 채점을 확정](decisions.md#d001-서버가-시도와-채점을-확정-2026-11-28)
 
 ## Curated Documentation Impact
 
@@ -76,6 +104,7 @@
 
 - [Spec](spec.md)
 - [결정 기록](decisions.md)
+- [검증 결과](tasks.md)
 
 ## 리뷰 반영
 

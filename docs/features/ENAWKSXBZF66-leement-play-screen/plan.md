@@ -1,4 +1,6 @@
-# Leement 플레이 화면 구현 계획
+# Implementation Plan: Leement 플레이 화면
+
+## 개요
 
 - **기능 ID**: ENAWKSXBZF66
 - **대상 레포**: foodle
@@ -11,7 +13,15 @@
 - **Plan 검수 Spec Hash**: 14f32da69cdc59615bcf9cf3681a404f901379070408ca0f3da0e86b0c5c6580
 - **Plan 검수 Plan Hash**: 9845fd026372005c33c4019159cca94653a1289e942702293c3a3cb6d20dcd94
 
-## 설계
+통합 시점의 구현 계획이다. 상단 검수 필드의 해시와 근거는 당시 검수 대상을 가리킨다.
+
+서버 문제와 생성 API를 한글 Leement 화면에 연결한다.
+
+## 기술 스택
+
+Next.js·React, Leement, Motion, TypeScript.
+
+## 아키텍처
 
 - 파트너 라이브러리는 로컬 Leement 프로젝트를 기준으로 한다. Tailwind CSS v4 다음에 `@leement/theme`을 불러오고 실제 Leement registry의 Button, Card, ToggleGroup, Dialog, Skeleton 또는 Spinner를 사용한다. 저장소의 `components.json`에 Leement registry와 기존 소스 별칭을 기록한다.
 - 루트 화면은 푸들 브랜드 아래 오늘의 목표와 이전 시도를 왼쪽, 후보 슬롯과 CTA를 오른쪽에 놓는다. 좁은 화면에서는 이미지, 후보, 내 결과·이력 순으로 흐른다. 선택형 UI에는 접근성 이름과 조작 단서를 유지한다.
@@ -22,6 +32,25 @@
 - 사용자 추가 요청으로 요리 이미지 생성기를 보완한다. 공유 함수가 문제의 슬롯 순서와 음식 태그 매핑을 받아 공백을 정리하고 태그 요소를 쉼표와 공백으로 연결한다. 태그 누락이나 항목 구분 문자가 있으면 직접 생성하지 않는다. 음식 프롬프트에 저장된 사진 스타일이나 파일럿 문구를 읽어 붙이지 않는다. 정답 이미지 생성 작업도 이 함수에서 입력을 조립할 수 있게 한다.
 - 음식 태그 프롬프트 버전을 캐시 해시 입력에 포함한다. 데이터 마이그레이션으로 이전 형식의 미완료 제출을 실패 상태로 보내고, 이미 완료된 시도와 목표 이미지 그리고 과거 URL 행을 보존한다. 같은 선택을 새 제출하면 음식 태그 규칙의 새 캐시로 연결한다. 새 시드의 내부 정답 프롬프트는 정답 선택의 음식 태그 목록을 저장한다.
 - 롤아웃 때 기존 앱 프로세스를 멈춘 뒤 마이그레이션하고 새 앱을 시작한다. 마이그레이션은 미완료 세대의 상태와 lease를 무효화하므로 이전 처리자의 늦은 완료는 적용되지 않는다. 이전 제출 UUID는 `IMAGE_GENERATION_FAILED`를 반환하고 시도를 감소시키지 않는다. 사용자에게 새 UUID로 다시 요리할 수 있게 한다. 이전 앱으로 되돌리는 경우에도 이미 실패로 기록한 미완료 제출을 되살리지 않는다.
+
+## 파일 구조
+
+통합 커밋에서 확인한 주요 경로다. 후속 리팩터링으로 현재 경로가 달라졌을 수 있다.
+
+- 서버와 저장소 — `drizzle/0003_food_tag_prompt_cutover.sql`, `drizzle/meta/0003_snapshot.json`, `drizzle/meta/_journal.json`
+- 환경과 실행 — `package.json`, `scripts/seed-data.ts`
+- 정적 자산 — `public/foodle-chef.webp`
+- Next.js 진입점 — `src/app/globals.css`, `src/app/page.tsx`
+- 애플리케이션과 UI — `src/components/play/foodle-board.tsx`, `src/components/play/use-foodle-game.ts`, `src/components/ui/button.tsx`
+- 검증 — `tests/integration/fake-leesfield.ts`, `tests/integration/game-api.test.ts`, `tests/unit/play-state.test.ts`
+
+## Technical Decisions
+
+- **ADR Status**: Required
+- **ADR Rationale**: 초안 복구가 기존 채점이나 횟수를 변경하지 않는다.
+- **ADR Refs**:
+  - [D001 서버 진행과 화면 초안 분리](decisions.md#d001-서버-진행과-화면-초안-분리-2026-11-28)
+  - [D002 음식 태그 전용 프롬프트와 캐시 버전](decisions.md#d002-음식-태그-전용-프롬프트와-캐시-버전-2026-11-28)
 
 ## Curated Documentation Impact
 
@@ -79,6 +108,7 @@
 
 - [Spec](spec.md)
 - [결정 기록](decisions.md)
+- [검증 결과](tasks.md)
 
 ## 리뷰 반영
 

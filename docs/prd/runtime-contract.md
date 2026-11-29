@@ -28,6 +28,8 @@ pnpm dev
 
 ## 소스 구조
 
+레이어와 데이터의 전체 흐름은 [Foodle 시스템 구조](architecture-overview.md)에 정리한다.
+
 - `src/app`은 Next.js 진입점이다. `src/_app`은 전역 스타일, `src/_pages`는 플레이·기록·도감 화면 조립을, `src/widgets/foodle-navigation`은 공통 페이지 이동을 담당한다.
 - 브라우저 화면은 `src/features`의 플레이·결과 공유 기능과 `src/entities/puzzle`의 공개 퍼즐 계약을 사용한다. `src/shared`에는 Leement UI와 공용 도구가 있다. 슬라이스 밖에서는 공개 진입점으로 가져온다.
 - `src/server`에는 PostgreSQL, 세션, Leesfield·OpenAI 통신과 API 핸들러를 둔다. Next.js API 라우트와 `scripts`의 관리 명령에서 서버 진입점을 사용한다.

@@ -50,6 +50,7 @@ These orchestration steps belong to the primary agent unless an explicit delegat
 6. Do not modify implementation code unless `implementationAllowed === true`; normal task work uses `stage === "implementation"`, while `task_review_fix`, `feature_review_fix`, and `feature_remediation` are the only review/remediation exceptions
 7. Treat stages before implementation as hard gates:
    - spec approval plus plan / tasks readiness
+   - preserve the generated Spec, Plan, Tasks, and Decisions structure for Features with a documentation schema. Assess technical choices in Plan, record required ADRs from D001, and complete their Trace and Evidence before Feature review. Resolve `FEATURE_DOCUMENTATION_INVALID` using the Feature authoring rules in `docs get create-feature --json`
    - issue preparation / issue creation
    - branch creation
    - task commit checkpoints after each completed task
@@ -108,6 +109,7 @@ Approval and remote actions:
 Validation:
 
 - Prefer `npx lee-spec-kit commit-audit --json` for commit-time staged docs path validation and canonical commit-subject validation
+- For shared documentation or completed-Feature document repairs on the primary docs checkout, follow the repository documentation maintenance path in `docs get git-workflow --json`. Use `--docs-maintenance` on both audit commands and the `docs(maintenance): ...` commit subject
 - Prefer `npx lee-spec-kit workflow-audit --json` as the default docs-sync validator for Codex hooks and end-of-turn checks; copy the returned `expectedWorkflowSyncMarker` into exactly one active Feature doc after meaningful code/doc sync
 
 Optional UI/UX design policy:

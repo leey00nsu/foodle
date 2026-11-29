@@ -1,4 +1,6 @@
-# 온보딩·도감 구현 계획
+# Implementation Plan: 온보딩과 지난 요리 도감
+
+## 개요
 
 - **기능 ID**: RVAWFSEYVL3G
 - **상태**: Approved
@@ -9,7 +11,15 @@
 - **Plan 검수 Spec Hash**: 9a0b50c29f83be5ab5d94141dfe65503b681161ff7ef8a5eab51e960909df9cf
 - **Plan 검수 Plan Hash**: 16a5817de48badda215cede17197277f7aa54456cad355e1c664fb4af8ebb846
 
-## 구현
+통합 시점의 구현 계획이다. 상단 검수 필드의 해시와 근거는 당시 검수 대상을 가리킨다.
+
+온보딩·버튼·헤더를 정리하고 게시 이력과 날짜별 순위를 추가한다.
+
+## 기술 스택
+
+Next.js·React, Leement, Motion, Reicon Filled, PostgreSQL·Drizzle, localStorage.
+
+## 아키텍처
 
 - 투명 일러스트 4장을 온보딩에 적용하고 모바일·PC에서 내용, 에셋, 시작/연기, 닫기 배치를 확인한다.
 - Leement/Motion 버튼과 Reicon Filled 기반으로 호버 및 키보드 포커스를 통일한다. 게임·결과·도감에 기록과 같은 제목 스타일을 적용하고 결과 공유는 텍스트 복사만 화면에 둔다.
@@ -25,6 +35,25 @@
 - 공통 헤더 제목을 화면 중앙에 두고 날짜와 정보에 아이콘을 사용한다. 상세 정보는 실제 게임 데이터 안내로 작성한다. 랭킹 카드와 모달의 액션을 정렬하고 모달의 왼쪽 캐릭터는 제거한다.
 
 - 랭킹 등록 전후에 공통 카드 겉모양과 제목 스타일을 쓴다. 등록 후에는 왼쪽에 투명 트로피 WebP를 사용한다. 순위, 닉네임, 초점과 모달 동작을 보존한다.
+
+## 파일 구조
+
+통합 커밋에서 확인한 주요 경로다. 후속 리팩터링으로 현재 경로가 달라졌을 수 있다.
+
+- 서버와 저장소 — `drizzle/0011_cook_submission_timestamps.sql`, `drizzle/meta/0011_snapshot.json`, `drizzle/meta/_journal.json`
+- 정적 자산 — `public/foodle-art/guide-choose.webp`, `public/foodle-art/guide-cook.webp`, `public/foodle-art/guide-guess.webp`
+- 애플리케이션과 UI — `src/_app/styles/globals.css`, `src/_pages/cookbook/cookbook.tsx`, `src/_pages/play/ui/attempt-history.tsx`
+- Next.js 진입점 — `src/app/api/puzzles/archive/[date]/route.ts`, `src/app/cookbook/page.tsx`, `src/app/records/page.tsx`
+- 검증 — `tests/integration/daily-leaderboard.test.ts`, `tests/integration/puzzle-archive.test.ts`
+
+## Technical Decisions
+
+- **ADR Status**: Required
+- **ADR Rationale**: 실제로 게시한 요리를 도감에 표시하면서 진행 중인 당일 정답을 보호한다.
+- **ADR Refs**:
+  - [D001 실제 KST 게시 이력을 서버에서 조회](decisions.md#d001-실제-kst-게시-이력을-서버에서-조회-2026-11-29)
+  - [D002 정답 접수 시각으로 동률 구분](decisions.md#d002-정답-접수-시각으로-동률-구분-2026-11-29)
+  - [D003 공용 버튼 역할과 온보딩 자산](decisions.md#d003-공용-버튼-역할과-온보딩-자산-2026-11-29)
 
 ## Curated Documentation Impact
 
@@ -65,3 +94,9 @@
 | AC-11 | NONE | Chromium | 320·390·1440px에서 등록 전후 배경과 제목, 트로피 파일 로딩과 왼쪽 배치, 순위·닉네임, 순위 버튼과 초점 복귀를 확인한다. |
 
 - 확인 데이터는 기존 로컬 데이터 또는 독립 통합 fixture를 사용한다. 이미지 생성 API를 테스트에서 호출하지 않는다. 롤백 시에는 이전 앱을 사용하며 저장 형식은 동일하다.
+
+## 관련 문서
+
+- [Spec](spec.md)
+- [ADR 및 근거](decisions.md)
+- [검증 결과](tasks.md)
