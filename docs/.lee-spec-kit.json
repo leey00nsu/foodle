@@ -86,6 +86,10 @@
   "approval": {
     "mode": "category",
     "default": "skip",
-    "requireCheckCategories": []
+    "requireCheckCategories": [
+      "spec_approve",
+      "implementation_approve",
+      "local_merge"
+    ]
   }
 }
