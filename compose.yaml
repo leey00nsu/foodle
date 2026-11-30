@@ -17,5 +17,26 @@ services:
       timeout: 3s
       retries: 20
 
+  authoring-worker:
+    profiles: [authoring]
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 40s
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: ${FOODLE_WORKER_DATABASE_URL:-postgresql://foodle:foodle@db:5432/foodle}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-}
+      LEESFIELD_API_KEY: ${LEESFIELD_API_KEY:-}
+      LEESFIELD_BASE_URL: ${LEESFIELD_BASE_URL:-}
+      LEESFIELD_ASSET_HOST: ${LEESFIELD_ASSET_HOST:-}
+      LEESFIELD_MODEL: ${LEESFIELD_MODEL:-}
+      LEESFIELD_PIXEL_MODEL: ${LEESFIELD_PIXEL_MODEL:-}
+
 volumes:
   foodle-postgres:

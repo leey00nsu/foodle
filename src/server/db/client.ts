@@ -1,5 +1,5 @@
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
-import { Pool } from "pg";
+import { Pool, type PoolConfig } from "pg";
 
 import * as schema from "./schema";
 
@@ -12,8 +12,11 @@ export function getDatabaseUrl(): string {
   return process.env.DATABASE_URL ?? DEFAULT_DATABASE_URL;
 }
 
-export function createDatabase(connectionString = getDatabaseUrl()) {
-  const pool = new Pool({ connectionString });
+export function createDatabase(
+  connectionString = getDatabaseUrl(),
+  poolOptions?: Omit<PoolConfig, "connectionString">,
+) {
+  const pool = new Pool({ connectionString, ...poolOptions });
   return {
     pool,
     db: drizzle(pool, { schema }),

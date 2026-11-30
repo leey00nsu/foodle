@@ -1,0 +1,15 @@
+{
+  "executor": "subagent",
+  "reviewer": "01a22b05-2888-7f03-b993-28f015d12aa1",
+  "decision": "changes_requested",
+  "reviewRound": 1,
+  "baseSha": "4d907485b740b0df8754e294807697aff20c7f8b",
+  "head": "7fdc1ae314c8f37af6d5214b0fa5e37581244d78",
+  "tree": "386340792859d32304a8c46411f14a05ca678416",
+  "findings": [
+    "22시 점검이 재시작 직후 이미 만료된 pending 작업을 pending으로만 기록한다.",
+    "수동 검수 작업을 시작하기 전 워커를 중지하고 처리 중 요청을 기다리는 절차와 구형 초안 처리 경로를 기록한다.",
+    "자동 공개와 별도로 첫 주 품질 점검을 운영 문서에 남긴다."
+  ],
+  "verified": "단위 테스트 128개, 타입 검사, 기본 및 옵트인 Compose 구성을 독립 확인."
+}

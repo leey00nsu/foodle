@@ -1,0 +1,15 @@
+**
+!package.json
+!pnpm-lock.yaml
+!tsconfig.json
+!scripts/
+!scripts/daily-puzzle-worker.ts
+!scripts/load-env.ts
+!src/
+!src/server/
+!src/server/**
+!src/shared/
+!src/shared/lib/
+!src/shared/lib/**
+**/.env*
+**/.npmrc

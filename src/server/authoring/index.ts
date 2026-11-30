@@ -1,6 +1,7 @@
 export { handlePuzzleAuthoringRequest } from "./authoring-http";
 export {
   advancePuzzleAuthoring,
+  autoPublishPuzzleAuthoring,
   AuthoringInputError,
   inspectPuzzleAuthoring,
   publishPuzzleAuthoring,

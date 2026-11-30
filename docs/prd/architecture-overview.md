@@ -2,14 +2,14 @@
 
 ## 실행 경계
 
-Foodle은 단일 Next.js 앱과 PostgreSQL로 동작한다. Next.js 페이지는 `src/app`에서 열고, Route Handler는 `src/server`의 플레이, 출제, 랭킹과 날짜별 조회로 요청을 전달한다. 브라우저에서 읽는 공개 퍼즐 타입은 `src/entities/puzzle`에 둔다.
+Foodle은 Next.js 웹 앱, 독립 Node.js 출제 워커, PostgreSQL로 동작한다. Next.js 페이지는 `src/app`에서 열고, Route Handler는 `src/server`의 플레이, 출제, 랭킹과 날짜별 조회로 요청을 전달한다. 브라우저에서 읽는 공개 퍼즐 타입은 `src/entities/puzzle`에 둔다.
 
 | 위치 | 역할 |
 | --- | --- |
 | `src/_app`, `src/_pages` | 앱 스타일과 루트 플레이·셰프 기록·도감 화면 조립 |
 | `src/widgets`, `src/features`, `src/entities`, `src/shared` | 공용 내비게이션, 플레이와 공유 흐름, 공개 데이터, Leement 기반 공용 UI |
 | `src/server`, `drizzle` | API 작업, 세션·DB·외부 공급자, 데이터 마이그레이션 |
-| `scripts` | 로컬 마이그레이션, 검수용 시드, 출제와 게시 |
+| `scripts` | 로컬 마이그레이션, 검수용 시드, 독립 출제 워커와 수동 관리 명령 |
 
 ## 게임과 저장소
 
@@ -19,8 +19,10 @@ Foodle은 단일 Next.js 앱과 PostgreSQL로 동작한다. Next.js 페이지는
 
 ## 출제와 외부 공급자
 
+- 출제 워커는 시작 즉시 KST 날짜와 시각을 확인하고, 진행 중인 작업이나 봉인된 초안은 같은 날짜로 이어서 처리한다. 10시부터 다음 날짜를 준비하고 22시부터 게시 준비 상태를 기록한다. 웹 앱을 띄우지 않고도 서버 출제 서비스와 PostgreSQL에 직접 연결한다.
 - 서버가 실존 레시피를 날짜별로 예약하고 최근 한 달 중복을 검사한다. 정답과 공통 입력을 보존한 상태에서 OpenAI에 후보용 구조화 출력을 요청한다.
 - Leesfield는 목표·조리 사진과 픽셀 아이콘을 생성하고 자체 저장소의 공개 URL을 제공한다. PostgreSQL은 이미지 파일 대신 URL과 작업 식별 정보를 저장한다.
 - `ingredient_catalog`는 영문 키에 한글 대표명과 픽셀 프롬프트를 연결한다. `ingredient_icon_cache`는 재료·모델별 URL과 진행 중 작업을 재사용한다. 게시 문제에는 사용한 그림 URL과 사진 생성 설정을 고정한다.
+- 출제 서비스는 날짜별 DB 잠금, 저장된 멱등 키와 공급자 요청 ID를 사용한다. 자동 게시 때 `daily_puzzles`와 `daily_puzzle_authoring`을 같은 트랜잭션으로 갱신하고 자동 등록 시각을 기록한다. 웹은 KST 현재 날짜로 게시 문제를 조회하므로 미리 등록한 문제는 해당 날짜 자정부터 읽힌다.
 
 제품 공개 규칙은 [Foodle PRD](foodle-prd.md), 로컬 운영 환경과 API 응답 계약은 [런타임 문서](runtime-contract.md)를 따른다.

@@ -35,6 +35,7 @@ import {
   authoringDateSchema,
   defaultAuthoringDate,
   reviewEvidenceSchema,
+  type ReviewEvidence,
 } from "./recipe-contract";
 
 const requestTimeoutMs = 25_000;
@@ -53,6 +54,9 @@ type AuthoringStatus =
   | { date: string; status: "pending" }
   | { date: string; status: "failed"; reason: AuthoringFailure }
   | { date: string; status: "draft" | "published" | "occupied"; puzzleId: string };
+type AuthoringReadiness = AuthoringStatus
+  | { date: string; status: "pending"; expired: true }
+  | { date: string; status: "missing" };
 type Claim = { summary: AuthoringStatus } | { lease: Lease; timeoutMs: number };
 
 export class AuthoringInputError extends Error {
@@ -117,6 +121,37 @@ async function findPuzzle(database: FoodleDatabase, date: string) {
     eq(jobs.puzzleId, dailyPuzzles.id),
   )).where(puzzleFilter(date));
   return puzzle;
+}
+
+export async function inspectPuzzleAuthoringStatus(database: FoodleDatabase, input: string): Promise<AuthoringReadiness> {
+  const date = requiredDate(input);
+  const puzzle = database.select({ id: dailyPuzzles.id, status: dailyPuzzles.status, date: dailyPuzzles.puzzleDate })
+    .from(dailyPuzzles).where(puzzleFilter(date)).as("scheduled_puzzle");
+  const job = database.select({
+    id: jobs.puzzleId,
+    status: jobs.status,
+    failure: jobs.failure,
+    date: jobs.puzzleDate,
+    expired: sql<boolean>`${jobs.deadlineAt} <= clock_timestamp()`.as("expired"),
+  }).from(jobs).where(jobFilter(date)).as("scheduled_job");
+  const [row] = await database.select({
+    id: puzzle.id,
+    status: puzzle.status,
+    jobPuzzleId: job.id,
+    jobStatus: job.status,
+    failure: job.failure,
+    expired: job.expired,
+  }).from(puzzle).fullJoin(job, eq(puzzle.date, job.date));
+
+  if (row?.id && row.status) {
+    return summarizePuzzle({ id: row.id, status: row.status, puzzleDate: date },
+      row.jobStatus === "draft" && row.jobPuzzleId === row.id);
+  }
+  if (row?.jobStatus === "pending") {
+    return row.expired ? { date, status: "pending", expired: true } : { date, status: "pending" };
+  }
+  if (row?.jobStatus === "failed" && row.failure) return { date, status: "failed", reason: row.failure };
+  return { date, status: "missing" };
 }
 
 async function claimStage(database: FoodleDatabase, date: string, today: string): Promise<Claim> {
@@ -465,24 +500,45 @@ export async function publishPuzzleAuthoring(
   const date = requiredDate(input);
   const review = reviewEvidenceSchema.safeParse(evidence);
   if (!review.success) throw new AuthoringInputError("invalid_review");
+  return publishOwnedPuzzle(database, date, { kind: "manual", evidence: review.data }, now);
+}
 
+export async function autoPublishPuzzleAuthoring(
+  database: FoodleDatabase,
+  input: string,
+  now = new Date(),
+): Promise<AuthoringStatus> {
+  return publishOwnedPuzzle(database, requiredDate(input), { kind: "automatic" }, now);
+}
+
+async function publishOwnedPuzzle(
+  database: FoodleDatabase,
+  date: string,
+  publication: { kind: "manual"; evidence: ReviewEvidence } | { kind: "automatic" },
+  now: Date,
+): Promise<AuthoringStatus> {
   return database.transaction(async (tx) => {
     const [job] = await tx.select().from(jobs).where(jobFilter(date)).for("update");
     if (!job) throw new AuthoringInputError("draft_unavailable");
     const [puzzle] = await tx.select().from(dailyPuzzles).where(ownedPuzzleFilter(date, job)).for("update");
-    if (!puzzle) throw new AuthoringInputError("draft_unavailable");
+    const automatic = publication.kind === "automatic";
+    if (!puzzle || (automatic && job.status !== puzzle.status)) {
+      throw new AuthoringInputError("draft_unavailable");
+    }
     if (puzzle.status === "published") return summarizePuzzle(puzzle, true);
     if (date < toKstDate(now)) throw new AuthoringInputError("past_date");
 
     const assetHost = process.env.LEESFIELD_ASSET_HOST || DEFAULT_LEESFIELD_ASSET_HOST;
     if (!isLeesfieldAssetUrl(puzzle.targetImageUrl, assetHost) ||
-      (pixelModelFor(job) && !hasSealedIngredientIcons(job, puzzle))) {
+      ((automatic || pixelModelFor(job)) && !hasSealedIngredientIcons(job, puzzle))) {
       throw new AuthoringInputError("draft_unavailable");
     }
     await tx.update(dailyPuzzles).set({ status: "published", updatedAt: dbAfter(0) })
       .where(eq(dailyPuzzles.id, puzzle.id));
-    await tx.update(jobs).set({ status: "published", reviewEvidence: review.data, reviewedAt: dbAfter(0) })
-      .where(jobFilter(date));
+    await tx.update(jobs).set({
+      status: "published",
+      ...(automatic ? { autoPublishedAt: dbAfter(0) } : { reviewEvidence: publication.evidence, reviewedAt: dbAfter(0) }),
+    }).where(jobFilter(date));
     return summarizePuzzle({ ...puzzle, status: "published" }, true);
   });
 }

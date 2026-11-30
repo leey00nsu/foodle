@@ -1,152 +1,90 @@
-# Implementation Plan: daily-puzzle-worker
-
-> 필수 제목을 유지합니다. 기술 스택, 아키텍처, 파일 구조에 영향받는 구성 요소와 데이터 흐름, 변경 경로를 기록합니다. 작은 변경은 재사용하는 기존 방식과 바뀌는 경로만 간단히 적어도 됩니다.
-
-> 스펙이 승인된 후 작성합니다.
-> canonical docs surface 밖의 unmanaged docs 산출물(예: `docs/plans/*`, `docs/superpowers/*`)이 있더라도, 아키텍처/파일/테스트 내용은 이 파일로 흡수하고 최종 SSOT는 여기로 유지합니다.
-
----
+# Implementation Plan: 일일 문제 자동 출제 워커
 
 ## 개요
 
 - **기능 ID**: RFPXVZ2B7Y6S
 - **대상 레포**: foodle
 - **작성일**: 2026-11-30
-- **상태**: -
-  - 값: Draft | Review | Approved
-- **Plan 검수**: Pending
-  - 값: Pending | Running | Done
-- **Plan 검수 Evidence**: -
-  - 예: `docs/features/F001-foo/decisions.md` 또는 docs 루트 아래의 실제 리뷰 산출물
-- **Plan 검수 Decision**: -
-  - 형식: `결정: approve|changes_requested|blocked ...` 또는 `decision: ...`
-- **Plan 검수 Round**: -
-  - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Plan 검수 Spec Hash**: -
-  - `workflow-stage --json`이 반환한 정확한 `specHash`
-- **Plan 검수 Plan Hash**: -
-  - `workflow-stage --json`이 반환한 정확한 `planHash`
-
----
+- **상태**: Approved
+- **Plan 검수**: Done
+- **Plan 검수 Evidence**: docs/features/RFPXVZ2B7Y6S-daily-puzzle-worker/artifacts/plan-review.json
+- **Plan 검수 Decision**: 결정: changes_requested
+- **Plan 검수 Round**: 1
+- **Plan 검수 Spec Hash**: d6efeeacb2b1b6970a0d71cef42799cca249edc1e03aecbd2b536aab852dc0eb
+- **Plan 검수 Plan Hash**: 6148a0f5f08f39ef235b3f1b22412c4dfebbad975c6615b4a5e4d3135f847e19
 
 ## 기술 스택
 
-| 구분 | 선택 | 이유 |
-| ---- | ---- | ---- |
-
----
+Node.js, TypeScript, Docker Compose, 기존 PostgreSQL·Drizzle·OpenAI·Leesfield. 시간 확인에는 Node 타이머와 기존 KST 헬퍼를 쓰고 큐나 외부 스케줄러를 추가하지 않는다.
 
 ## 아키텍처
 
-(컴포넌트 구조, 데이터 흐름)
-
----
+- 독립 프로세스가 시작 시와 주기적으로 KST 날짜와 시각을 확인한다. 10:00 이후에는 다음 KST 날짜를, 자정을 넘긴 경우에는 현재 날짜에 이미 시작되거나 준비된 작업을 명시적 날짜로 처리한다. 지난 날짜를 거슬러 새로 출제하지 않는다. 이미 게시됐거나 수동 소유 초안이 있는 날에는 추가 생성하지 않는다.
+- 22:00 이후 점검은 다음 날짜의 공개 준비 여부를 구조화 로그에 한 번 기록한다. 상태 확인이 실패하면 다음 주기에 다시 시도한다. 프로세스 안에서 날짜별 점검 시각을 중복 제거하고 재시작 후 진단이 다시 나올 수 있음을 운영 계약에 적는다. 공급자의 확정 실패와 작업 기한 종료는 운영자가 기존 retry 경로로 재개할 수 있게 명확히 기록한다.
+- 워커는 기존의 advancePuzzleAuthoring 및 조회·게시 로직을 사용한다. 날짜별 DB 잠금, 기존 멱등 키와 공급자 ID로 충돌과 재시작을 처리한다. 새 자동 게시 함수만 공유 검증·트랜잭션으로 진입하며 자동 등록 시각을 남긴다. 수동 API·CLI의 요청과 검수 메타데이터 형식은 보존한다.
+- 트랜잭션은 목표 이미지 계약과 봉인된 재료 아이콘을 확인한 뒤 daily_puzzles와 daily_puzzle_authoring을 함께 갱신한다. 신규 nullable 시각 열과 제약 변경으로 기존 수동 검수 데이터와 새 자동 등록을 구분한다. 웹의 KST 자정 조회는 기존 코드로 처리한다.
 
 ## 파일 구조
 
-```
-src/
-├── ...
-```
-
----
+- src/server/authoring/ — 스케줄과 게시의 서버 서비스
+- src/server/db/schema.ts, drizzle/ — 자동 게시 기록과 호환 마이그레이션
+- scripts/daily-puzzle-worker.ts, package.json — 독립 프로세스 진입점, 로그와 정상 종료
+- compose.yaml 및 워커 빌드 정의 — 로컬 PostgreSQL과 별도 서비스
+- tests/unit, tests/integration — KST 시각·실패·경합·공개 경계 검증
 
 ## Technical Decisions
 
-아키텍처, 인터페이스, 데이터, 의존성, 보안, 성능, 운영 동작에서 중요한 기술 선택이 있으면 ADR Status를 Required로 설정합니다. System architecture를 UPDATE 또는 ADD로 평가한 경우 ADR이 필요합니다. 중요한 기술 선택이 없을 때는 None으로 설정합니다. 선택 내용 또는 기술 선택이 없었던 이유를 ADR Rationale에 기록합니다. Plan 검수 전에는 이를 [결정 기록](decisions.md)의 D001에 작성합니다. 구현 중 새로운 기술 선택을 하면 이 평가도 갱신합니다.
-
-- **ADR Status**: Pending
-- **ADR Rationale**: -
-
----
+- **ADR Status**: Required
+- **ADR Rationale**: 스케줄 실행 위치, 자동 게시의 상태 전이와 감사 시점을 기록한다.
+- [ADR](decisions.md)
 
 ## Curated Documentation Impact
 
-README 보호와 보조 산출물 위치는 `agents` 문서의 해당 규칙을 우선합니다. README 불일치는 수정 요청이 없으면 `decisions.md`의 경로·근거·보류 사유를 참조하는 `NONE`으로 기록할 수 있으며, 이 예외에 별도 후속 항목이나 수정 승인을 요구하지 않습니다. 보존할 Feature 보조 산출물은 활성 Feature의 `artifacts/`에 저장하고 상대경로로 연결합니다.
-
-발견한 문서 불일치는 `decisions.md`에만 남기고 종료하지 않습니다. 현재 사실의 명백한 오류가 승인 범위 안에 있으면 `UPDATE`/`ADD`와 task `Docs`로 연결합니다. 제품 의도 확인이나 범위 확장이 필요하면 충돌한 문서 경로·근거, 확인할 질문, 보류 이유와 실제 후속 task/Feature/issue 참조를 기록합니다. 없는 번호나 승인을 만들지 않습니다. 추적 항목 생성에 승인이 필요하면 사용자 확인 전 해결된 것으로 기록하지 않습니다. `NONE`의 근거에는 알려진 불일치가 없거나, 남은 불일치가 해당 후속 항목으로 추적되고 있음을 설명합니다. 코드나 OpenWiki에 맞추기 위해 미구현 PRD 요구를 삭제하지 않습니다.
-
-> 모든 결정이 `NONE`이어도 영향 판정을 완료합니다. `NONE`은 사람이 관리하는 상위 문서를 검토했지만 변경할 필요가 없다는 뜻입니다. 생성형 OpenWiki 동기화는 별도로 판정합니다.
-
 - **Schema**: 2
-- **Assessment**: Pending
-  - 값: Pending | Complete
-- **Product requirements**: -
-  - 값: NONE | UPDATE | ADD
-- **System architecture**: -
-  - 값: NONE | UPDATE | ADD
-- **Onboarding entrypoint**: -
-  - 값: NONE | UPDATE | ADD
-- **Operational/runtime contract**: -
-  - 값: NONE | UPDATE | ADD
-- **Reason**: -
-- **Targets**: -
-  - UPDATE 또는 ADD가 하나라도 있으면 쉼표로 구분한 `docs:<path>`와 `project:<path>` 대상을 기록합니다.
-  - `docs:<path>`는 설정된 docs 디렉터리 기준이고 `project:<path>`는 프로젝트 저장소 루트 기준입니다. 루트 이름을 반복하지 마세요(예: `docs:docs/agents/constitution.md`가 아니라 `docs:agents/constitution.md`).
-  - 모든 대상은 task `Docs` 목록에 연결하고 Feature 리뷰 전에 활성 Feature scope로 커밋합니다.
-
----
+- **Assessment**: Complete
+- **Product requirements**: UPDATE
+- **System architecture**: UPDATE
+- **Onboarding entrypoint**: NONE
+- **Operational/runtime contract**: UPDATE
+- **Reason**: KST 일정·자동 게시 제품 정책, 워커 실행 경계, 재시도와 로컬 운영 명령이 바뀐다. 로컬 운영 지침의 기존 위치는 런타임 계약이다.
+- **Targets**: docs:prd/foodle-prd.md, docs:prd/architecture-overview.md, docs:prd/runtime-contract.md
 
 ## Additional Curated Impacts
 
-> constitution/custom, 디자인 시스템, API·데이터, 보안, 배포, 관측성처럼 조건부로 존재하는 상위 문서를 판정합니다. 해당 영향이 없으면 `Decision: NONE`을 명시하고 표는 비워 둡니다.
+- **Assessment**: Complete
+- **Decision**: NONE
 
-- **Assessment**: Pending
-- **Decision**: -
-  - 값: NONE | DECLARED
-
-| Kind | Decision | Target | Reason |
-| ---- | -------- | ------ | ------ |
-| -    | -        | -      | -      |
-
-허용 Kind: `engineering-agent-policy`, `design-system-ux`, `api-data-contract`, `security-privacy`, `release-deployment`, `observability`, `other-curated`
-
-`DECLARED` 행의 Decision은 `UPDATE` 또는 `ADD`이고, Target은 `docs:<path>` 또는 `project:<path>`여야 합니다. 모든 Target은 task `Docs` 목록에 연결합니다.
-`docs:<path>`는 설정된 docs 디렉터리에서, `project:<path>`는 프로젝트 저장소 루트에서 해석합니다.
-
----
+자동 게시 데이터와 운영·진단 계약은 런타임 문서의 기존 위치에 반영한다. 전용 API·배포·관측 문서는 따로 두지 않는다.
 
 ## Verification Contract
 
-Feature 완료 전 검사는 실제 `workflow.featureChecks`(컴포넌트 override 포함)를 기준으로 작성합니다. 추가 자동 검사는 실행 설정에도 등록하세요. build 포함 여부와 중복 생략 근거, 수동 검증 증거를 명시하세요.
-
-
 ### 변경 분류
 
-- **유형**: COPY | REFACTOR | BUG_FIX | NEW_BEHAVIOR | HIGH_RISK
-- **위험도**: LOW | MEDIUM | HIGH
+- **유형**: NEW_BEHAVIOR
+- **위험도**: MEDIUM
 
 ### 관찰 가능한 계약
 
-- **지원해야 하는 동작**:
-- **전제조건**:
-- **성공 후 보장**:
-- **중요한 실패 후 보장**:
-- **의도적으로 지원하지 않는 사례**:
+검증용 시간과 독립 PostgreSQL, 모의 공급자로 예약 창과 종료 시각을 검사한다. 초안에서 자동 등록이 완료되면 두 테이블이 함께 게시 상태이며 수동 검수 필드는 비어 있다. 외부 결과가 준비되지 않거나 트랜잭션이 실패하면 공개 행이 생기지 않는다. 날짜·요리의 중복 게시, 구형 수동 기록 변경, 응답의 정답 유출이 없어야 한다.
 
 ### 테스트 결정
 
-| 계약 / 요구사항 | 결정                  | 테스트 수준                     | 보호할 현실적인 회귀 | 독립적인 Oracle            |
-| --------------- | --------------------- | ------------------------------- | -------------------- | -------------------------- |
-| (AC/FR 참조)    | NONE \| UPDATE \| ADD | 단위 \| 통합 \| E2E \| 비테스트 | (방지할 실패)        | (스펙/출시 동작/외부 기준) |
-
-### 의도적으로 제외하는 테스트
-
-- (중복, 구현 세부사항, 비지원 합성 입력, 프레임워크 자체 동작 등)
+| 계약 | 결정 | 검증과 근거 |
+| --- | --- | --- |
+| AC-01, AC-02, AC-04 | ADD | 고정 UTC 시각 2032-06-10T00:59:59Z, 01:00:00Z, 12:59:59Z, 13:00:00Z, 14:59:59Z, 15:00:00Z에서 KST 준비·점검 경계를 검사한다. 계약의 기대 날짜는 전날 예약의 대상인 2032-06-11이다. 10시 미만 신규 호출 0회, 10시 이후 같은 날짜 1회 요청, 22시 실패 사유와 날짜 로그, 같은 프로세스의 중복 로그 방지, 놓친 시간 창의 재개, 타이머 중첩 방지와 SIGTERM 대기를 확인한다. |
+| AC-03, AC-04 | UPDATE | 격리 PostgreSQL과 모의 공급자에서 동시 호출과 기존 작업 재개가 동일 요청 ID를 유지하는지, 잘못된 자산과 미관리 초안이 게시되지 않는지 확인한다. 트리거로 두 번째 테이블 변경을 실패시키고 독립 연결에서 두 행이 모두 draft로 유지되는지 확인한다. 구형 수동 게시 행을 마이그레이션하고 검수 데이터·시각을 비교한다. 웹용 서비스로 15:00Z 직전 비공개, 당일 준비 중, 당일 늦은 등록 직후 공개를 확인하고 기존 수동 CLI 무증빙 거절을 재확인한다. |
+| AC-05 | NONE | 기본 Compose 서비스 목록에서 워커를 제외하는지와 authoring 프로필의 설정·이미지 빌드를 확인한다. 격리 설정에서 pnpm 워커 프로세스가 실행되고 SIGTERM 뒤 제한 시간 안에 닫히는지 확인한다. 운영 서비스 제공자 호출과 실제 운영 배포는 제외한다. |
 
 ### 검증 실행
 
-성능 개선이 목적이거나 주장되는 변경은 `decisions.md`의 **성능 개선 근거 기록**에 맞춰 기준선 revision, 지표·단위·개선 방향·목표·부작용 한계, 재현 명령·환경·데이터·부하·캐시·워밍업·반복/표본·통계·원본 근거 저장 방식을 여기서 정합니다. 구현 전후 같은 절차를 사용하고 ADR의 `Performance Evidence`로 결과를 연결합니다. 측정이 불가능한 조건과 대체 근거의 한계를 명시하며 승인되지 않은 영구 테스트·벤치마크를 추가하지 않습니다.
-
-- **구현 중**:
-- **태스크 완료 전**:
-- **Feature 완료 전**:
-- **수동/UI 검증**:
-- **전체 테스트 필요 여부**: Yes | No — (이유)
-
----
+첫 작업은 pnpm test:integration tests/integration/puzzle-authoring.test.ts의 자동·수동 경로와 PostgreSQL 롤백이 통과해야 한다. 두 번째는 pnpm test tests/unit/daily-puzzle-worker.test.ts, Compose 프로필, 격리 스모크에서 실행과 종료를 확인한다. 운영 계약에는 외부 예약 중지 → 마이그레이션 → 단일 워커 시작 순서를 기록한다. 전체 pnpm test, pnpm build, pnpm test:integration을 실행한다.
 
 ## 관련 문서
 
-- Spec: [spec.md](./spec.md)
-- Decisions: [decisions.md](./decisions.md)
+- [Spec](spec.md)
+- [결정](decisions.md)
+- [태스크](tasks.md)
+
+## Plan 검수 반영
+
+1라운드에서 요구한 고정 UTC 입력과 기대 날짜, DB 롤백과 기존 행 보존, 실제 프로세스 종료의 기준을 Verification Contract에 반영했다. 원래 리뷰 대상 해시와 보고서는 위에 보존한다. 갱신된 계약 검증 결과는 태스크에 남긴다.

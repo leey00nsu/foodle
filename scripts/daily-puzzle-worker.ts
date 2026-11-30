@@ -1,0 +1,63 @@
+import { createDatabase } from "@/server/db/client";
+import {
+  advancePuzzleAuthoring,
+  autoPublishPuzzleAuthoring,
+  inspectPuzzleAuthoringStatus,
+} from "@/server/authoring/authoring-service";
+import { runDailyPuzzleWorker } from "@/server/authoring/daily-puzzle-worker";
+
+import { loadLocalEnvironment } from "./load-env";
+
+const shutdownTimeoutMs = 35_000;
+
+function log(entry: { event: string }) {
+  console.log(JSON.stringify({ timestamp: new Date().toISOString(), ...entry }));
+}
+
+async function main() {
+  loadLocalEnvironment();
+  const { db, pool } = createDatabase(undefined, {
+    allowExitOnIdle: true,
+    connectionTimeoutMillis: 5_000,
+    statement_timeout: 4_000,
+    query_timeout: 5_000,
+  });
+  const shutdown = new AbortController();
+  let shutdownTimer: NodeJS.Timeout | undefined;
+  const stop = () => {
+    if (shutdown.signal.aborted) return;
+    shutdownTimer = setTimeout(() => {
+      log({ event: "authoring_worker_shutdown_timeout" });
+      process.exit(1);
+    }, shutdownTimeoutMs);
+    shutdown.abort();
+  };
+  process.on("SIGTERM", stop);
+  process.on("SIGINT", stop);
+  pool.on("error", () => log({ event: "authoring_worker_database_error" }));
+  log({ event: "authoring_worker_started" });
+  try {
+    await runDailyPuzzleWorker({
+      inspect: (date) => inspectPuzzleAuthoringStatus(db, date),
+      advance: (date, now) => advancePuzzleAuthoring(db, date, now),
+      publish: (date, now) => autoPublishPuzzleAuthoring(db, date, now),
+      log,
+    }, shutdown.signal);
+  } finally {
+    try {
+      await pool.end();
+    } finally {
+      clearTimeout(shutdownTimer);
+      process.off("SIGTERM", stop);
+      process.off("SIGINT", stop);
+    }
+  }
+  log({ event: "authoring_worker_stopped" });
+}
+
+try {
+  await main();
+} catch {
+  log({ event: "authoring_worker_error" });
+  process.exitCode = 1;
+}

@@ -9,7 +9,8 @@ import { runDailyPuzzleCommand } from "../../scripts/daily-puzzle";
 import { migrateDatabase } from "../../scripts/migrate";
 import { seedDailyPuzzle } from "../../scripts/seed-data";
 import type { CookSelection, PuzzlePublicData, RecipeAnswer } from "@/entities/puzzle";
-import { advancePuzzleAuthoring, handlePuzzleAuthoringRequest } from "@/server/authoring";
+import { advancePuzzleAuthoring, autoPublishPuzzleAuthoring, handlePuzzleAuthoringRequest } from "@/server/authoring";
+import { inspectPuzzleAuthoringStatus } from "@/server/authoring/authoring-service";
 import { loadIngredientCatalog } from "@/server/authoring/ingredient-catalog";
 import type { IngredientIconJob } from "@/server/authoring/ingredient-icon-jobs";
 import { lockMenuReservations } from "@/server/authoring/menu-reservation";
@@ -399,6 +400,7 @@ describe("daily puzzle authoring with local providers and PostgreSQL", () => {
     await expect(runDailyPuzzleCommand(testDb.db, [
       "publish", date, "--reviewer", "독립 검수자", "--attempts", "2", "--evidence", "검수표",
     ], now)).rejects.toThrow("invalid_review");
+    await expect(autoPublishPuzzleAuthoring(testDb.db, date, now)).rejects.toThrow("draft_unavailable");
     expect((await puzzleRows(date))[0].status).toBe("draft");
     const approvalWithEvidence = [...approval, "--attempts", "2", "--evidence", "검수표"];
     await expect(runDailyPuzzleCommand(testDb.db, approvalWithEvidence, new Date("2032-06-12T00:00:00Z")))
@@ -413,6 +415,7 @@ describe("daily puzzle authoring with local providers and PostgreSQL", () => {
     expect(await jobFor(date)).toMatchObject({
       review_evidence: { blind: true, attempts: 2, reviewer: "독립 검수자", evidence: "검수표" },
       reviewed_at: expect.any(Date),
+      auto_published_at: null,
     });
     await expect(getTodayPuzzle(testDb.db, "session", new Date(boundary.getTime() - 1)))
       .resolves.toEqual({ status: "unavailable" });
@@ -925,6 +928,36 @@ describe("daily puzzle authoring with local providers and PostgreSQL", () => {
     expect((await jobFor(nextDate)).recipe_source).toEqual(authoredSource);
   });
 
+  it("exposes an expired pending job to the worker before advancing it into failure", async () => {
+    const date = "2032-06-11";
+    await expect(advance(date)).resolves.toMatchObject({ status: "pending" });
+    await expect(inspectPuzzleAuthoringStatus(testDb.db, date)).resolves.toEqual({ date, status: "pending" });
+    await testDb.pool.query(
+      "update daily_puzzle_authoring set deadline_at = now() - interval '1 second' where puzzle_date = $1", [date],
+    );
+    const calls = [provider.schemaCalls.length, provider.starts.length, provider.polls.length];
+    await expect(inspectPuzzleAuthoringStatus(testDb.db, date)).resolves.toEqual({
+      date, status: "pending", expired: true,
+    });
+    expect(await jobFor(date)).toMatchObject({ status: "pending", failure: null });
+    await expect(advance(date)).resolves.toEqual({ date, status: "failed", reason: "deadline" });
+    expect(await jobFor(date)).toMatchObject({ status: "failed", failure: "deadline" });
+    expect([provider.schemaCalls.length, provider.starts.length, provider.polls.length]).toEqual(calls);
+  });
+
+  it("leaves a draft from another authoring path private", async () => {
+    const date = "2032-06-11";
+    await advance(date);
+    const manual = await seedDailyPuzzle(testDb.db, date);
+    await testDb.pool.query("update daily_puzzles set status = 'draft' where id = $1", [manual.id]);
+    const midnight = new Date("2032-06-10T15:00:00Z");
+    await expect(autoPublishPuzzleAuthoring(testDb.db, date, midnight)).rejects.toThrow("draft_unavailable");
+    await expect(advance(date)).resolves.toEqual({ date, status: "occupied", puzzleId: manual.id });
+    await expect(autoPublishPuzzleAuthoring(testDb.db, date, midnight)).rejects.toThrow("draft_unavailable");
+    expect(await puzzleRows(date)).toMatchObject([{ id: manual.id, status: "draft" }]);
+    await expect(getTodayPuzzle(testDb.db, "unmanaged", midnight)).resolves.toEqual({ status: "unavailable" });
+  });
+
   it("replays the exact accepted request after receipt persistence fails", async () => {
     const date = "2032-06-12";
     sourceCatalog[0] = contextualSource;
@@ -1183,6 +1216,14 @@ describe("daily puzzle authoring with local providers and PostgreSQL", () => {
           values ($1, $2, $3, $4, $5, $6, $7, 'legacy-text-model', $8, 123, $9, now() + interval '30 minutes')
         `, [...row, recipe, body, DEFAULT_LEESFIELD_MODEL, DEFAULT_IMAGE_OUTPUT]);
       }
+      const manualReview = { blind: true, attempts: 2, reviewer: "기존 검수자", evidence: "기존 검수표" };
+      const reviewedAt = new Date("2032-06-10T05:30:00Z");
+      await legacy.pool.query(`
+        insert into daily_puzzle_authoring (puzzle_date, status, puzzle_id, provider_request_id, recipe, start_body,
+          openai_model, generation_model, generation_seed, generation_output, deadline_at, review_evidence, reviewed_at)
+        values ($1, 'published', $2, 'legacy-reviewed-provider-id', $3, $4, 'legacy-text-model', $5,
+          123, $6, now() + interval '30 minutes', $7, $8)
+      `, [publishedDate, publishedId, recipe, body, DEFAULT_LEESFIELD_MODEL, DEFAULT_IMAGE_OUTPUT, manualReview, reviewedAt]);
       const jobsBeforeSourceColumn = await legacy.pool.query(
         "select * from daily_puzzle_authoring order by puzzle_date",
       );
@@ -1230,10 +1271,16 @@ describe("daily puzzle authoring with local providers and PostgreSQL", () => {
       await migrateDatabase(legacyUrl);
       expect((await legacy.pool.query("select * from daily_puzzle_authoring order by puzzle_date")).rows)
         .toEqual(originalJobs.rows.map((row) => ({
-          ...row, pixel_model: null, target_image_url: null, ingredient_icon_jobs: null,
+          ...row, pixel_model: null, target_image_url: null, ingredient_icon_jobs: null, auto_published_at: null,
         })));
       expect((await legacy.pool.query("select * from daily_puzzles order by puzzle_date")).rows)
         .toEqual(originalPuzzles.rows.map((row) => ({ ...row, fixed_food_tags_en: null })));
+      await expect(autoPublishPuzzleAuthoring(legacy.db, publishedDate, now)).resolves.toEqual({
+        date: publishedDate, status: "published", puzzleId: publishedId,
+      });
+      expect(await jobFor(publishedDate, legacy.pool)).toMatchObject({
+        review_evidence: manualReview, reviewed_at: reviewedAt, auto_published_at: null,
+      });
       await expect(getTodayPuzzle(legacy.db, "legacy", new Date("2032-06-11T02:00:00Z"))).resolves.toMatchObject({
         status: "available", puzzle: { id: publishedId, slots: recipe.publicData.slots },
       });
@@ -1590,6 +1637,7 @@ describe("daily puzzle authoring with local providers and PostgreSQL", () => {
         update daily_puzzles set public_data = public_data #- array['ingredientIcons', $2] where id = $1
       `, [draft.id, delayed.ingredientId]);
       await expect(publish(date)).rejects.toThrow("draft_unavailable");
+      await expect(autoPublishPuzzleAuthoring(testDb.db, date, now)).rejects.toThrow("draft_unavailable");
       expect((await puzzleRows(date))[0].status).toBe("draft");
       await testDb.pool.query("update daily_puzzles set public_data = $2 where id = $1", [draft.id, draft.public_data]);
       await expect(publish(date)).resolves.toMatchObject({ status: "published", puzzleId: draft.id });
@@ -1601,6 +1649,102 @@ describe("daily puzzle authoring with local providers and PostgreSQL", () => {
       expect(provider.starts.slice(before.starts + 1)).toEqual(pixelStarts);
     } finally {
       await resumed.pool.end();
+    }
+  });
+
+  it.each([
+    { timing: "before KST midnight", registeredAt: now, injectFailure: false },
+    { timing: "after KST midnight", registeredAt: new Date("2032-06-10T15:05:00Z"), injectFailure: true },
+  ])("auto-publishes an owned and sealed draft $timing", async ({ registeredAt, injectFailure }) => {
+    const date = "2032-06-11";
+    const midnight = new Date("2032-06-10T15:00:00Z");
+    const photo = await preparePixelAuthoring(date);
+    await expect(autoPublishPuzzleAuthoring(testDb.db, date, registeredAt)).rejects.toThrow("draft_unavailable");
+
+    vi.useFakeTimers({ toFake: ["Date"] });
+    for (let batch = 0; batch < 3; batch++) await advanceDueIcons(date);
+    const submitted = await jobFor(date);
+    for (const icon of submitted.ingredient_icon_jobs) finishIcon(icon);
+    for (let batch = 0; batch < 3; batch++) await advanceDueIcons(date);
+    await expect(advanceDueIcons(date)).resolves.toMatchObject({ status: "draft" });
+    vi.useRealTimers();
+
+    const [draft] = await puzzleRows(date);
+    const draftJob = await jobFor(date);
+    await expect(getTodayPuzzle(testDb.db, "auto-review", midnight)).resolves.toEqual({ status: "unavailable" });
+    await testDb.pool.query("update daily_puzzles set target_image_url = $2 where id = $1",
+      [draft.id, `https://${fakeAssetHost}/different-photo.png`]);
+    try {
+      await expect(autoPublishPuzzleAuthoring(testDb.db, date, registeredAt)).rejects.toThrow("draft_unavailable");
+    } finally {
+      await testDb.pool.query("update daily_puzzles set target_image_url = $2 where id = $1",
+        [draft.id, draft.target_image_url]);
+    }
+
+    const observer = createDatabase(isolatedDatabaseUrl(databaseName));
+    try {
+      if (injectFailure) {
+        await testDb.pool.query(`
+          create function reject_authoring_publication() returns trigger language plpgsql as $$
+          begin
+            if new.auto_published_at is not null then
+              if not exists (select 1 from daily_puzzles where id = new.puzzle_id and status = 'published') then
+                raise exception 'puzzle publication must happen first';
+              end if;
+              raise exception 'injected authoring publication failure';
+            end if;
+            return new;
+          end;
+          $$;
+          create trigger reject_authoring_publication before update on daily_puzzle_authoring
+            for each row execute function reject_authoring_publication();
+        `);
+        try {
+          await expect(autoPublishPuzzleAuthoring(testDb.db, date, registeredAt)).rejects.toMatchObject({
+            cause: expect.objectContaining({ message: "injected authoring publication failure" }),
+          });
+          expect(await puzzleRows(date, observer.pool)).toEqual([draft]);
+          expect(await jobFor(date, observer.pool)).toEqual(draftJob);
+          await expect(getTodayPuzzle(observer.db, "auto-review", registeredAt))
+            .resolves.toEqual({ status: "unavailable" });
+        } finally {
+          await testDb.pool.query(`
+            drop trigger reject_authoring_publication on daily_puzzle_authoring;
+            drop function reject_authoring_publication();
+          `);
+        }
+      }
+
+      const publication = { date, status: "published", puzzleId: draft.id };
+      expect(await Promise.all([testDb.db, observer.db].map(
+        (db) => autoPublishPuzzleAuthoring(db, date, registeredAt),
+      ))).toEqual([publication, publication]);
+      const publishedJob = await jobFor(date, observer.pool);
+      expect(publishedJob).toMatchObject({
+        status: "published", puzzle_id: draft.id, provider_request_id: photo.requestId,
+        auto_published_at: expect.any(Date), review_evidence: null, reviewed_at: null,
+      });
+      const publishedRows = await puzzleRows(date, observer.pool);
+      expect(publishedRows).toMatchObject([{ id: draft.id, status: "published", public_data: draft.public_data }]);
+      await expect(autoPublishPuzzleAuthoring(testDb.db, date, registeredAt)).resolves.toEqual(publication);
+      await expect(publish(date)).resolves.toEqual(publication);
+      expect(await jobFor(date, observer.pool)).toEqual(publishedJob);
+      expect(await puzzleRows(date, observer.pool)).toEqual(publishedRows);
+
+      if (registeredAt < midnight) {
+        await expect(getTodayPuzzle(observer.db, "auto-review", new Date("2032-06-10T14:59:59Z")))
+          .resolves.toEqual({ status: "unavailable" });
+      }
+      const visibleAt = registeredAt < midnight ? midnight : registeredAt;
+      const publicResult = await getTodayPuzzle(observer.db, "auto-review", visibleAt);
+      expect(publicResult).toMatchObject({
+        status: "available",
+        puzzle: { id: draft.id, date, targetImageUrl: draft.target_image_url, ingredients: expect.any(Array) },
+      });
+      expect(publicResult).not.toHaveProperty("progress.recipe");
+      expect(JSON.stringify(publicResult)).not.toContain(pixelSource.menuName);
+    } finally {
+      await observer.pool.end();
     }
   });
 
@@ -1823,8 +1967,8 @@ describe("daily puzzle authoring with local providers and PostgreSQL", () => {
       const oldJob = await jobFor(sealedDate, legacy.pool);
       const oldPending = await jobFor(pendingDate, legacy.pool);
       await migrateDatabase(url);
-      expect(await jobFor(pendingDate, legacy.pool)).toEqual(oldPending);
-      expect(await jobFor(sealedDate, legacy.pool)).toEqual(oldJob);
+      expect(await jobFor(pendingDate, legacy.pool)).toEqual({ ...oldPending, auto_published_at: null });
+      expect(await jobFor(sealedDate, legacy.pool)).toEqual({ ...oldJob, auto_published_at: null });
       expect(await puzzleRows(sealedDate, legacy.pool)).toEqual(oldDraft);
       const starts = provider.starts.length;
       const polls = provider.polls.length;
@@ -1865,7 +2009,7 @@ describe("daily puzzle authoring with local providers and PostgreSQL", () => {
       }
       expect([provider.catalogQueries.length, provider.schemaCalls.length, provider.starts.length, provider.polls.length])
         .toEqual(before);
-      expect(await jobFor(sealedDate, legacy.pool)).toEqual(oldJob);
+      expect(await jobFor(sealedDate, legacy.pool)).toEqual({ ...oldJob, auto_published_at: null });
       expect(await puzzleRows(sealedDate, legacy.pool)).toEqual(oldDraft);
     } finally {
       await legacy.pool.end();
@@ -1925,6 +2069,7 @@ describe("daily puzzle authoring with local providers and PostgreSQL", () => {
     expect(failure.at(-1)).toMatchObject({ providerRequestId: invalid.providerRequestId, failure: "leesfield_url" });
     expect(await puzzleRows(date)).toEqual([]);
     await expect(publish(date)).rejects.toThrow("draft_unavailable");
+    await expect(autoPublishPuzzleAuthoring(testDb.db, date, now)).rejects.toThrow("draft_unavailable");
     const { rows: [cached] } = await testDb.pool.query(
       "select image_url, failure from ingredient_icon_cache where generation_id = $1", [invalid.generationId],
     );

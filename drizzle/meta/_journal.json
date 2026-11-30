@@ -113,6 +113,13 @@
       "when": 1795952992632,
       "tag": "0015_singular_garlic_chive_sprite",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796016872797,
+      "tag": "0016_automatic_puzzle_publication",
+      "breakpoints": true
     }
   ]
 }

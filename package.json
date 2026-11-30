@@ -12,7 +12,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate.ts",
     "db:seed": "tsx scripts/seed.ts",
-    "puzzle:daily": "tsx scripts/daily-puzzle.ts"
+    "puzzle:daily": "tsx scripts/daily-puzzle.ts",
+    "puzzle:worker": "node --import tsx scripts/daily-puzzle-worker.ts"
   },
   "dependencies": {
     "@base-ui/react": "1.7.0",

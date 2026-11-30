@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Foodle 일일 출제 워커 변경 비교</title>
+<style>
+body{font:16px/1.55 system-ui,sans-serif;background:#fff9ee;color:#302018;margin:0}
+main{max-width:920px;margin:auto;padding:clamp(20px,5vw,60px)}
+h1{font-size:clamp(26px,5vw,46px);line-height:1.18}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+article{background:white;border:1px solid #eadac7;border-radius:16px;padding:20px}
+ol{padding:0;list-style:none}
+li{border-left:3px solid #bb6227;margin:0 0 8px;padding:8px 12px;background:#fff6e8;border-radius:6px}
+li strong{display:block}
+small{font-size:14px;color:#614b40}
+@media(max-width:660px){.grid{grid-template-columns:1fr}}
+</style>
+<main>
+<h1>다음 날 요리의 준비와 공개</h1>
+<div class="grid">
+<article>
+<h2>변경 전</h2>
+<ol>
+<li><strong>전날 10시대</strong>외부 스케줄러의 반복 API 호출로 초안을 준비하도록 문서에 안내돼 있습니다.</li>
+<li><strong>게시 전</strong>운영자가 블라인드 검수 근거를 입력하고 게시 등록합니다.</li>
+<li><strong>KST 자정</strong>오늘 날짜의 게시 문제를 조회합니다. 미게시라면 준비 중 상태입니다.</li>
+</ol>
+<small>근거는 기존 런타임 계약, 내부 일일 문제 API와 오늘 문제의 날짜 필터입니다.</small>
+</article>
+<article>
+<h2>변경 후 검증 결과</h2>
+<ol>
+<li><strong>전날 10:00</strong>별도 프로세스가 다음 날짜를 준비하고 생성 완료 뒤 자동 게시 등록합니다.</li>
+<li><strong>전날 22:00</strong>다음 날짜의 게시 등록 또는 지연·실패 상태를 로그에 기록합니다.</li>
+<li><strong>당일 00:00</strong>같은 날짜에 등록된 문제를 엽니다. 생성이 지연된 날은 준비 중 상태에서 조회할 수 있습니다.</li>
+</ol>
+<small>테스트 시계로 두 예약과 자정 경계를 확인했습니다. 격리 PostgreSQL에서 게시 및 실패 복구를, Docker에서 워커 실행과 종료를 확인했습니다.</small>
+</article>
+</div>
+<p>기준은 <a href="../spec.md">Spec의 AC-01~05</a>입니다. 이 문서에는 실제 운영 실행 시각의 실측을 포함하지 않습니다.</p>
+</main>

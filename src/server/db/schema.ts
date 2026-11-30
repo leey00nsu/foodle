@@ -262,6 +262,7 @@ export const dailyPuzzleAuthoring = pgTable(
     leaseUntil: timestamp("lease_until", { withTimezone: true }),
     reviewEvidence: jsonb("review_evidence").$type<ReviewEvidence>(),
     reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    autoPublishedAt: timestamp("auto_published_at", { withTimezone: true }),
     rejectedDrafts: jsonb("rejected_drafts").$type<RejectedAuthoringDraft[]>()
       .notNull().default(sql`'[]'::jsonb`),
   },
@@ -274,8 +275,10 @@ export const dailyPuzzleAuthoring = pgTable(
     check("daily_puzzle_authoring_image_check", sql`(${table.providerRequestId} is null or ${table.startBody} is not null)
       and (${table.startBody} is null or ${table.recipe} is not null)
       and (${table.status} not in ('draft', 'published') or ${table.providerRequestId} is not null)`),
-    check("daily_puzzle_authoring_review_check", sql`(${table.status} = 'published') = (${table.reviewEvidence} is not null)
-      and (${table.reviewEvidence} is null) = (${table.reviewedAt} is null)`),
+    check("daily_puzzle_authoring_review_check", sql`(${table.status} = 'published') =
+      (${table.reviewEvidence} is not null or ${table.autoPublishedAt} is not null)
+      and (${table.reviewEvidence} is null) = (${table.reviewedAt} is null)
+      and (${table.reviewEvidence} is null or ${table.autoPublishedAt} is null)`),
     check("daily_puzzle_authoring_icon_jobs_check", sql`(${table.targetImageUrl} is null
       or (${table.pixelModel} is not null and ${table.providerRequestId} is not null))
       and (${table.ingredientIconJobs} is null or (${table.targetImageUrl} is not null
