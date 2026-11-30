@@ -6,6 +6,8 @@ import { dailyPuzzleAuthoring as jobs, dailyPuzzles, type DailyPuzzleAuthoring }
 
 import { normalizedMenuName, sourceNames } from "./recipe-source-names";
 import { groundedRecipeSources, type GroundedRecipeSource } from "./recipe-sources";
+import { hasStaticRecipeIngredients } from "./static-ingredient-catalog";
+import { staticRecipeSources } from "./static-recipe-sources";
 
 export async function lockMenuReservations(tx: FoodleDatabase) {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext('foodle'), hashtext('daily-menu-reservations'))`);
@@ -17,13 +19,17 @@ function inReservationWindow(column: AnyPgColumn, date: string) {
     and least(${column}, ${date}::date) >= greatest(${column}, ${date}::date) - interval '1 month'`;
 }
 
-export async function findAvailableRecipeSource(tx: FoodleDatabase, job: DailyPuzzleAuthoring) {
+type MenuSource = Pick<GroundedRecipeSource, "id" | "menuName" | "aliases">;
+
+export async function findAvailableRecipeSources<T extends MenuSource>(
+  tx: FoodleDatabase, job: DailyPuzzleAuthoring, sources: readonly T[],
+): Promise<T[]> {
   const date = job.puzzleDate;
   // Read committed puzzles and active reservations in the same statement snapshot.
   const { rows } = await tx.execute<{
     menuName: string | null;
     answerTitle: string | null;
-    source: GroundedRecipeSource | null;
+    source: MenuSource | null;
   }>(sql`
     select ${dailyPuzzles.internalMenuName} as "menuName",
            ${dailyPuzzles.answerRecipe}->>'title' as "answerTitle", ${jobs.recipeSource} as source
@@ -42,7 +48,7 @@ export async function findAvailableRecipeSource(tx: FoodleDatabase, job: DailyPu
   const addName = (name: string | null) => {
     if (name) usedNames.add(normalizedMenuName(name));
   };
-  const addReservation = (source: GroundedRecipeSource | null | undefined, title: string | null) => {
+  const addReservation = (source: MenuSource | null | undefined, title: string | null) => {
     addName(title);
     if (source) {
       usedIds.add(source.id);
@@ -59,6 +65,13 @@ export async function findAvailableRecipeSource(tx: FoodleDatabase, job: DailyPu
     addReservation(rejection.recipeSource, rejection.recipe.answerRecipe.title);
   }
 
-  return groundedRecipeSources.find((source) => !usedIds.has(source.id) &&
+  return sources.filter((source) => !usedIds.has(source.id) &&
     !sourceNames(source).some((name) => usedNames.has(normalizedMenuName(name))));
+}
+
+export async function findAvailableRecipeSource(tx: FoodleDatabase, job: DailyPuzzleAuthoring) {
+  const sources = job.ingredientCatalogVersion === null
+    ? groundedRecipeSources
+    : staticRecipeSources.filter(hasStaticRecipeIngredients);
+  return (await findAvailableRecipeSources(tx, job, sources))[0];
 }

@@ -1,0 +1,104 @@
+{
+  "preview": "http://localhost:3001/__preview",
+  "targetPhotos": 5,
+  "precomputedWrongPhotos": 0,
+  "actualRuntimeWrongSubmit": {
+    "cuisine": "korean",
+    "status": "ready"
+  },
+  "puzzles": [
+    {
+      "date": "2026-11-30",
+      "cuisine": "korean",
+      "menu": "떡볶이",
+      "prompt": "Thick, glossy red-orange gochujang sauce reduced with chili flakes in a lightly sweetened broth. One peeled hard-boiled egg is partly submerged, with its underside stained red.\nThin, irregular fish cake sheets softened into loose, folded ribbons and nestled among the other pieces.\nLong green onion segments, lightly softened and vivid green, resting across the surface.\nShort, plump rice cake cylinders with softened edges, glossy and red-stained, scattered throughout the serving.\nA slightly elevated three-quarter view, tightly framed around a shallow round black bowl. Soft, even daylight; a plain warm-gray tabletop background.",
+      "image": "https://assets.leey00nsu.com/cmjwsuzk20002qm2d42ck1x2j/cmx3cp7xt01wi2jns2y7n8hrf-source-png.png",
+      "seed": 1445180213,
+      "model": "viggle-qwen-image-2.1-viggle-turbo",
+      "model_id": "cmuwjl9xc00004oo3f9uord67",
+      "choices": 12,
+      "correct_keys": [
+        "rice_cake_stick",
+        "fish_cake",
+        "green_onion"
+      ],
+      "base_keys": [],
+      "status": "published"
+    },
+    {
+      "date": "2026-12-01",
+      "cuisine": "chinese",
+      "menu": "양저우 볶음밥",
+      "prompt": "A mound of loose wok-fried rice grains mixed with folded scrambled eggs, green peas, and small cubes of Chinese roast pork.\nFinely sliced scallion rings are bright green and scattered across the surface.\nSmall lettuce shreds are lightly wilted at the edges and distributed through the center.\nSmall whole peeled shrimp are blanched until opaque and curled, then scattered through the center.\nA fixed three-quarter overhead view, framed closely around a shallow white ceramic bowl. Soft, even daylight illuminates the scene against a plain light-gray background.",
+      "image": "https://assets.leey00nsu.com/cmjwsuzk20002qm2d42ck1x2j/cmx3cpe8001wj2jns7hec8oeh-source-png.png",
+      "seed": 713106716,
+      "model": "viggle-qwen-image-2.1-viggle-turbo",
+      "model_id": "cmuwjl9xc00004oo3f9uord67",
+      "choices": 12,
+      "correct_keys": [
+        "whole_shrimp",
+        "green_onion",
+        "lettuce"
+      ],
+      "base_keys": [],
+      "status": "published"
+    },
+    {
+      "date": "2026-12-02",
+      "cuisine": "western",
+      "menu": "BLT 피자",
+      "prompt": "A round, crisp pizza crust with melted mozzarella and finely grated Parmesan baked onto it, finished with a light mayonnaise drizzle.\nCrisp, browned bacon pieces are scattered across the surface.\nFresh, thinly shredded lettuce is spread over the top.\nRipe red tomato slices are baked onto the crust.\nUse a fixed three-quarter overhead camera angle, framing the entire dish centered in the image. Place it on a plain round serving board. Use soft, even natural light and a neutral, uncluttered background.",
+      "image": "https://assets.leey00nsu.com/cmjwsuzk20002qm2d42ck1x2j/cmx3cpjys01wk2jnsgn6ghssb-source-png.png",
+      "seed": 1792565290,
+      "model": "viggle-qwen-image-2.1-viggle-turbo",
+      "model_id": "cmuwjl9xc00004oo3f9uord67",
+      "choices": 12,
+      "correct_keys": [
+        "bacon",
+        "lettuce",
+        "sliced_tomato"
+      ],
+      "base_keys": [
+        "mozzarella_cheese",
+        "parmesan_cheese"
+      ],
+      "status": "published"
+    },
+    {
+      "date": "2026-12-03",
+      "cuisine": "japanese",
+      "menu": "키츠네 우동",
+      "prompt": "A clear amber dashi broth seasoned with soy sauce and mirin, forming a delicate, savory soup with a light sheen.\nThin narutomaki slices, white with distinct pink spirals, lie flat on the surface.\nFlat golden-brown seasoned inari-age pouches, softened and glossy, rest on the surface.\nThick ivory udon noodles, cooked springy and glossy, loop in soft coils through the center.\nA fixed overhead view, tightly framed around a centered serving. Soft, even natural light; a plain white ceramic bowl on a neutral warm-gray background.",
+      "image": "https://assets.leey00nsu.com/cmjwsuzk20002qm2d42ck1x2j/cmx3cpqkn01wl2jns83m10w0y-source-png.png",
+      "seed": 39994453,
+      "model": "viggle-qwen-image-2.1-viggle-turbo",
+      "model_id": "cmuwjl9xc00004oo3f9uord67",
+      "choices": 12,
+      "correct_keys": [
+        "udon_noodles",
+        "fried_tofu_pouch",
+        "fish_cake"
+      ],
+      "base_keys": [],
+      "status": "published"
+    },
+    {
+      "date": "2026-12-04",
+      "cuisine": "dessert",
+      "menu": "딸기 파르페",
+      "prompt": "A tall dessert built from alternating vertical layers of pale sponge cake and crunchy cornflake cereal, with slender biscuit sticks and a small mint sprig at the top.\nA rounded vanilla ice cream scoop sits near the top.\nRed strawberry halves stand upright along the outer layers.\nWhite whipped cream forms soft swirls between the layers.\nA straight-on, slightly elevated view framed tightly around a tall clear parfait glass, softly lit against a plain light-colored background.",
+      "image": "https://assets.leey00nsu.com/cmjwsuzk20002qm2d42ck1x2j/cmx3cpzrt01wm2jns4jb32l9p-source-png.png",
+      "seed": 1070206617,
+      "model": "viggle-qwen-image-2.1-viggle-turbo",
+      "model_id": "cmuwjl9xc00004oo3f9uord67",
+      "choices": 12,
+      "correct_keys": [
+        "strawberry",
+        "whipped_cream",
+        "ice_cream_scoop"
+      ],
+      "base_keys": [],
+      "status": "published"
+    }
+  ]
+}

@@ -28,6 +28,11 @@ export function baseImagePrompt(vessel: VesselName, tabletop?: typeof TABLETOP):
 
 const basePrompts = new Set(vessels.map((vessel) => baseImagePrompt(vessel)));
 const tabletopPrompts = new Set(vessels.map((vessel) => baseImagePrompt(vessel, TABLETOP)));
+
+export function isThreeSlotBasePrompt(value: string | null | undefined): value is string {
+  return value != null && tabletopPrompts.has(value);
+}
+
 const SHARED_VESSEL_TERMS = /\b(?:(?:brass|ceramic|clay|copper|earthenware|glass|iron|metal|porcelain|steel|stoneware|wooden) (?:bowls?|dishes|pans?|plates?|platters?|pots?|saucepans?|trays?)|(?:serving|soup|stock|stew) pots?|(?:serving|soup) bowls?|(?:shallow|deep|wide|round|rectangular) (?:bowls?|plates?|platters?|pots?))\b/i;
 const SHARED_LIGHT_TERMS = /\b(?:(?:ambient|artificial|ceiling|colored|coloured|diffused|dramatic|fill|key|neon|ring|studio|sun) lights?|(?:bright|dim|dramatic|harsh|warm|cool) lights?\s*$)\b/i;
 
@@ -128,7 +133,7 @@ function composeOrderedFoodTagPrompt(
   const hasFixedCues = ordered.length === 3;
   const fixedTags = hasFixedCues ? normalizeFixedFoodTags(fixedFoodTagsEn) : undefined;
   if (hasFixedCues) {
-    if (!fixedTags || !basePromptEn || !tabletopPrompts.has(basePromptEn)) return undefined;
+    if (!fixedTags || !isThreeSlotBasePrompt(basePromptEn)) return undefined;
   } else if (fixedFoodTagsEn != null || (withSharedContext && !basePrompts.has(basePromptEn))) {
     return undefined;
   }

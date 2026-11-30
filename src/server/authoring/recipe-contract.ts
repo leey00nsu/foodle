@@ -13,7 +13,7 @@ import type { OptionPrompts } from "@/server/generation/image-profile";
 import { buildIngredientPool } from "@/server/ingredient-pool";
 import { toKstDate } from "@/shared/lib/kst-date";
 
-import type { CatalogIngredient } from "./ingredient-catalog";
+import type { RecipeCatalogIngredient } from "./ingredient-catalog";
 import { ingredientIconKey } from "./ingredient-icon-key";
 import type { GroundedRecipeSource } from "./recipe-sources";
 
@@ -56,6 +56,11 @@ export function canonicalAuthoredRecipeSchema(ingredientKeys: readonly string[])
 
 export const INGREDIENT_ICON_COUNT = 12;
 
+export function isStaticIngredientFoodTag(tag: string) {
+  // The fixed catalog has a soft-boiled egg. A hard-boiled egg can appear only as a fixed cue.
+  return !/\bhard[- ](?:boiled|cooked)\b/i.test(tag);
+}
+
 const photoStyle = /\b(?:camera|studio shot|lens|depth of field|color grading|high contrast|moody|photo(?:s|realistic)?)\b/i;
 
 const irregularIngredientNouns: Readonly<Record<string, string>> = {
@@ -91,11 +96,11 @@ function koreanLabel(value: unknown): string | undefined {
 }
 
 export function parseAuthoredRecipe(
-  payload: unknown, source?: GroundedRecipeSource, pixel = false, catalog?: readonly CatalogIngredient[],
+  payload: unknown, source?: GroundedRecipeSource, pixel = false, catalog?: readonly RecipeCatalogIngredient[],
 ): AuthoredRecipe | undefined {
   const isThreeSlot = source?.slots.length === 3;
   const isIngredientPool = source?.mode === "ingredient-pool";
-  if ((isIngredientPool && !isThreeSlot) || (pixel && !isIngredientPool) || (catalog && !pixel)) return undefined;
+  if ((isIngredientPool && !isThreeSlot) || (pixel && !isIngredientPool) || (catalog && !isIngredientPool)) return undefined;
   const catalogByKey = catalog && new Map(catalog.map((ingredient) => [ingredient.key, ingredient]));
   const schema = catalog
     ? canonicalAuthoredRecipeSchema(catalog.map(({ key }) => key))
@@ -159,6 +164,7 @@ export function parseAuthoredRecipe(
         : normalizeFoodTag(option.foodTag, basePromptEn != null);
       if (!label || label === title || !tag || tag.length > 100 || !/[a-z]/i.test(tag)
         || photoStyle.test(tag.replaceAll("-", " "))
+        || (canonical && "nameEn" in canonical && !isStaticIngredientFoodTag(tag))
         || (fixedFoodTagsEn && overlapsFixedFoodTag(tag, fixedFoodTagsEn))) {
         return undefined;
       }
@@ -169,7 +175,7 @@ export function parseAuthoredRecipe(
       if (labels.has(labelKey) || tags.has(tagKey)) return undefined;
       if (canonical) {
         keyOptions[id] = canonical.key;
-        pixelOptions[id] = canonical.pixelPrompt;
+        if ("pixelPrompt" in canonical) pixelOptions[id] = canonical.pixelPrompt;
       } else if ("pixelPrompt" in option) {
         const visual = normalizePixelPrompt(option.pixelPrompt);
         if (label.length > 16 || !visual) return undefined;

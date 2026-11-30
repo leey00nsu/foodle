@@ -6,10 +6,12 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { DAILY_LEADERBOARD_LIMIT, type CookSelection } from "@/entities/puzzle";
 import { createDatabase } from "@/server/db/client";
+import { composeFoodTagPrompt } from "@/server/generation/food-tag-prompt";
+import { DEFAULT_LEESFIELD_MODEL } from "@/server/generation/image-profile";
 import { handleGetLeaderboard, handleRegisterLeaderboard } from "@/server/leaderboard/leaderboard-http";
 import { handleCookRequest, handleCookStatus } from "@/server/play";
 import { hashSessionToken, SESSION_COOKIE_NAME } from "@/server/session";
-import { fixtureRecipe, seedDailyPuzzle } from "../../scripts/seed-data";
+import { fixtureGenerationOutput, fixtureOptionPrompts, fixturePublicData, fixtureRecipe } from "../../scripts/seed-data";
 import { applyLegacyMigrations } from "./migration-fixture";
 
 const adminUrl = process.env.FOODLE_INTEGRATION_ADMIN_URL ??
@@ -91,7 +93,9 @@ async function expectError(response: Response, status: number, code: string) {
 async function legacyState() {
   return (await pool.query(`
     select
-      (select jsonb_agg(to_jsonb(p) order by p.id) from daily_puzzles p) as puzzles,
+      (select jsonb_agg(to_jsonb(p) - 'combination_prompt_version' - 'combination_prompts'
+        - 'blueprint_version' - 'blueprint' order by p.id)
+        from daily_puzzles p) as puzzles,
       (select jsonb_agg(to_jsonb(s) order by s.id) from game_sessions s) as sessions,
       (select jsonb_agg(to_jsonb(c) - 'submitted_at' order by c.id) from pending_cooks c) as pending,
       (select jsonb_agg(to_jsonb(a) - 'submitted_at' order by a.id) from cook_attempts a) as attempts,
@@ -99,17 +103,28 @@ async function legacyState() {
   `)).rows;
 }
 
+async function insertLegacyPuzzle(date: string, status = "published") {
+  const prompt = composeFoodTagPrompt(fixturePublicData.slots, fixtureRecipe.slots, fixtureOptionPrompts);
+  const { rows: [puzzle] } = await pool.query<{ id: string }>(`
+    insert into daily_puzzles (puzzle_date, status, target_image_url, public_data, answer_recipe, internal_menu_name,
+      generation_prompt, generation_seed, generation_model, generation_output, option_prompts)
+    values ($1, $2, '/fixture-target.svg', $3, $4, 'fixture-beef-bibimbap', $5, 20261128, $6, $7, $8)
+    returning id
+  `, [date, status, fixturePublicData, fixtureRecipe, prompt, DEFAULT_LEESFIELD_MODEL,
+    fixtureGenerationOutput, fixtureOptionPrompts]);
+  return puzzle.id;
+}
+
 beforeAll(async () => {
   await admin.query(`create database "${databaseName}"`);
   databaseCreated = true;
   await applyLegacyMigrations(db, 11);
-  currentPuzzle = (await seedDailyPuzzle(db, "2026-01-12")).id;
-  oldPuzzle = (await seedDailyPuzzle(db, "2026-01-11")).id;
-  draftPuzzle = (await seedDailyPuzzle(db, "2026-01-13")).id;
-  await pool.query("update daily_puzzles set status = 'draft' where id = $1", [draftPuzzle]);
-  await seedDailyPuzzle(db, "2026-01-14");
-  crowdedPuzzle = (await seedDailyPuzzle(db, "2026-01-15")).id;
-  rankingPuzzle = (await seedDailyPuzzle(db, "2026-01-16")).id;
+  currentPuzzle = await insertLegacyPuzzle("2026-01-12");
+  oldPuzzle = await insertLegacyPuzzle("2026-01-11");
+  draftPuzzle = await insertLegacyPuzzle("2026-01-13", "draft");
+  await insertLegacyPuzzle("2026-01-14");
+  crowdedPuzzle = await insertLegacyPuzzle("2026-01-15");
+  rankingPuzzle = await insertLegacyPuzzle("2026-01-16");
 
   first = await addSession(currentPuzzle, 1, true, true);
   second = await addSession(currentPuzzle, 1, true, true);
@@ -147,6 +162,12 @@ beforeAll(async () => {
   const original = await legacyState();
   await migrate(db, { migrationsFolder: "drizzle" });
   expect(await legacyState()).toEqual(original);
+  const { rows: converted } = await pool.query(`
+    select id from daily_puzzles
+    where combination_prompt_version is not null or combination_prompts is not null
+      or blueprint_version is not null or blueprint is not null
+  `);
+  expect(converted).toEqual([]);
   const { rows: [legacyTimestamps] } = await pool.query(`
     select (select array_agg(submitted_at) from cook_attempts) as attempts,
       (select array_agg(submitted_at) from pending_cooks) as pending

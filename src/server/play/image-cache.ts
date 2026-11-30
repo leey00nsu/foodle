@@ -3,8 +3,17 @@ import { createHash, randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 
 import type { CookSelection } from "@/entities/puzzle";
+import { blueprintOptionKeys, DAILY_PUZZLE_BLUEPRINT_VERSION } from "@/server/authoring/daily-puzzle-blueprint";
+import { hasStaticIngredientIconPaths } from "@/server/authoring/static-ingredient-catalog";
 import type { FoodleDatabase } from "@/server/db/client";
 import { imageCache, pendingCooks, type DailyPuzzle, type ImageCache } from "@/server/db/schema";
+import { assembleBlueprintPrompt } from "@/server/generation/blueprint-prompt";
+import {
+  buildCombinationPromptPlan,
+  combinationPromptKey,
+  COMBINATION_PROMPT_VERSION,
+  storedCombinationPrompt,
+} from "@/server/generation/combination-prompts";
 import {
   composePuzzleFoodTagPrompt,
   FOOD_TAG_PROMPT_VERSION,
@@ -12,12 +21,13 @@ import {
   SHARED_FOOD_TAG_PROMPT_VERSION,
   THREE_SLOT_FOOD_TAG_PROMPT_VERSION,
 } from "@/server/generation/food-tag-prompt";
-import type { LeesfieldImageInput } from "@/server/generation/image-profile";
+import { photoDynamicParams } from "@/server/generation/image-profile";
 import {
   LEESFIELD_POLL_INTERVAL_MS,
   Leesfield,
   LeesfieldError,
 } from "@/server/generation/leesfield";
+import { resolveIngredientSelections } from "@/server/ingredient-pool";
 
 import { normalizeSelections } from "./cook-input";
 
@@ -65,11 +75,9 @@ export function imageComboKey(
 
 export async function getOrCreateImageCache(
   tx: FoodleDatabase,
-  puzzle: Pick<DailyPuzzle, "id" | "publicData" | "basePromptEn" | "fixedFoodTagsEn">,
-  selections: CookSelection[],
+  puzzleId: string,
+  comboKey: string,
 ) {
-  const { id: puzzleId, basePromptEn, fixedFoodTagsEn } = puzzle;
-  const comboKey = imageComboKey(selections, basePromptEn, fixedFoodTagsEn, puzzle.publicData.ingredientPool !== undefined);
   const filter = and(eq(imageCache.puzzleId, puzzleId), eq(imageCache.comboKey, comboKey));
 
   const [inserted] = await tx.insert(imageCache)
@@ -90,6 +98,43 @@ export async function getOrCreateImageCache(
     .where(eq(imageCache.id, cache.id))
     .returning();
   return { cache: next, isNewGeneration: true };
+}
+
+export function resolvePuzzleImagePrompt(puzzle: DailyPuzzle, selections: CookSelection[]) {
+  const { blueprintVersion, blueprint, combinationPromptVersion, combinationPrompts, publicData,
+    basePromptEn, fixedFoodTagsEn } = puzzle;
+  if (blueprintVersion !== null || blueprint !== null) {
+    if (blueprintVersion !== DAILY_PUZZLE_BLUEPRINT_VERSION || blueprint?.puzzleDate !== puzzle.puzzleDate ||
+        combinationPromptVersion !== null || combinationPrompts !== null ||
+        !publicData.ingredientPool || !puzzle.generationModelId?.trim() || !puzzle.generationOutput) return undefined;
+
+    const ingredients = resolveIngredientSelections(publicData.ingredientPool, selections);
+    const optionKeys = blueprintOptionKeys(blueprint, publicData);
+    const slotId = publicData.slots[0]?.id;
+    if (!ingredients || !optionKeys || ingredients.some((entry) => entry.slotId !== slotId)) return undefined;
+    const keys = ingredients.map(({ optionId }) => optionKeys.get(optionId)).filter((key) => key !== undefined);
+    const assembled = assembleBlueprintPrompt(blueprint, keys);
+    if (!assembled) return undefined;
+    const comboKey = createHash("sha256").update(JSON.stringify([blueprintVersion, assembled.key])).digest("hex");
+    return { prompt: assembled.prompt, comboKey };
+  }
+  if (combinationPromptVersion === null && combinationPrompts === null) {
+    const prompt = composePuzzleFoodTagPrompt(publicData, selections, puzzle.optionPrompts, basePromptEn, fixedFoodTagsEn);
+    return prompt ? {
+      prompt, comboKey: imageComboKey(selections, basePromptEn, fixedFoodTagsEn, publicData.ingredientPool !== undefined),
+    } : undefined;
+  }
+  if (combinationPromptVersion !== COMBINATION_PROMPT_VERSION ||
+      !puzzle.generationModelId?.trim() || !puzzle.generationOutput) return undefined;
+
+  const key = combinationPromptKey(selections.map(({ optionId }) => optionId));
+  const plan = buildCombinationPromptPlan(puzzle, hasStaticIngredientIconPaths(publicData));
+  if (!key || !plan) return undefined;
+  const prompt = storedCombinationPrompt(plan, combinationPrompts, key);
+  if (!prompt || (key === plan.answerKey && prompt !== puzzle.generationPrompt)) return undefined;
+
+  const comboKey = createHash("sha256").update(JSON.stringify([combinationPromptVersion, key])).digest("hex");
+  return { prompt, comboKey };
 }
 
 function generationFilter(generation: Generation) {
@@ -166,21 +211,13 @@ async function checkProvider(
 
   let body = lease.startBody;
   if (body === null) {
-    const prompt = composePuzzleFoodTagPrompt(
-      puzzle.publicData, selections, puzzle.optionPrompts, puzzle.basePromptEn, puzzle.fixedFoodTagsEn,
-    );
+    const prompt = resolvePuzzleImagePrompt(puzzle, selections)?.prompt;
     const model = puzzle.generationModelId ?? puzzle.generationModel;
     if (!model || !puzzle.generationOutput || !prompt) {
       throw new LeesfieldError();
     }
 
-    const dynamicParams: LeesfieldImageInput["dynamicParams"] = {
-      ...puzzle.generationOutput,
-      prompt,
-      seed: puzzle.generationSeed,
-      randomize_seed: false,
-      enhance: "Off",
-    };
+    const dynamicParams = photoDynamicParams(puzzle.generationOutput, puzzle.generationSeed, prompt);
     const input = puzzle.generationModelId == null
       ? await provider.prepare(model, dynamicParams, signal)
       : await provider.prepareById(model, dynamicParams, signal);

@@ -8,7 +8,8 @@ import { runDailyPuzzleWorker } from "@/server/authoring/daily-puzzle-worker";
 
 import { loadLocalEnvironment } from "./load-env";
 
-const shutdownTimeoutMs = 35_000;
+// Leave time for the longest OpenAI request and its fenced database write.
+const shutdownTimeoutMs = 90_000;
 
 function log(entry: { event: string }) {
   console.log(JSON.stringify({ timestamp: new Date().toISOString(), ...entry }));

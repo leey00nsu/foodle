@@ -19,7 +19,6 @@ import {
   type DailyPuzzle,
   type GameSession,
 } from "@/server/db/schema";
-import { composePuzzleFoodTagPrompt } from "@/server/generation/food-tag-prompt";
 import { resolveIngredientSelections } from "@/server/ingredient-pool";
 import { completedPuzzleRecipe, ingredientLabels, publicPuzzleOptions, publicPuzzleRecipe } from "@/server/public-puzzle-slots";
 import { hashSessionToken } from "@/server/session";
@@ -28,7 +27,7 @@ import { toKstDate } from "@/shared/lib/kst-date";
 import { normalizeSelections, type CookInput } from "./cook-input";
 import { GameError } from "./game-errors";
 import { reserveGeneration } from "./generation-limit";
-import { advanceGeneration, countImageUse, getOrCreateImageCache } from "./image-cache";
+import { advanceGeneration, countImageUse, getOrCreateImageCache, resolvePuzzleImagePrompt } from "./image-cache";
 import { scoreSelections, starsForSuccess } from "./scoring";
 
 const MAX_ATTEMPTS = 3;
@@ -352,16 +351,17 @@ export async function submitCook(
     const submission = { puzzle, session, submissionId: input.submissionId };
     const slots = scoreSelections(orderedSelections, publicPuzzleRecipe(puzzle.publicData, puzzle.answerRecipe));
     if (slots.every(({ correct }) => correct)) {
+      if (puzzle.blueprintVersion !== null || puzzle.blueprint !== null ||
+          puzzle.combinationPromptVersion !== null || puzzle.combinationPrompts !== null) {
+        const imagePrompt = resolvePuzzleImagePrompt(puzzle, orderedSelections);
+        if (!imagePrompt || imagePrompt.prompt !== puzzle.generationPrompt) throw imageGenerationFailed();
+      }
       return recordAttempt(tx, submission, orderedSelections, slots, puzzle.targetImageUrl, now);
     }
 
-    if (!composePuzzleFoodTagPrompt(
-      puzzle.publicData, orderedSelections, puzzle.optionPrompts, puzzle.basePromptEn, puzzle.fixedFoodTagsEn,
-    )) {
-      throw imageGenerationFailed();
-    }
-
-    const { cache, isNewGeneration } = await getOrCreateImageCache(tx, puzzle, orderedSelections);
+    const imagePrompt = resolvePuzzleImagePrompt(puzzle, orderedSelections);
+    if (!imagePrompt) throw imageGenerationFailed();
+    const { cache, isNewGeneration } = await getOrCreateImageCache(tx, puzzle.id, imagePrompt.comboKey);
     if (cache.imageUrl !== null) {
       const result = await recordAttempt(tx, submission, orderedSelections, slots, cache.imageUrl, now);
       await countImageUse(tx, cache.id);

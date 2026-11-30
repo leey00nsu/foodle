@@ -120,6 +120,27 @@
       "when": 1796016872797,
       "tag": "0016_automatic_puzzle_publication",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796022906585,
+      "tag": "0017_combination_image_prompts",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796030623103,
+      "tag": "0018_static_ingredient_catalog",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796035612664,
+      "tag": "0019_daily_puzzle_blueprint",
+      "breakpoints": true
     }
   ]
 }

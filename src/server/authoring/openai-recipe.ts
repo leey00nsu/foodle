@@ -1,14 +1,32 @@
 import { z } from "zod";
 
 import {
+  COMBINATION_TEMPLATE_MAX_LENGTH,
+  combinationGroundedDetailWords,
+  combinationPromptInstructions,
+  combinationPromptRetryInstructions,
+  groundedCombinationPromptInstructions,
+  renderCombinationPromptBatch,
+  type CombinationPromptMap,
+  type CombinationPromptPlan,
+} from "@/server/generation/combination-prompts";
+
+import {
   authoredRecipeSchema,
   canonicalAuthoredRecipeSchema,
   parseAuthoredRecipe,
   pixelAuthoredRecipeSchema,
   threeSlotAuthoredRecipeSchema,
 } from "./recipe-contract";
-import type { CatalogIngredient } from "./ingredient-catalog";
+import type { RecipeCatalogIngredient } from "./ingredient-catalog";
 import type { GroundedRecipeSource } from "./recipe-sources";
+import {
+  dailyPuzzleBlueprintSchema,
+  validateDailyPuzzleBlueprint,
+  type DailyPuzzleBlueprint,
+} from "./daily-puzzle-blueprint";
+import type { BlueprintRecipeSource } from "./blueprint-recipe-sources";
+import { staticIngredientCatalog } from "./static-ingredient-catalog";
 
 export const DEFAULT_OPENAI_MODEL = "gpt-6-luna";
 
@@ -115,6 +133,22 @@ Imagine replacing only that ingredient while the other two clues stay fixed. The
 The fixedFoodTagsEn phrases remain in every photo. Keep them and their close equivalents out of the choices.
 Exclude taste, aroma, hidden seasonings, camera, lighting, background, props, and dishware from foodTag.`;
 
+const blueprintInstructions = `Design one Korean daily food puzzle for the given puzzleDate. Select exactly one supplied menu candidate.
+Copy its sourceId and dishNameKo exactly. The supplied URL and recipe evidence identify the version of the real dish.
+Use the supplied ingredient evidence to select three visible correctKeys faithful to that version and its cooking states.
+Return twelve distinct canonicalKey values, including the three correctKeys. Choose all keys from the supplied official catalog.
+Pick plausible alternatives for the dish with visibly different shapes, colors or textures.
+
+Write basePromptEn as the food that remains in every possible photo. Include the sourced dish's defining food structure and keep all
+twelve choices out of the base, including their synonyms. List every catalog ingredient present in that base in baseIngredientKeys.
+For example, scallion is green_onion. Ingredients outside the catalog may be used when supported by the source; never map a
+different cooking state to a catalog key. A hard-boiled egg is not soft_boiled_egg.
+Write scenePromptEn as the fixed camera angle, framing, vessel, lighting and background only. Keep food details out of it.
+Each short English dishPromptEn must name its own ingredient and portray its visible cooked state and placement in the dish.
+Prefer the catalog's exact English ingredient name or its ordinary plural, with color, shape, and preparation outside the name.
+Describe that ingredient alone. Keep other ingredients, tableware, lighting, camera instructions and the menu name out of it.
+Write ordinary English phrases or sentences. The server will combine the base, scene and any three descriptions.`;
+
 const responseEnvelope = z.object({
   status: z.string(),
   output: z.array(z.object({
@@ -135,17 +169,19 @@ export class OpenAIRecipeError extends Error {
   }
 }
 
-export function readOpenAIRecipe(response: unknown, source: GroundedRecipeSource, pixel = false,
-  catalog?: readonly CatalogIngredient[],
-) {
+function readStructuredResponse(response: unknown, retryIncomplete = false): unknown {
   const envelope = responseEnvelope.safeParse(response);
   if (!envelope.success) throw new OpenAIRecipeError("openai_invalid");
-  if (envelope.data.status !== "completed") throw new OpenAIRecipeError("openai_incomplete");
+  if (envelope.data.status !== "completed") {
+    throw new OpenAIRecipeError("openai_incomplete", retryIncomplete && envelope.data.status === "incomplete");
+  }
 
   const texts: string[] = [];
   for (const item of envelope.data.output) {
     if (item.type !== "message") continue;
-    if (item.status && item.status !== "completed") throw new OpenAIRecipeError("openai_incomplete");
+    if (item.status && item.status !== "completed") {
+      throw new OpenAIRecipeError("openai_incomplete", retryIncomplete && item.status === "incomplete");
+    }
     const content = messageContent.safeParse(item.content);
     if (!content.success) throw new OpenAIRecipeError("openai_invalid");
     for (const part of content.data) {
@@ -155,13 +191,17 @@ export function readOpenAIRecipe(response: unknown, source: GroundedRecipeSource
   }
 
   if (texts.length !== 1) throw new OpenAIRecipeError("openai_invalid");
-  let payload: unknown;
   try {
-    payload = JSON.parse(texts[0]);
+    return JSON.parse(texts[0]);
   } catch {
     throw new OpenAIRecipeError("openai_invalid");
   }
-  const recipe = parseAuthoredRecipe(payload, source, pixel, catalog);
+}
+
+export function readOpenAIRecipe(response: unknown, source: GroundedRecipeSource, pixel = false,
+  catalog?: readonly RecipeCatalogIngredient[],
+) {
+  const recipe = parseAuthoredRecipe(readStructuredResponse(response), source, pixel, catalog);
   if (!recipe) throw new OpenAIRecipeError("openai_invalid");
   return recipe;
 }
@@ -171,10 +211,9 @@ export class OpenAIRecipeClient {
 
   async create(
     model: string, puzzleDate: string, source: GroundedRecipeSource, signal: AbortSignal,
-    pixel = false, catalog?: readonly CatalogIngredient[],
+    pixel = false, catalog?: readonly RecipeCatalogIngredient[],
   ) {
-    const apiKey = process.env.OPENAI_API_KEY;
-    if (!apiKey?.trim()) throw new OpenAIRecipeError("openai_request");
+    const apiKey = this.apiKey();
     const isThreeSlot = source.slots.length === 3;
     const ingredientKeys = catalog?.map(({ key }) => key);
     if (ingredientKeys && (ingredientKeys.length < 12 ||
@@ -189,11 +228,130 @@ export class OpenAIRecipeClient {
       ...(isThreeSlot ? { fixedFoodTagsEn: source.fixedFoodTagsEn } : {}),
     };
 
-    const ingredientCatalog = catalog?.map(({ key, label, pixelPrompt }) => ({ ingredientKey: key, label, pixelPrompt }));
+    const ingredientCatalog = catalog?.map((ingredient) => {
+      const { key: ingredientKey, label } = ingredient;
+      return "nameEn" in ingredient
+        ? { id: ingredient.id, ingredientKey, label, nameEn: ingredient.nameEn }
+        : { ingredientKey, label, pixelPrompt: ingredient.pixelPrompt };
+    });
     const schema = ingredientKeys
       ? responseSchema(canonicalAuthoredRecipeSchema(ingredientKeys))
       : pixel ? pixelRecipeSchema : isThreeSlot ? threeSlotRecipeSchema : recipeSchema;
 
+    const usesStaticCatalog = catalog?.some((ingredient) => "nameEn" in ingredient);
+    const catalogInstructions = usesStaticCatalog
+      ? `${canonicalInstructions}
+Honor the cooking state in each catalog name. A hard-boiled egg is available only when already given as a fixed cue.
+Never choose the soft-boiled egg key for a hard-boiled egg.`
+      : canonicalInstructions;
+    try {
+      const response = await this.requestStructuredResponse(apiKey, model, {
+        instructions: catalog ? catalogInstructions : instructions(isThreeSlot, source.mode === "ingredient-pool", pixel),
+        input: { puzzleDate, recipe, ingredientCatalog },
+        name: "daily_food_puzzle",
+        schema,
+      }, signal);
+      return readOpenAIRecipe(response, source, pixel, catalog);
+    } catch (error) {
+      if (usesStaticCatalog && error instanceof OpenAIRecipeError && error.reason === "openai_invalid") {
+        throw new OpenAIRecipeError(error.reason, true);
+      }
+      throw error;
+    }
+  }
+
+  async createDailyBlueprint(
+    model: string, puzzleDate: string, sources: readonly BlueprintRecipeSource[], signal: AbortSignal,
+  ): Promise<DailyPuzzleBlueprint> {
+    if (sources.length === 0) throw new OpenAIRecipeError("openai_invalid");
+    const schema = dailyPuzzleBlueprintSchema(puzzleDate, sources.map(({ id }) => id));
+    try {
+      const response = await this.requestStructuredResponse(this.apiKey(), model, {
+        instructions: blueprintInstructions,
+        input: {
+          puzzleDate,
+          menuCandidates: sources.map(({ id, menuName, sourceUrl, baseDetailsEn, ingredientEvidence }) => ({
+            sourceId: id, dishNameKo: menuName, sourceUrl, baseDetailsEn, ingredientEvidence,
+          })),
+          ingredientCatalog: staticIngredientCatalog.map(({ id, key, label, nameEn }) => ({
+            id, canonicalKey: key, label, nameEn,
+          })),
+        },
+        name: "daily_food_puzzle_blueprint",
+        schema: responseSchema(schema),
+      }, signal);
+      const blueprint = validateDailyPuzzleBlueprint(readStructuredResponse(response, true), puzzleDate, sources);
+      if (!blueprint) throw new OpenAIRecipeError("openai_invalid");
+      return blueprint;
+    } catch (error) {
+      if (error instanceof OpenAIRecipeError && error.reason === "openai_invalid") {
+        throw new OpenAIRecipeError(error.reason, true);
+      }
+      throw error;
+    }
+  }
+
+  async createCombinationPrompts(
+    model: string, puzzleDate: string, plan: CombinationPromptPlan, batchIndex: number, signal: AbortSignal,
+    savedPrompts?: CombinationPromptMap,
+  ): Promise<CombinationPromptMap> {
+    const batch = plan.batches[batchIndex];
+    if (!batch?.length) throw new OpenAIRecipeError("openai_invalid");
+    // Keep each key tied to its original position when retrying a subset.
+    const requested = new Map(batch.map((combination, index) => [String(index + 1), combination] as const)
+      .filter(([, { key }]) => !savedPrompts || !Object.hasOwn(savedPrompts, key)));
+    if (!requested.size) throw new OpenAIRecipeError("openai_invalid");
+
+    const entries = z.array(z.strictObject({
+      key: z.enum([...requested.keys()]),
+      template: z.string().min(1).max(COMBINATION_TEMPLATE_MAX_LENGTH),
+    }));
+    const schema = z.strictObject({
+      entries: savedPrompts ? entries.min(1).max(requested.size) : entries.length(requested.size),
+    });
+    const instructions = plan.groundedDetails
+      ? (requested.size < batch.length ? combinationPromptRetryInstructions : groundedCombinationPromptInstructions)
+      : combinationPromptInstructions;
+    try {
+      const response = await this.requestStructuredResponse(this.apiKey(), model, {
+        instructions,
+        input: {
+          puzzleDate, menuName: plan.menuName, fixedFoodTagsEn: plan.fixedFoodTagsEn,
+          combinations: [...requested].map(([key, { ingredientTags }]) => ({
+            key, ingredientTags,
+            ...(plan.groundedDetails ? { groundedDetailWords: combinationGroundedDetailWords(plan, ingredientTags) } : {}),
+          })),
+        },
+        name: "daily_food_combination_prompts",
+        schema: responseSchema(schema),
+      }, signal);
+      const parsed = schema.safeParse(readStructuredResponse(response, true));
+      if (!parsed.success) throw new OpenAIRecipeError("openai_invalid");
+      const prompts = renderCombinationPromptBatch(plan, batchIndex, parsed.data.entries.map(({ key, template }) => ({
+        key: batch[Number(key) - 1].key,
+        template,
+      })), savedPrompts);
+      if (!prompts) throw new OpenAIRecipeError("openai_invalid");
+      return prompts;
+    } catch (error) {
+      // A malformed completion can be regenerated. Request failures and refusals keep their own policy.
+      if (error instanceof OpenAIRecipeError && error.reason === "openai_invalid") {
+        throw new OpenAIRecipeError(error.reason, true);
+      }
+      throw error;
+    }
+  }
+
+  private apiKey(): string {
+    const apiKey = process.env.OPENAI_API_KEY;
+    if (!apiKey?.trim()) throw new OpenAIRecipeError("openai_request");
+    return apiKey;
+  }
+
+  private async requestStructuredResponse(
+    apiKey: string, model: string, format: { instructions: string; input: unknown; name: string; schema: object },
+    signal: AbortSignal,
+  ): Promise<unknown> {
     let response: Response;
     try {
       response = await this.request("https://api.openai.com/v1/responses", {
@@ -201,14 +359,14 @@ export class OpenAIRecipeClient {
         headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
         body: JSON.stringify({
           model,
-          instructions: catalog ? canonicalInstructions : instructions(isThreeSlot, source.mode === "ingredient-pool", pixel),
-          input: JSON.stringify({ puzzleDate, recipe, ingredientCatalog }),
+          instructions: format.instructions,
+          input: JSON.stringify(format.input),
           store: false,
           text: { format: {
             type: "json_schema",
-            name: "daily_food_puzzle",
+            name: format.name,
             strict: true,
-            schema,
+            schema: format.schema,
           } },
         }),
         signal,
@@ -229,12 +387,10 @@ export class OpenAIRecipeClient {
     } catch {
       throw new OpenAIRecipeError("openai_request", true);
     }
-    let payload: unknown;
     try {
-      payload = JSON.parse(body);
+      return JSON.parse(body);
     } catch {
       throw new OpenAIRecipeError("openai_invalid");
     }
-    return readOpenAIRecipe(payload, source, pixel, catalog);
   }
 }

@@ -24,7 +24,7 @@ services:
       dockerfile: Dockerfile.worker
     init: true
     restart: unless-stopped
-    stop_grace_period: 40s
+    stop_grace_period: 95s
     depends_on:
       db:
         condition: service_healthy

@@ -23,7 +23,11 @@ import type {
 } from "@/entities/puzzle";
 
 import type { ImageOutputProfile, OptionPrompts } from "@/server/generation/image-profile";
+import type { COMBINATION_PROMPT_VERSION, CombinationPromptMap } from "@/server/generation/combination-prompts";
 import type { AuthoredRecipe, ReviewEvidence } from "@/server/authoring/recipe-contract";
+import type { DAILY_PUZZLE_BLUEPRINT_VERSION, DailyPuzzleBlueprint } from "@/server/authoring/daily-puzzle-blueprint";
+import type { BlueprintRecipeSource } from "@/server/authoring/blueprint-recipe-sources";
+import type { STATIC_INGREDIENT_CATALOG_VERSION } from "@/server/authoring/static-ingredient-catalog";
 import type { GroundedRecipeSource } from "@/server/authoring/recipe-sources";
 import type { IconFailure, IngredientIconJob } from "@/server/authoring/ingredient-icon-jobs";
 
@@ -38,6 +42,10 @@ export const dailyPuzzles = pgTable(
     answerRecipe: jsonb("answer_recipe").$type<RecipeAnswer>().notNull(),
     internalMenuName: text("internal_menu_name").notNull(),
     generationPrompt: text("generation_prompt").notNull(),
+    combinationPromptVersion: text("combination_prompt_version").$type<typeof COMBINATION_PROMPT_VERSION>(),
+    combinationPrompts: jsonb("combination_prompts").$type<CombinationPromptMap>(),
+    blueprintVersion: text("blueprint_version").$type<typeof DAILY_PUZZLE_BLUEPRINT_VERSION>(),
+    blueprint: jsonb("blueprint").$type<DailyPuzzleBlueprint>(),
     basePromptEn: text("base_prompt_en"),
     fixedFoodTagsEn: jsonb("fixed_food_tags_en").$type<readonly string[]>(),
     generationSeed: integer("generation_seed").notNull(),
@@ -220,6 +228,7 @@ export type AuthoringFailure =
   | "openai_refused"
   | "openai_incomplete"
   | "openai_request"
+  | "combination_prompts_invalid"
   | "leesfield_request"
   | "leesfield_status"
   | "leesfield_failed"
@@ -230,8 +239,12 @@ type RejectedAuthoringDraft = {
   puzzleId: string;
   targetImageUrl: string;
   providerRequestId: string;
+  generationId?: string;
+  startBody?: string;
   recipe: AuthoredRecipe;
   recipeSource?: GroundedRecipeSource;
+  blueprint?: DailyPuzzleBlueprint;
+  blueprintVersion?: typeof DAILY_PUZZLE_BLUEPRINT_VERSION;
   reason: string;
   rejectedAt: string;
 };
@@ -245,7 +258,12 @@ export const dailyPuzzleAuthoring = pgTable(
     puzzleId: uuid("puzzle_id").references(() => dailyPuzzles.id),
     openaiModel: text("openai_model").notNull(),
     recipe: jsonb("recipe").$type<AuthoredRecipe>(),
-    recipeSource: jsonb("recipe_source").$type<GroundedRecipeSource>(),
+    recipeSource: jsonb("recipe_source").$type<GroundedRecipeSource | BlueprintRecipeSource>(),
+    ingredientCatalogVersion: text("ingredient_catalog_version").$type<typeof STATIC_INGREDIENT_CATALOG_VERSION>(),
+    combinationPromptVersion: text("combination_prompt_version").$type<typeof COMBINATION_PROMPT_VERSION>(),
+    combinationPrompts: jsonb("combination_prompts").$type<CombinationPromptMap>(),
+    blueprintVersion: text("blueprint_version").$type<typeof DAILY_PUZZLE_BLUEPRINT_VERSION>(),
+    blueprint: jsonb("blueprint").$type<DailyPuzzleBlueprint>(),
     generationId: uuid("generation_id").notNull().defaultRandom(),
     generationModel: text("generation_model").notNull(),
     pixelModel: text("pixel_model"),
@@ -280,7 +298,8 @@ export const dailyPuzzleAuthoring = pgTable(
       and (${table.reviewEvidence} is null) = (${table.reviewedAt} is null)
       and (${table.reviewEvidence} is null or ${table.autoPublishedAt} is null)`),
     check("daily_puzzle_authoring_icon_jobs_check", sql`(${table.targetImageUrl} is null
-      or (${table.pixelModel} is not null and ${table.providerRequestId} is not null))
+      or ((${table.pixelModel} is not null or ${table.ingredientCatalogVersion} is not null)
+        and ${table.providerRequestId} is not null))
       and (${table.ingredientIconJobs} is null or (${table.targetImageUrl} is not null
         and case when jsonb_typeof(${table.ingredientIconJobs}) = 'array'
           then jsonb_array_length(${table.ingredientIconJobs}) = 12 else false end))`),

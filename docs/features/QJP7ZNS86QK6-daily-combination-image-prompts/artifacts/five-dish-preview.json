@@ -1,0 +1,67 @@
+[
+  {
+    "menu": "비빔밥",
+    "sourceUrl": "https://www.maangchi.com/recipe/bibimbap",
+    "seed": 154140830,
+    "openAiModel": "gpt-6-luna",
+    "targetPrompt": "Steamed white short grain rice spread as the base lies underneath. Near the center, fried egg with a visible round yolk rests with the round yolk visible. Around it, blanched spinach leaves and bright orange carrot matchsticks settle onto the base in separate sections, their blanched leaves and orange matchsticks staying distinct. Thick red gochujang paste beside browned beef crumbles rests close to the yolk in another section, its red portion small and the browned pieces beside it. white ceramic bowl, warm wooden tabletop, even neutral lighting.",
+    "imageUrl": "https://assets.leey00nsu.com/cmjwsuzk20002qm2d42ck1x2j/cmx33ass401w92jns33sb19t8-source-png.png",
+    "verified": {
+      "iconCount": 12,
+      "answerSubmission": true,
+      "actualNonAnswerPhoto": true
+    }
+  },
+  {
+    "menu": "떡볶이",
+    "sourceUrl": "https://www.maangchi.com/recipe/tteokbokki",
+    "seed": 154140830,
+    "openAiModel": "gpt-6-luna",
+    "targetPrompt": "As short starchy rice cake cylinders with flat ends and softened edges and thin irregular folds of softened fish cake sheets simmer together, the softened flat ends settle against the folds. Thick glossy red-orange sauce clinging to every piece and filling the gaps thickens around both, coats them, fills the gaps, and partly submerges one whole peeled hard-boiled egg lightly stained red and partly submerged. Long chopped green onion segments are scattered loosely across the top. shallow ceramic bowl, warm wooden tabletop, even neutral lighting.",
+    "imageUrl": "https://assets.leey00nsu.com/cmjwsuzk20002qm2d42ck1x2j/cmx33kklc01we2jns07s51dln-source-png.png",
+    "verified": {
+      "iconCount": 12,
+      "answerSubmission": true,
+      "actualNonAnswerPhoto": false
+    }
+  },
+  {
+    "menu": "해물순두부찌개",
+    "sourceUrl": "https://www.maangchi.com/recipe/haemul-sundubu-jjigae",
+    "seed": 87340119,
+    "openAiModel": "gpt-6-luna",
+    "targetPrompt": "As open black mussel shells settle against large silky white soft tofu curds in bubbling red chili broth, it softens at the edges. It bubbles around them, filling gaps and partly submerging their lower edges while the open black shapes remain visible. Thick green onion rings on top settle around round egg yolk set softly on top, remaining green and thick across the top. black earthenware pot, warm wooden tabletop, even neutral lighting.",
+    "imageUrl": "https://assets.leey00nsu.com/cmjwsuzk20002qm2d42ck1x2j/cmx33b32t01wa2jns0b512vl8-source-png.png",
+    "verified": {
+      "iconCount": 12,
+      "answerSubmission": true,
+      "actualNonAnswerPhoto": false
+    }
+  },
+  {
+    "menu": "잡채",
+    "sourceUrl": "https://www.maangchi.com/recipe/japchae",
+    "seed": 93487012,
+    "openAiModel": "gpt-6-luna",
+    "targetPrompt": "As thin brown shiitake strips, thin orange carrot strips, and translucent sweet potato starch noodles are tossed together, the translucent strands mingle loosely with the strips. Green spinach leaves and thin browned beef strips settle between the strands. The pieces remain visible throughout in lightly glossy layers. white ceramic plate, warm wooden tabletop, even neutral lighting.",
+    "imageUrl": "https://assets.leey00nsu.com/cmjwsuzk20002qm2d42ck1x2j/cmx33cy4l01wc2jns01gfb1f1-source-png.png",
+    "verified": {
+      "iconCount": 12,
+      "answerSubmission": true,
+      "actualNonAnswerPhoto": false
+    }
+  },
+  {
+    "menu": "길거리 토스트",
+    "sourceUrl": "https://www.maangchi.com/recipe/street-toast",
+    "seed": 19348062,
+    "openAiModel": "gpt-6-luna",
+    "targetPrompt": "The two sides of two square golden-brown toasted bread slices with crisp straight edges rest close together around one square golden egg patty between the two toasted layers. Thin orange carrot matchsticks and shredded pale green cabbage layer between them, with thin red ketchup streaks inside the filling tucked inside. The two halves stand side-by-side, and their crisp edges and layered centers remain visible. white ceramic plate, warm wooden tabletop, even neutral lighting.",
+    "imageUrl": "https://assets.leey00nsu.com/cmjwsuzk20002qm2d42ck1x2j/cmx33kqfw01wf2jnsffnah81l-source-png.png",
+    "verified": {
+      "iconCount": 12,
+      "answerSubmission": true,
+      "actualNonAnswerPhoto": false
+    }
+  }
+]

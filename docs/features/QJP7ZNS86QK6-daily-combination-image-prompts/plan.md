@@ -1,152 +1,109 @@
-# Implementation Plan: daily-combination-image-prompts
-
-> 필수 제목을 유지합니다. 기술 스택, 아키텍처, 파일 구조에 영향받는 구성 요소와 데이터 흐름, 변경 경로를 기록합니다. 작은 변경은 재사용하는 기존 방식과 바뀌는 경로만 간단히 적어도 됩니다.
-
-> 스펙이 승인된 후 작성합니다.
-> canonical docs surface 밖의 unmanaged docs 산출물(예: `docs/plans/*`, `docs/superpowers/*`)이 있더라도, 아키텍처/파일/테스트 내용은 이 파일로 흡수하고 최종 SSOT는 여기로 유지합니다.
-
----
+# Implementation Plan: 일일 문제 설계도와 조합 이미지 프롬프트
 
 ## 개요
 
 - **기능 ID**: QJP7ZNS86QK6
 - **대상 레포**: foodle
 - **작성일**: 2026-11-30
-- **상태**: -
-  - 값: Draft | Review | Approved
-- **Plan 검수**: Pending
-  - 값: Pending | Running | Done
-- **Plan 검수 Evidence**: -
-  - 예: `docs/features/F001-foo/decisions.md` 또는 docs 루트 아래의 실제 리뷰 산출물
-- **Plan 검수 Decision**: -
-  - 형식: `결정: approve|changes_requested|blocked ...` 또는 `decision: ...`
-- **Plan 검수 Round**: -
-  - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Plan 검수 Spec Hash**: -
-  - `workflow-stage --json`이 반환한 정확한 `specHash`
-- **Plan 검수 Plan Hash**: -
-  - `workflow-stage --json`이 반환한 정확한 `planHash`
-
----
+- **상태**: Approved
+- **Plan 검수**: Done
+- **Plan 검수 Evidence**: docs/features/QJP7ZNS86QK6-daily-combination-image-prompts/artifacts/blueprint-plan-review.json
+- **Plan 검수 Decision**: 결정: changes_requested
+- **Plan 검수 Round**: 1
+- **Plan 검수 Spec Hash**: b84218c0371774a423ab28949a0bf61360d1987ea34936d9be183533cd3f31cc
+- **Plan 검수 Plan Hash**: c8766d72fa9438b72f80932e630b60d4cf4c191163858791b600e8cfae42f5ca
 
 ## 기술 스택
 
 | 구분 | 선택 | 이유 |
-| ---- | ---- | ---- |
-
----
+| --- | --- | --- |
+| 출제 | 기존 워커와 OpenAI Responses 구조화 출력 | 날짜별 설계도 하나를 저장하고 출제 재개에 사용한다. |
+| 상태 | PostgreSQL, Drizzle JSONB | 설계도, 출제와 제출의 요청 상태를 기존 영속성 경계에 저장한다. |
+| 플레이 | 기존 Next.js API, Leesfield, 이미지 캐시 | 동일한 채점·시드·멱등성·재시도 계약을 사용한다. |
 
 ## 아키텍처
 
-(컴포넌트 구조, 데이터 흐름)
-
----
+- 서버가 출처 레지스트리에서 실존 메뉴 후보를 전달하고 LLM은 하루치 설계도 하나를 반환한다. 출제일의 서버 값과 선택 메뉴 ID를 원본 목록에 대조한 뒤 트랜잭션 안에서 최근 한 달의 게시·초안·예약과 메뉴명·별칭 충돌을 확인한다. 동시 예약과 응답 재시도에서 같은 날짜의 유효 설계도는 재사용한다.
+- 설계도에서 12개 선택 키와 3개 정답 키의 관계, 베이스에 쓰인 카탈로그 키와 선택 후보의 교집합, 영문 묘사에 섞인 다른 후보나 촬영 조건을 검증한다. 재료 키와 문구의 확인에는 카탈로그의 대표명과 필요한 별칭을 사용한다. 자연스러운 영어 문장을 작성하는 데 필요한 일반 어휘와 문장 수는 제한하지 않는다. 진짜 요리의 베이스 재료와 선택형 후보의 경계를 검증 자료에 남긴다.
+- 새 설계도 규칙 버전을 출제 작업과 게시 문제에 함께 저장한다. 기존 저장값부터 읽을 수 있는 확장 마이그레이션, 새 작업의 기본 경로, 이미 접수된 세대의 재개 순서로 바꾼다. 기존 태그 조립형과 저장 프롬프트 맵형을 읽을 때는 각각 저장된 버전을 적용한다.
+- 시도에서 받은 공개 재료 ID 3개를 서버의 대표 키로 역참조한다. 정렬된 대표 키로 조합을 식별하며, 공통 조립기가 음식 베이스, 해당 세 묘사, 촬영 조건을 잇는다. 토핑·섞기·층 배치는 각 묘사에 들어가며 조립기로 동일한 토핑 동작을 강제하지 않는다. 이 조립기를 출제 목표와 제출 경로에서 공유한다.
+- 출제는 인수 조건을 통과한 설계도, 아이콘, 정답 조합 이미지 한 장을 봉인한다. 목표 요청은 정답 조합의 동일 조립 결과와 모델 ID·시드·설정을 사용한다. 저장된 목표, 예약 및 서울 일자 공개 정책은 출제 워커에서 처리한다.
+- 오답 요청은 캐시 미적중에서만 Leesfield로 보낸다. 요청 본문과 멱등 키를 기존과 같이 저장하며, 조합 캐시 키는 문제 ID와 설계도 규칙 버전의 경계를 사용한다. 정답은 목표 URL을 재사용한다. 이력·공유·랭킹·아이콘 공개 타이밍과 생성 실패 UI는 현재 계약을 따른다.
+- 사용자 미리보기는 기본 환경에서 격리한다. 한식·중식·양식·일식·디저트마다 출처를 확인한 메뉴 풀을 입력으로 주고 같은 설계도 요청과 조립기를 사용한다. 분류별 후보 입력은 미리보기의 표본 선정에만 적용한다. 다섯 문제의 첫 목표 사진과 실제 전송 문구를 보존하고 분류별 진입 버튼을 제공한다. 화면·세션·제출 경로를 점검하고 사진이 음식처럼 보이는지와 추리 경험은 사용자에게 확인을 요청한다.
+- 차후 사전 생성 워커는 같은 설계도와 조립기를 호출할 수 있다. 220개의 GPU 요청, R2 같은 저장소 연동, 사전 생성 결과만 반환하는 플레이 API는 후속 Feature에서 설계한다.
 
 ## 파일 구조
 
-```
-src/
-├── ...
-```
-
----
+| 범위 | 대상 |
+| --- | --- |
+| 저장·버전 호환 | `src/server/db/schema.ts`, `drizzle/` |
+| 하루치 설계도 구조화 응답과 메뉴 예약 | `src/server/authoring/` |
+| 공통 조립기와 Leesfield 요청 | `src/server/generation/` |
+| 제출·캐시 | `src/server/play/game-service.ts`, `src/server/play/image-cache.ts` |
+| 회귀 검증 | `tests/unit/`, `tests/integration/puzzle-authoring.test.ts`, `tests/integration/game-api.test.ts` |
+| 기능·운영 계약 | `docs/prd/foodle-prd.md`, `docs/prd/architecture-overview.md`, `docs/prd/runtime-contract.md` |
 
 ## Technical Decisions
 
-아키텍처, 인터페이스, 데이터, 의존성, 보안, 성능, 운영 동작에서 중요한 기술 선택이 있으면 ADR Status를 Required로 설정합니다. System architecture를 UPDATE 또는 ADD로 평가한 경우 ADR이 필요합니다. 중요한 기술 선택이 없을 때는 None으로 설정합니다. 선택 내용 또는 기술 선택이 없었던 이유를 ADR Rationale에 기록합니다. Plan 검수 전에는 이를 [결정 기록](decisions.md)의 D001에 작성합니다. 구현 중 새로운 기술 선택을 하면 이 평가도 갱신합니다.
-
-- **ADR Status**: Pending
-- **ADR Rationale**: -
-
----
+- **ADR Status**: Required
+- **ADR Rationale**: 저장 단위를 조합별 LLM 문장에서 하루치 설계도로 바꾸고, 출제와 플레이에서 같은 코드 조립기를 사용한다. 과거 버전 호환과 사전 생성 후속 범위는 [결정 기록](decisions.md)의 D004에 남긴다.
 
 ## Curated Documentation Impact
 
-README 보호와 보조 산출물 위치는 `agents` 문서의 해당 규칙을 우선합니다. README 불일치는 수정 요청이 없으면 `decisions.md`의 경로·근거·보류 사유를 참조하는 `NONE`으로 기록할 수 있으며, 이 예외에 별도 후속 항목이나 수정 승인을 요구하지 않습니다. 보존할 Feature 보조 산출물은 활성 Feature의 `artifacts/`에 저장하고 상대경로로 연결합니다.
-
-발견한 문서 불일치는 `decisions.md`에만 남기고 종료하지 않습니다. 현재 사실의 명백한 오류가 승인 범위 안에 있으면 `UPDATE`/`ADD`와 task `Docs`로 연결합니다. 제품 의도 확인이나 범위 확장이 필요하면 충돌한 문서 경로·근거, 확인할 질문, 보류 이유와 실제 후속 task/Feature/issue 참조를 기록합니다. 없는 번호나 승인을 만들지 않습니다. 추적 항목 생성에 승인이 필요하면 사용자 확인 전 해결된 것으로 기록하지 않습니다. `NONE`의 근거에는 알려진 불일치가 없거나, 남은 불일치가 해당 후속 항목으로 추적되고 있음을 설명합니다. 코드나 OpenWiki에 맞추기 위해 미구현 PRD 요구를 삭제하지 않습니다.
-
-> 모든 결정이 `NONE`이어도 영향 판정을 완료합니다. `NONE`은 사람이 관리하는 상위 문서를 검토했지만 변경할 필요가 없다는 뜻입니다. 생성형 OpenWiki 동기화는 별도로 판정합니다.
-
 - **Schema**: 2
-- **Assessment**: Pending
-  - 값: Pending | Complete
-- **Product requirements**: -
-  - 값: NONE | UPDATE | ADD
-- **System architecture**: -
-  - 값: NONE | UPDATE | ADD
-- **Onboarding entrypoint**: -
-  - 값: NONE | UPDATE | ADD
-- **Operational/runtime contract**: -
-  - 값: NONE | UPDATE | ADD
-- **Reason**: -
-- **Targets**: -
-  - UPDATE 또는 ADD가 하나라도 있으면 쉼표로 구분한 `docs:<path>`와 `project:<path>` 대상을 기록합니다.
-  - `docs:<path>`는 설정된 docs 디렉터리 기준이고 `project:<path>`는 프로젝트 저장소 루트 기준입니다. 루트 이름을 반복하지 마세요(예: `docs:docs/agents/constitution.md`가 아니라 `docs:agents/constitution.md`).
-  - 모든 대상은 task `Docs` 목록에 연결하고 Feature 리뷰 전에 활성 Feature scope로 커밋합니다.
-
----
+- **Assessment**: Complete
+- **Product requirements**: UPDATE
+- **System architecture**: UPDATE
+- **Onboarding entrypoint**: NONE
+- **Operational/runtime contract**: UPDATE
+- **Reason**: 날짜별 LLM 설계도, 공통 조립기와 기존 생성·캐시 계약을 구현에 맞춰 반영한다. 로컬 실행·접속 명령과 시작 화면 안내는 그대로이므로 온보딩 문서 수정은 필요 없다.
+- **Targets**: docs:prd/foodle-prd.md, docs:prd/architecture-overview.md, docs:prd/runtime-contract.md
 
 ## Additional Curated Impacts
 
-> constitution/custom, 디자인 시스템, API·데이터, 보안, 배포, 관측성처럼 조건부로 존재하는 상위 문서를 판정합니다. 해당 영향이 없으면 `Decision: NONE`을 명시하고 표는 비워 둡니다.
-
-- **Assessment**: Pending
-- **Decision**: -
-  - 값: NONE | DECLARED
+- **Assessment**: Complete
+- **Decision**: NONE
+- **Reason**: 기록 대상은 지정한 PRD·아키텍처·런타임 문서다. 새 UI 디자인 시스템이나 별도 공개 API 가이드, 배포 서비스 변경이 없다.
 
 | Kind | Decision | Target | Reason |
 | ---- | -------- | ------ | ------ |
-| -    | -        | -      | -      |
-
-허용 Kind: `engineering-agent-policy`, `design-system-ux`, `api-data-contract`, `security-privacy`, `release-deployment`, `observability`, `other-curated`
-
-`DECLARED` 행의 Decision은 `UPDATE` 또는 `ADD`이고, Target은 `docs:<path>` 또는 `project:<path>`여야 합니다. 모든 Target은 task `Docs` 목록에 연결합니다.
-`docs:<path>`는 설정된 docs 디렉터리에서, `project:<path>`는 프로젝트 저장소 루트에서 해석합니다.
-
----
 
 ## Verification Contract
 
-Feature 완료 전 검사는 실제 `workflow.featureChecks`(컴포넌트 override 포함)를 기준으로 작성합니다. 추가 자동 검사는 실행 설정에도 등록하세요. build 포함 여부와 중복 생략 근거, 수동 검증 증거를 명시하세요.
-
-
 ### 변경 분류
 
-- **유형**: COPY | REFACTOR | BUG_FIX | NEW_BEHAVIOR | HIGH_RISK
-- **위험도**: LOW | MEDIUM | HIGH
+- **유형**: NEW_BEHAVIOR
+- **위험도**: HIGH
 
 ### 관찰 가능한 계약
 
-- **지원해야 하는 동작**:
-- **전제조건**:
-- **성공 후 보장**:
-- **중요한 실패 후 보장**:
-- **의도적으로 지원하지 않는 사례**:
+- **지원해야 하는 동작**: 날짜별 설계도 확정, 동일 조합과 모델 설정, 목표 한 장, 실제 오답 제출 생성, 캐시와 실패 복구, 기존 문제 호환.
+- **전제조건**: 출처가 확인된 메뉴 레지스트리·한 달 예약 상태, 고정 카탈로그·아이콘, 실제 PostgreSQL, 설정된 OpenAI·Leesfield.
+- **성공 후 보장**: 목표와 오답은 같은 설계도와 조립기에서 나온다. 새 출제는 조합별 LLM 호출이나 이미지 일괄 생성 없이 게시 준비를 마치고, 플레이에서 OpenAI는 호출하지 않는다.
+- **중요한 실패 후 보장**: 잘못된 설계도는 목표 요청 전에 차단한다. 오답 생성 실패는 시도 수를 유지한다. 받을 수 있는 과거 데이터와 저장된 요청을 계속 복원한다.
+- **의도적으로 지원하지 않는 사례**: 220장 사전 생성, R2 신규 업로드·전환, 런타임 이미지 생성 UI 제거, 과거 일자 일괄 변경.
 
 ### 테스트 결정
 
-| 계약 / 요구사항 | 결정                  | 테스트 수준                     | 보호할 현실적인 회귀 | 독립적인 Oracle            |
-| --------------- | --------------------- | ------------------------------- | -------------------- | -------------------------- |
-| (AC/FR 참조)    | NONE \| UPDATE \| ADD | 단위 \| 통합 \| E2E \| 비테스트 | (방지할 실패)        | (스펙/출시 동작/외부 기준) |
+| 계약 / 요구사항 | 결정 | 테스트 수준 | 보호할 현실적인 회귀 | 독립적인 Oracle |
+| --- | --- | --- | --- | --- |
+| AC-01, AC-02, AC-07 | UPDATE | 단위·통합 | 없는 키·중복 키·누락 정답·타 날짜·메뉴와 예약 별칭 충돌·베이스에 선택형 재료 포함 | 첫 OpenAI 요청 본문에 공식 120종 전체의 대표 키와 한·영 이름이 들어가고 strict 스키마의 허용 키와 일치하는지 본다. 공식 키 침범·동의어를 통한 베이스 키 누락·조리 상태가 다른 재료를 실패로 확인한다. 같은 날짜 동시 실행은 최초 유효 설계도 하나를 저장하며 별칭이 겹치는 인접 날짜는 동시에 예약되지 않는다. 조합별 LLM 호출은 0회다. |
+| AC-02, AC-03 | UPDATE | 단위 | 순서로 이미지 키가 달라지거나 고르지 않은 후보가 조립에 끼어듦 | 독립 조합으로 정확히 220개 키와 순서 역전의 동일 결과를 대조한다. 국물·층·섞는 요리에서 공통 요소 및 선택된 문구 3개가 반영되고 개별 후보 변동이 올바르게 적용되는지 확인한다. |
+| AC-03, AC-04, AC-05, AC-08 | UPDATE | 통합 | 게시 전 이미지 묶음 생성, 목표 이미지의 재생성, 220장 공급자 요청, 캐시와 세션 단절, 공개 정답 누출 | 목표와 오답 요청 본문의 모델 ID·시드·출력 설정을 대조한다. 동시 제출과 순서 변경은 진행 중 요청을 공유하고 재시작은 요청 본문과 멱등 키를 재사용한다. 목표 실패 후 비공개, 같은 설계도 재개와 KST 10시·22시·자정의 경계, 오답 실패 시도 수 무변경을 확인한다. 구버전별 fixture의 URL·아이콘·진행 중 요청·이력 및 공개 비노출을 전후 대조한다. |
+| AC-06 | UPDATE | 격리 실서비스·브라우저 스모크 및 사용자 확인 | 분류 중복·누락, 실제 요청과 다른 화면, 미리보기 데이터가 기본 DB에 섞임 | 한식·중식·양식·일식·디저트별 한 문제를 열 수 있는지, 표시된 목표 사진과 영문이 실제 공급자 요청에서 왔는지, 제출 경로가 동작하는지 확인한다. 기본 DB 상태를 전후 비교하고 사용자에게 확인을 요청한다. |
 
 ### 의도적으로 제외하는 테스트
 
-- (중복, 구현 세부사항, 비지원 합성 입력, 프레임워크 자체 동작 등)
+- 이미지 모델이 모든 선택을 픽셀 단위로 재현한다는 보장이나 실모델 220장 사전 생성·R2 업로드를 테스트하지 않는다.
 
 ### 검증 실행
 
-성능 개선이 목적이거나 주장되는 변경은 `decisions.md`의 **성능 개선 근거 기록**에 맞춰 기준선 revision, 지표·단위·개선 방향·목표·부작용 한계, 재현 명령·환경·데이터·부하·캐시·워밍업·반복/표본·통계·원본 근거 저장 방식을 여기서 정합니다. 구현 전후 같은 절차를 사용하고 ADR의 `Performance Evidence`로 결과를 연결합니다. 측정이 불가능한 조건과 대체 근거의 한계를 명시하며 승인되지 않은 영구 테스트·벤치마크를 추가하지 않습니다.
-
-- **구현 중**:
-- **태스크 완료 전**:
-- **Feature 완료 전**:
-- **수동/UI 검증**:
-- **전체 테스트 필요 여부**: Yes | No — (이유)
-
----
+- **구현 중**: 설계도와 조립기 단위, 출제·플레이 통합, PostgreSQL 마이그레이션을 검증한다.
+- **태스크 완료 전**: 관련 모의 공급자 요청, 캐시와 마이그레이션의 전후 조건을 기록한다.
+- **Feature 완료 전**: `pnpm test`, `pnpm test:integration`, `pnpm build`를 실행하고 3001의 다섯 분류별 문제를 기술적으로 점검한 뒤 사용자에게 확인을 요청한다.
+- **전체 테스트 필요 여부**: Yes
 
 ## 관련 문서
 
-- Spec: [spec.md](./spec.md)
-- Decisions: [decisions.md](./decisions.md)
+- Spec: [spec.md](spec.md)
+- Decisions: [decisions.md](decisions.md)

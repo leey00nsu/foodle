@@ -35,6 +35,12 @@ export type LeesfieldImageInput = {
   };
 };
 
+export function photoDynamicParams(
+  output: ImageOutputProfile, seed: number, prompt: string,
+): LeesfieldImageInput["dynamicParams"] {
+  return { ...output, prompt, seed, randomize_seed: false, enhance: "Off" };
+}
+
 export function isLeesfieldAssetUrl(value: unknown, assetHost: string): value is string {
   if (typeof value !== "string" || /[\s\\?#\u0000-\u001f\u007f]/.test(value)) {
     return false;

@@ -6,5 +6,7 @@ export {
   inspectPuzzleAuthoring,
   publishPuzzleAuthoring,
   rejectPuzzleAuthoring,
+  reserveDailyPuzzleBlueprint,
   retryPuzzleAuthoring,
 } from "./authoring-service";
+export { blueprintCuisineCategories, type BlueprintCuisine } from "./blueprint-recipe-sources";

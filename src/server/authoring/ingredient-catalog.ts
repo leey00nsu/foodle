@@ -7,6 +7,10 @@ import { ingredientIconKey, normalizedIngredientLabel } from "./ingredient-icon-
 
 export type CatalogIngredient = typeof ingredientCatalog.$inferSelect;
 
+export type RecipeCatalogIngredient =
+  | Pick<CatalogIngredient, "key" | "label" | "pixelPrompt">
+  | { id: number; key: string; label: string; nameEn: string };
+
 export function loadIngredientCatalog(database: FoodleDatabase): Promise<CatalogIngredient[]> {
   return database.select().from(ingredientCatalog).orderBy(asc(ingredientCatalog.key));
 }

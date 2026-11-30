@@ -70,10 +70,10 @@ export const groundedRecipeSources: readonly GroundedRecipeSource[] = [
     ["생채소 고명", "초록색 오이채", "green cucumber matchsticks", "cucumber"],
   ], ["thick wheat noodles", "zucchini cubes"]),
   source("tteokbokki", "떡볶이", ["가래떡 떡볶이", "국물떡볶이", "즉석떡볶이", "궁중떡볶이", "로제떡볶이", "치즈떡볶이", "매콤한 떡볶이"], "shallow ceramic bowl", [
-    ["떡", "원통형 흰 가래떡", "white cylindrical rice cakes", "garaetteok"],
-    ["어묵", "얇고 넓은 어묵", "thin flat fish cake slices", "fish-cake"],
-    ["달걀", "삶은 달걀", "peeled hard boiled eggs", "egg"],
-  ], ["bright red gochujang glaze", "chopped green onion segments"]),
+    ["떡", "원통형 흰 가래떡", "short starchy rice cake cylinders 4-6 cm long and 10-15 mm thick with flat ends and softened edges", "garaetteok"],
+    ["어묵", "얇고 넓은 어묵", "thin irregular folds of softened fish cake sheets", "fish-cake"],
+    ["달걀", "삶은 달걀", "one partly submerged peeled hard-boiled egg with a red-stained underside", "egg"],
+  ], ["thick glossy red-orange gochujang sauce reduced with chili flakes in broth sweetened with sugar", "chopped green onion segments"]),
   source("sundubu-jjigae", "해물순두부찌개", ["순두부찌개", "돼지고기 순두부찌개", "김치 순두부찌개", "해물순두부"], "black earthenware pot", [
     ["해물", "검은 껍질 홍합", "open black mussel shells clearly visible above the broth", "mussel"],
     ["초록 고명", "굵게 썬 초록 대파", "thick bright green scallion rings scattered on top", "large-green-onion"],

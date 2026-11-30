@@ -1,10 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { CookSelection } from "@/entities/puzzle";
+import { blueprintRecipeSources } from "@/server/authoring/blueprint-recipe-sources";
+import { buildBlueprintRecipe, validateDailyPuzzleBlueprint } from "@/server/authoring/daily-puzzle-blueprint";
+import { assembleBlueprintPrompt } from "@/server/generation/blueprint-prompt";
 import { ingredientIconKey } from "@/server/authoring/ingredient-icon-key";
 import { authoringDateSchema, defaultAuthoringDate, parseAuthoredRecipe } from "@/server/authoring/recipe-contract";
 import { OpenAIRecipeClient, readOpenAIRecipe } from "@/server/authoring/openai-recipe";
 import { groundedRecipeSources } from "@/server/authoring/recipe-sources";
+import officialCatalog from "@/server/authoring/static-ingredient-manifest.json";
+import { scoreSelections } from "@/server/play/scoring";
 import {
   baseImagePrompt, composeFoodTagPrompt, composePuzzleFoodTagPrompt, normalizeFoodTag,
 } from "@/server/generation/food-tag-prompt";
@@ -15,6 +20,7 @@ import {
   authoredPayload,
   authoredSource,
   canonicalKimchiPayload,
+  chineseBlueprint,
   completedRecipe,
   threeSlotPayload,
   threeSlotSource,
@@ -470,5 +476,169 @@ describe("authored daily puzzle", () => {
     expect(defaultAuthoringDate(new Date("2027-01-31T15:00:00.000Z"))).toBe("2027-02-02");
     expect(authoringDateSchema.safeParse("2027-02-29").success).toBe(false);
     expect(authoringDateSchema.safeParse("2028-02-29").success).toBe(true);
+  });
+});
+
+describe("daily puzzle blueprint", () => {
+  const date = "2032-06-11";
+  const source = blueprintRecipeSources.find(({ id }) => id === "young-chow-fried-rice")!;
+
+  it("includes the legacy source pool and the four cited cuisine candidates", () => {
+    expect(blueprintRecipeSources.filter(({ category }) => category === "korean")).toHaveLength(37);
+    expect(blueprintRecipeSources.filter(({ category }) => category !== "korean")
+      .map(({ category, id, sourceUrl }) => [category, id, sourceUrl])).toEqual([
+      ["chinese", "young-chow-fried-rice", "https://thewoksoflife.com/young-chow-fried-rice/"],
+      ["western", "blt-pizza", "https://www.kingarthurbaking.com/recipes/blt-pizza-recipe"],
+      ["japanese", "kitsune-udon", "https://www.justonecookbook.com/kitsune-udon/"],
+      ["dessert", "strawberry-parfait", "https://www.justonecookbook.com/parfait/"],
+    ]);
+    for (const candidate of blueprintRecipeSources) {
+      expect(new Set(candidate.ingredientEvidence.map(({ canonicalKey }) => canonicalKey)).size).toBeGreaterThanOrEqual(3);
+      for (const { canonicalKey } of candidate.ingredientEvidence) {
+        expect(officialCatalog.some(({ key }) => key === canonicalKey)).toBe(true);
+      }
+    }
+  });
+
+  it("sends the exact 120 catalog names and keys with the same strict enum in every ingredient field", async () => {
+    vi.stubEnv("OPENAI_API_KEY", "unit-test-only");
+    try {
+      const blueprint = chineseBlueprint(date);
+      const request = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
+        Response.json(completedRecipe(blueprint)));
+      const client = new OpenAIRecipeClient(request);
+      await expect(client.createDailyBlueprint("test-model", date, blueprintRecipeSources, AbortSignal.timeout(5000)))
+        .resolves.toEqual(blueprint);
+      expect(request).toHaveBeenCalledOnce();
+      const [, init] = request.mock.calls[0];
+      const body = JSON.parse(String(init?.body));
+      const input = JSON.parse(body.input);
+      expect(input.ingredientCatalog).toHaveLength(120);
+      expect(input.ingredientCatalog).toEqual(officialCatalog.map(({ id, key, label, nameEn }) => ({
+        id, canonicalKey: key, label, nameEn,
+      })));
+      expect(input.menuCandidates).toContainEqual({
+        sourceId: source.id, dishNameKo: source.menuName, sourceUrl: source.sourceUrl,
+        baseDetailsEn: source.baseDetailsEn, ingredientEvidence: source.ingredientEvidence,
+      });
+      const keys = officialCatalog.map(({ key }) => key);
+      const { schema } = body.text.format;
+      expect(body.text.format).toMatchObject({ name: "daily_food_puzzle_blueprint", strict: true });
+      expect(schema).toMatchObject({
+        additionalProperties: false,
+        required: ["puzzleDate", "sourceId", "dishNameKo", "basePromptEn", "baseIngredientKeys",
+          "scenePromptEn", "correctKeys", "ingredients"],
+        properties: {
+          puzzleDate: { enum: [date] },
+          sourceId: { enum: blueprintRecipeSources.map(({ id }) => id) },
+          baseIngredientKeys: { items: { enum: keys } },
+          correctKeys: { minItems: 3, maxItems: 3, items: { enum: keys } },
+          ingredients: { minItems: 12, maxItems: 12, items: {
+            additionalProperties: false, properties: { canonicalKey: { enum: keys } },
+          } },
+        },
+      });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it.each<[string, (blueprint: ReturnType<typeof chineseBlueprint>) => void]>([
+    ["unknown choice key", (b) => { b.ingredients[2].canonicalKey = "unregistered_carrot"; }],
+    ["duplicate choice", (b) => { b.ingredients[2] = b.ingredients[0]; }],
+    ["missing correct choice", (b) => { b.ingredients.splice(3, 1, { canonicalKey: "potato", dishPromptEn: "Diced potato." }); }],
+    ["duplicate correct key", (b) => { b.correctKeys[2] = b.correctKeys[0]; }],
+    ["ungrounded correct key", (b) => { b.correctKeys[2] = "carrot"; }],
+    ["date mismatch", (b) => { b.puzzleDate = "2032-06-12"; }],
+    ["unknown source", (b) => { b.sourceId = "unoffered-source"; }],
+    ["differently named dish", (b) => { b.dishNameKo = "다른 볶음밥"; }],
+    ["base includes a declared choice", (b) => { b.baseIngredientKeys = ["green_onion"]; b.basePromptEn += " Scallion rings."; }],
+    ["base hides a choice under an alias", (b) => { b.basePromptEn += " Spring onions are mixed in."; }],
+    ["base includes an unselected courgette", (b) => { b.basePromptEn += " Cooked courgettes sit in the middle."; }],
+    ["other ingredient describes unselected courgette", (b) => { b.ingredients[0].dishPromptEn += " Courgettes sit alongside."; }],
+    ["base omits a catalog key named with an alias", (b) => { b.basePromptEn += " A little butter coats the grains."; }],
+    ["base lists a key absent from its text", (b) => { b.baseIngredientKeys = ["butter_pat"]; }],
+    ["duplicate base key", (b) => { b.baseIngredientKeys = ["butter_pat", "butter_pat"]; b.basePromptEn += " A sheen of butter."; }],
+    ["wrong egg state", (b) => { b.ingredients[8].dishPromptEn = "A halved hard-boiled egg along the side."; }],
+    ["wrong shrimp state", (b) => { b.ingredients[0].dishPromptEn = "Battered shrimp sit over the grains."; }],
+    ["other candidate in a description", (b) => { b.ingredients[0].dishPromptEn += " Green onion rounds sit alongside."; }],
+    ["other catalog ingredient outside the candidate set", (b) => { b.ingredients[0].dishPromptEn += " Topped with basil."; }],
+    ["dishware in a candidate", (b) => { b.ingredients[0].dishPromptEn += " On a small plate."; }],
+    ["base contains camera direction", (b) => { b.basePromptEn += " Use an overhead shot."; }],
+    ["scene contains a food ingredient", (b) => { b.scenePromptEn += " Scatter a few scallions."; }],
+  ])("rejects %s", (_case, mutate) => {
+    const blueprint = chineseBlueprint(date);
+    mutate(blueprint);
+    expect(validateDailyPuzzleBlueprint(blueprint, date, [source])).toBeUndefined();
+  });
+
+  it("accepts ordinary sentences and a declared catalog base ingredient by synonym", () => {
+    const blueprint = chineseBlueprint(date);
+    blueprint.basePromptEn += " A little butter coats the grains.";
+    blueprint.baseIngredientKeys = ["butter_pat"];
+    expect(validateDailyPuzzleBlueprint(blueprint, date, [source])).toEqual(blueprint);
+  });
+
+  it("uses canonical key, Korean name and fixed icon relationships in the existing ingredient-pool representation", () => {
+    const blueprint = chineseBlueprint(date);
+    const recipe = buildBlueprintRecipe(blueprint)!;
+    const { slots, ingredients } = publicPuzzleOptions(recipe.publicData);
+    expect(slots).toEqual([]);
+    expect(ingredients).toHaveLength(12);
+    expect(new Set(ingredients!.map(({ id }) => id)).size).toBe(12);
+    const [slot] = recipe.publicData.slots;
+    expect(slot.options.map(({ id }) => id)).toEqual(Array.from({ length: 12 }, (_, index) => `option-${index + 1}`));
+    expect(buildBlueprintRecipe(blueprint, recipe.publicData)).toEqual(recipe);
+    const canonicalData = {
+      ...recipe.publicData,
+      slots: [{ ...slot, options: slot.options.map((option, index) =>
+        ({ ...option, id: blueprint.ingredients[index].canonicalKey })) }],
+      ingredientPool: recipe.publicData.ingredientPool!.map((entry) =>
+        ({ ...entry, optionId: recipe.ingredientKeys![entry.id] })),
+    };
+    const canonicalRecipe = buildBlueprintRecipe(blueprint, canonicalData)!;
+    expect(canonicalRecipe.publicData).toEqual(canonicalData);
+    expect(canonicalRecipe.ingredientKeys).toEqual(recipe.ingredientKeys);
+    expect(publicPuzzleRecipe(canonicalRecipe.publicData, canonicalRecipe.answerRecipe))
+      .toEqual(publicPuzzleRecipe(recipe.publicData, recipe.answerRecipe));
+    for (const item of ingredients!) {
+      const entry = officialCatalog.find(({ key }) => key === recipe.ingredientKeys![item.id])!;
+      expect(item).toEqual({
+        id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+        iconUrl: entry.iconUrl,
+        labelLength: entry.label.replaceAll(" ", "").length,
+      });
+    }
+    const answer = publicPuzzleRecipe(recipe.publicData, recipe.answerRecipe);
+    expect(answer.slots.map(({ optionId }) => recipe.ingredientKeys![optionId])).toEqual(blueprint.correctKeys);
+    expect(answer.slots.map(({ optionLabel }) => optionLabel)).toEqual(["통새우", "대파", "양상추"]);
+    const wrong = ingredients!.find(({ id }) => recipe.ingredientKeys![id] === "carrot")!;
+    const selected = [...answer.slots.slice(0, 2).map(({ slotId, optionId }) => ({ slotId, optionId })),
+      { slotId: wrong.id, optionId: wrong.id }];
+    expect(scoreSelections(selected, answer).map(({ correct }) => correct)).toEqual([true, true, false]);
+  });
+
+  it("assembles all 220 distinct combinations in canonical order using only selected descriptions", () => {
+    const blueprint = chineseBlueprint(date);
+    const combinations = new Set<string>();
+    for (const [first, a] of blueprint.ingredients.entries()) {
+      for (const [second, b] of blueprint.ingredients.entries()) {
+        for (const [third, c] of blueprint.ingredients.entries()) {
+          if (first >= second || second >= third) continue;
+          const selected = [a.canonicalKey, b.canonicalKey, c.canonicalKey];
+          const result = assembleBlueprintPrompt(blueprint, selected)!;
+          expect(assembleBlueprintPrompt(blueprint, [...selected].reverse())).toEqual(result);
+          const lines = result.prompt.split("\n");
+          expect(lines).toHaveLength(5);
+          expect(lines[0]).toBe(blueprint.basePromptEn);
+          expect(lines.slice(1, 4).sort()).toEqual([a.dishPromptEn, b.dishPromptEn, c.dishPromptEn].sort());
+          expect(lines[4]).toBe(blueprint.scenePromptEn);
+          combinations.add(result.key);
+        }
+      }
+    }
+    expect(combinations.size).toBe(220);
+    expect(assembleBlueprintPrompt(blueprint, ["carrot", "carrot", "lettuce"])).toBeUndefined();
+    expect(assembleBlueprintPrompt(blueprint, ["carrot", "basil", "lettuce"])).toBeUndefined();
   });
 });

@@ -81,3 +81,29 @@ export function canonicalKimchiPayload(source: GroundedRecipeSource) {
     }),
   };
 }
+
+export function chineseBlueprint(puzzleDate: string) {
+  return {
+    puzzleDate,
+    sourceId: "young-chow-fried-rice",
+    dishNameKo: "양저우 볶음밥",
+    basePromptEn: "Loose grains of wok-fried rice, tossed with scrambled eggs, green peas, and cubes of Chinese roast pork.",
+    baseIngredientKeys: [] as string[],
+    scenePromptEn: "A close-up from just above a white ceramic plate, with soft window light and a neutral backdrop.",
+    correctKeys: ["whole_shrimp", "green_onion", "lettuce"],
+    ingredients: [
+      ["whole_shrimp", "Small whole shrimp curl into pale pink arcs among the grains."],
+      ["green_onion", "Fine scallion rings are scattered across the surface."],
+      ["carrot", "Tender orange cubes of carrot are mixed through the grains."],
+      ["lettuce", "Short ribbons of wilted lettuce are folded into the top."],
+      ["corn", "Small yellow sweetcorn kernels sit between the grains."],
+      ["mussel", "Glossy mussel meat peeks out from the surface."],
+      ["zucchini", "Slender half-moons of zucchini are mixed near the center."],
+      ["bacon", "Crisp bacon bits are scattered across the mound."],
+      ["soft_boiled_egg", "A halved soft-boiled egg rests along the side."],
+      ["bean_sprouts", "Pale blanched bean sprouts arc between the grains."],
+      ["bell_pepper", "Diced sweet peppers are folded into the grains."],
+      ["enoki_mushroom", "Small tufts of tender enoki mushrooms are mixed in."],
+    ].map(([canonicalKey, dishPromptEn]) => ({ canonicalKey, dishPromptEn })),
+  };
+}
