@@ -23,15 +23,18 @@ const buttonVariants = cva(
   }, defaultVariants: { variant: "primary", size: "default" } }
 );
 
-type ButtonProps = ButtonPrimitive.Props & VariantProps<typeof buttonVariants> & { asChild?: boolean; loading?: boolean };
+type ButtonProps = ButtonPrimitive.Props & VariantProps<typeof buttonVariants> & { asChild?: boolean; loading?: boolean; unstyled?: boolean };
 function ButtonLoading() {
   const ref = React.useRef<HTMLSpanElement>(null);
   useMotionLoop(ref, { rotate: [0, 360] }, "cycle-spin");
   return <span ref={ref} aria-hidden="true" className="size-4 rounded-full border-2 border-current border-r-transparent" />;
 }
-function Button({ ref: forwardedRef, className, variant = "primary", size = "default", asChild = false, loading = false, disabled, children, onClick, tabIndex, ...props }: ButtonProps) {
+function Button({ ref: forwardedRef, className, variant = "primary", size = "default", asChild = false, loading = false, unstyled = false, disabled, children, onClick, tabIndex, ...props }: ButtonProps) {
   const motionRef = useStyleMotion<HTMLElement>(forwardedRef);
-  const classes = (state: ButtonPrimitive.State) => cn(buttonVariants({ variant, size }), typeof className === "function" ? className(state) : className);
+  const classes = (state: ButtonPrimitive.State) => cn(
+    !unstyled && buttonVariants({ variant, size }),
+    typeof className === "function" ? className(state) : className,
+  );
   if (asChild) {
     const state = {disabled:Boolean(disabled || loading)};
     const nativeProps = {...props, style:typeof props.style === "function" ? props.style(state) : props.style};

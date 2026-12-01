@@ -1,1 +1,1 @@
-export { clearHomeStartRequest, hasHomeStartRequest, HistoryHeader, HomeLogo, PageControls } from "./ui/foodle-navigation";
+export { HistoryHeader, HomeLogo, PageControls } from "./ui/foodle-navigation";

@@ -5,6 +5,7 @@ import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import type { ArchiveDetail } from "@/entities/puzzle";
 import { parseAuthoredRecipe } from "@/server/authoring/recipe-contract";
 import { createDatabase } from "@/server/db/client";
 import { dailyPuzzles, gameSessions, leaderboardEntries } from "@/server/db/schema";
@@ -45,11 +46,15 @@ let futureCookie: string;
 
 const oldRank = { rank: 1, nickname: "어제 셰프", attempts: 2, stars: 2 };
 const todayRank = { rank: 1, nickname: "오늘 셰프", attempts: 1, stars: 3 };
+const todaySecondRank = { rank: 2, nickname: "다음 셰프", attempts: 1, stars: 3 };
+const todayEntries = [todayRank, todaySecondRank];
 const slotLabels = ["흰밥", "소고기", "시금치", "고추장", "달걀"];
 const poolLabels = ["흰밥", "소고기", "시금치"];
 const poolIconUrls = ["/fixtures/ingredient-a.png", "/fixtures/ingredient-b.png", "/fixtures/ingredient-c.png"];
 
-async function addSession(puzzleId: string, state: "success" | "failed" | "unfinished", rank?: typeof oldRank) {
+async function addSession(
+  puzzleId: string, state: "success" | "failed" | "unfinished", rank?: typeof oldRank, updatedAt?: Date,
+) {
   const token = randomUUID();
   const [session] = await db.insert(gameSessions).values({
     puzzleId,
@@ -58,6 +63,7 @@ async function addSession(puzzleId: string, state: "success" | "failed" | "unfin
     success: state === "success",
     attemptCount: rank?.attempts ?? (state === "failed" ? 3 : 1),
     stars: rank?.stars ?? (state === "failed" ? 0 : null),
+    updatedAt,
   }).returning({ id: gameSessions.id });
   if (rank) await db.insert(leaderboardEntries).values({ sessionId: session.id, nickname: rank.nickname });
   return `${SESSION_COOKIE_NAME}=${token}`;
@@ -66,6 +72,12 @@ async function addSession(puzzleId: string, state: "success" | "failed" | "unfin
 function read(date: string, cookie?: string, now = afterMidnight) {
   const request = new Request(`http://foodle.test/api/puzzles/archive/${date}`, { headers: cookie ? { cookie } : {} });
   return handleGetArchiveDetail(request, db, date, now);
+}
+
+async function expectDetail(response: Response, expected: ArchiveDetail) {
+  expect(response.status).toBe(200);
+  expect(response.headers.get("cache-control")).toBe("private, no-store");
+  expect(await response.json()).toStrictEqual(expected);
 }
 
 async function expectError(response: Response, status: number, code: string) {
@@ -107,7 +119,8 @@ beforeAll(async () => {
   await db.update(dailyPuzzles).set({ status: "draft" }).where(eq(dailyPuzzles.id, draftId));
 
   oldCookie = await addSession(rankedPuzzleId, "success", oldRank);
-  todayCookie = await addSession(todayId, "success", todayRank);
+  await addSession(todayId, "success", todaySecondRank, new Date("2026-01-12T15:02:00Z"));
+  todayCookie = await addSession(todayId, "success", todayRank, new Date("2026-01-12T15:01:00Z"));
   failedCookie = await addSession(todayId, "failed");
   unfinishedCookie = await addSession(todayId, "unfinished");
   draftCookie = await addSession(draftId, "success", oldRank);
@@ -145,20 +158,17 @@ describe("published puzzle archive", () => {
   });
 
   it("returns labels only for legacy slot and pool puzzles, with an optional cookie-owned rank", async () => {
-    const anonymous = await read(rankedDate);
     const publicDetail = {
       date: rankedDate, title: "소고기 비빔밥", imageUrl: "/archive-cover.webp",
       ingredientLabels: slotLabels,
       leaderboard: { registeredCount: 1, entries: [oldRank], myEntry: null },
     };
-    expect(anonymous.status).toBe(200);
-    expect(anonymous.headers.get("cache-control")).toBe("private, no-store");
-    expect(await anonymous.json()).toEqual(publicDetail);
-    expect(await (await read(rankedDate, todayCookie)).json()).toEqual(publicDetail);
-    expect(await (await read(rankedDate, oldCookie)).json()).toEqual({
+    await expectDetail(await read(rankedDate), publicDetail);
+    await expectDetail(await read(rankedDate, todayCookie), publicDetail);
+    await expectDetail(await read(rankedDate, oldCookie), {
       ...publicDetail, leaderboard: { ...publicDetail.leaderboard, myEntry: { ...oldRank, topIndex: 0 } },
     });
-    expect(await (await read(emptyDate)).json()).toEqual({
+    await expectDetail(await read(emptyDate), {
       date: emptyDate, title: fixtureRecipe.title, imageUrl: "/fixture-target.svg",
       ingredientLabels: poolLabels,
       leaderboard: { registeredCount: 0, entries: [], myEntry: null },
@@ -175,28 +185,34 @@ describe("published puzzle archive", () => {
     await expectError(await read(today, todayCookie, beforeMidnight), 404, "PUZZLE_UNAVAILABLE");
   });
 
-  it("gates today's pixel recipe and returns only answer icon URLs in label order", async () => {
+  it("returns only today's public rankings for anonymous, unfinished and other-puzzle sessions", async () => {
     for (const cookie of [undefined, oldCookie, unfinishedCookie]) {
-      await expectError(await read(today, cookie), 403, "PUZZLE_COMPLETION_REQUIRED");
+      await expectDetail(await read(today, cookie), {
+        date: today, locked: true,
+        leaderboard: { registeredCount: 2, entries: todayEntries, myEntry: null },
+      });
     }
-    await expectError(await read(uncategorizedDate, undefined, beforeMidnight), 403, "PUZZLE_COMPLETION_REQUIRED");
-    expect((await read(uncategorizedDate)).status).toBe(200);
-    const expected = {
+    await expectDetail(await read(uncategorizedDate, undefined, beforeMidnight), {
+      date: uncategorizedDate, locked: true,
+      leaderboard: { registeredCount: 0, entries: [], myEntry: null },
+    });
+    await expectDetail(await read(uncategorizedDate), {
+      date: uncategorizedDate, title: "특별한 지난 요리", imageUrl: "/fixture-target.svg",
+      ingredientLabels: slotLabels,
+      leaderboard: { registeredCount: 0, entries: [], myEntry: null },
+    });
+  });
+
+  it("reveals the pixel recipe to completed sessions and after midnight with icons in label order", async () => {
+    const publicDetail = {
       date: today, title: fixtureRecipe.title, imageUrl: "/fixture-target.svg",
       ingredientLabels: poolLabels, ingredientIconUrls: poolIconUrls,
-      leaderboard: { registeredCount: 1, entries: [todayRank], myEntry: { ...todayRank, topIndex: 0 } },
+      leaderboard: { registeredCount: 2, entries: todayEntries, myEntry: null },
     };
-    const response = await read(today, todayCookie);
-    expect(response.status).toBe(200);
-    expect(response.headers.get("cache-control")).toBe("private, no-store");
-    expect(await response.json()).toEqual(expected);
-    const failed = await read(today, failedCookie);
-    expect(failed.status).toBe(200);
-    const publicDetail = { ...expected, leaderboard: { ...expected.leaderboard, myEntry: null } };
-    expect(await failed.json()).toEqual(publicDetail);
-
-    const past = await read(today, undefined, new Date("2026-01-13T15:00:00.000Z"));
-    expect(past.status).toBe(200);
-    expect(await past.json()).toEqual(publicDetail);
+    await expectDetail(await read(today, todayCookie), {
+      ...publicDetail, leaderboard: { ...publicDetail.leaderboard, myEntry: { ...todayRank, topIndex: 0 } },
+    });
+    await expectDetail(await read(today, failedCookie), publicDetail);
+    await expectDetail(await read(today, undefined, new Date("2026-01-13T15:00:00.000Z")), publicDetail);
   });
 });

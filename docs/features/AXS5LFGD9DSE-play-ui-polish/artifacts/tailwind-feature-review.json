@@ -1,0 +1,38 @@
+{
+  "reviewRound": 1,
+  "maxReviewRounds": 1,
+  "reviewer": {
+    "agent_id": "01a2303a-af17-77a1-8a61-12fe01f2252e",
+    "nickname": "Kepler",
+    "model": "inherit",
+    "reasoningEffort": "high"
+  },
+  "baseSha": "5a56fd0c6e1d4f5777049be7537d037ed89cf34b",
+  "targetSha": "45f7c5e09a788c4474920368fea52582b0ccc676",
+  "targetTree": "3e48f0338425bde6442e0eb06a632c62063f89c7",
+  "decision": "changes_requested",
+  "findings": [
+    {
+      "severity": "P3",
+      "path": "decisions.md",
+      "finding": "D002에 아카이브 위치 이동을 측정한 변경본의 리비전과 재현 절차가 빠졌다. 고정 리비전에서 재현하고 관측값과 절차를 남긴다."
+    }
+  ],
+  "reviewEvidence": [
+    "Exact commit range and tree with git diff, git show, git grep and git diff --check",
+    "Reported archive movement recalculated with jq",
+    "Chromium/Aside 320px menu hover, keyboard focus, locked image cover, public ranking, no horizontal overflow, Escape focus restores",
+    "Anonymous API only date, locked, leaderboard; invalid and future 400 and 404 private/no-store",
+    "No implementation regressions found. Automated suite results read from retained evidence."
+  ],
+  "remediation": {
+    "scope": "documentation and verification evidence",
+    "changedProductCode": false,
+    "measuredRevision": "45f7c5e09a788c4474920368fea52582b0ccc676",
+    "evidence": "revision-ui-verification.json#archiveRemeasurement",
+    "cases": 6,
+    "titleAndFrameShiftCssPixels": 0,
+    "remainingFindings": [],
+    "freshReviewAfterRemediation": false
+  }
+}

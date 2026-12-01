@@ -1,22 +1,25 @@
 import Image from "next/image";
 import {
-  AlarmClock, BoltLightning, ChartBar, Crown, Edit,
+  BoltLightning, ChartBar, Crown, Edit,
   Refresh, Users, X,
 } from "reicon-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 
 import {
-  LEADERBOARD_NICKNAME_LIMIT, type DailyLeaderboard, type DailyPlayStats,
-  type DailyPuzzle, type LeaderboardErrorCode, type PuzzleProgress,
+  LEADERBOARD_NICKNAME_LIMIT, readLeaderboardNickname, saveLeaderboardNickname,
+  type DailyLeaderboard, type DailyPlayStats, type DailyPuzzle, type LeaderboardErrorCode, type PuzzleProgress,
 } from "@/entities/puzzle";
 import { ResultShareActions } from "@/features/share-result";
+import { cn } from "@/shared/lib/utils";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/shared/ui/dialog";
 import { FoodleButton } from "@/shared/ui/foodle-button";
+import { foodleLoadingRegionClassName, leaderboardMessageClassName } from "@/shared/ui/foodle-layout";
+import { Spinner } from "@/shared/ui/spinner";
 import { LeaderboardTable } from "@/widgets/leaderboard-table";
 
 import { Reveal } from "./play-motion";
+import { resultRibbonClassName, resultRibbonTitleClassName } from "./result-ribbon";
 
-const nicknameKey = "foodle:leaderboard-nickname:v1";
 const formatCount = new Intl.NumberFormat("ko-KR");
 const formatPercent = new Intl.NumberFormat("ko-KR", {
   style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1,
@@ -31,6 +34,12 @@ const registrationErrors: Partial<Record<LeaderboardErrorCode, string>> = {
 const requestTimeoutMs = 8_000;
 type LeaderboardPayload = DailyLeaderboard | { error?: { code: LeaderboardErrorCode } };
 
+const rankPanelClassName = "min-w-0 rounded-[1.1rem] border p-[clamp(.72rem,2.2vw,1.1rem)] [box-shadow:inset_0_0_0_2px_#fff8ea,0_.21rem_.45rem_#8d49161a]";
+const rankHeadingClassName = "m-0 flex items-center gap-[.35em] font-brand text-[clamp(1rem,3.25vw,1.36rem)]/[1.25] font-[750] text-[#572c22] [&>svg]:size-[1.25em] [&>svg]:flex-none";
+const rankInlineClassName = "flex flex-wrap items-center gap-x-[.7rem] gap-y-[.35rem]";
+const rankTextClassName = "m-0 text-[.84rem]/[1.4] font-[660] text-[#6c4335]";
+const statsSummaryClassName = "grid gap-[.15rem] rounded-[.82rem] border border-[#eed7bf] bg-[linear-gradient(#fff9f2,#f9eddc)] px-[.2rem] py-[.45rem] [&>dt]:text-[.75rem] [&>dt]:font-[750] [&>dt]:text-[#694638] [&>dd]:m-0 [&>dd]:wrap-anywhere [&>dd]:text-[clamp(1rem,3.3vw,1.45rem)] [&>dd]:font-[850] [&>dd]:text-[#50271e]";
+
 async function requestLeaderboard(request: AbortController, init?: RequestInit) {
   const deadline = new AbortController();
   const cancel = () => deadline.abort();
@@ -42,7 +51,7 @@ async function requestLeaderboard(request: AbortController, init?: RequestInit) 
       ...init, signal: deadline.signal,
     });
     const data: LeaderboardPayload | null = await response.json().catch(() => null);
-    return { ok: response.ok, data };
+    return { ok: response.ok, status: response.status, data };
   } finally {
     clearTimeout(timer);
     request.signal.removeEventListener("abort", cancel);
@@ -52,28 +61,34 @@ async function requestLeaderboard(request: AbortController, init?: RequestInit) 
 type LoadState =
   | { status: "loading" }
   | { status: "ready"; data: DailyLeaderboard }
-  | { status: "error" };
+  | { status: "unavailable" | "error" };
 
 function StatsCard({ state, retry }: { state: LoadState; retry: () => void }) {
   return (
-    <section className="foodle-daily-stats" aria-labelledby="foodle-stats-title">
-      <h2 id="foodle-stats-title"><Users weight="Filled" aria-hidden="true" /> 오늘 다른 셰프들의 성적은?</h2>
+    <section className={cn(rankPanelClassName, "border-[#ecd2ba] bg-[#fff9ef]")} aria-labelledby="foodle-stats-title">
+      <h2 id="foodle-stats-title" className={cn(rankHeadingClassName, "[&>svg]:text-[#8e4130]")}><Users weight="Filled" aria-hidden="true" /> 오늘 다른 셰프들의 성적은?</h2>
       {state.status === "ready" ? (
         <StatsBreakdown stats={state.data.stats} />
+      ) : state.status === "unavailable" ? (
+        <p className={leaderboardMessageClassName} role="status">오늘은 공개된 요리가 없어요.</p>
       ) : state.status === "error" ? (
-        <div className="foodle-leaderboard-message">
-          <p role="status">오늘의 성적과 순위를 불러오지 못했어요.</p>
+        <div className={cn(leaderboardMessageClassName, "flex flex-wrap items-center justify-center gap-x-3 gap-y-[.4rem]")}>
+          <p className="m-0" role="status">오늘의 성적과 순위를 불러오지 못했어요.</p>
           <FoodleButton appearance="cream" onClick={retry}>
             <Refresh weight="Filled" aria-hidden="true" /> 다시 불러오기
           </FoodleButton>
         </div>
-      ) : <p className="foodle-leaderboard-message" role="status">오늘의 성적을 불러오고 있어요.</p>}
+      ) : (
+        <div className={foodleLoadingRegionClassName}>
+          <Spinner label="오늘의 성적을 불러오고 있어요." size="lg" />
+        </div>
+      )}
     </section>
   );
 }
 
 function StatsBreakdown({ stats }: { stats: DailyPlayStats }) {
-  if (!stats.completed) return <p className="foodle-leaderboard-message">아직 오늘의 요리를 완료한 셰프가 없어요.</p>;
+  if (!stats.completed) return <p className={leaderboardMessageClassName}>아직 오늘의 요리를 완료한 셰프가 없어요.</p>;
 
   const distribution = [
     ["1회 성공", stats.distribution.firstTry],
@@ -83,21 +98,21 @@ function StatsBreakdown({ stats }: { stats: DailyPlayStats }) {
   ] as const;
 
   return (
-    <div className="foodle-stats-details">
-      <dl className="foodle-stats-summary">
-        <div><dt>참여한 셰프</dt><dd>{formatCount.format(stats.completed)}명</dd></div>
-        <div><dt>전체 성공률</dt><dd>{stats.successRate === null ? "—" : formatPercent.format(stats.successRate / 100)}</dd></div>
+    <div className="mt-2 grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] items-center gap-[clamp(.62rem,2.5vw,1.35rem)] [@media(max-width:570px)]:grid-cols-[1fr]">
+      <dl className="m-0 grid grid-cols-2 gap-[.45rem] text-center">
+        <div className={statsSummaryClassName}><dt>참여한 셰프</dt><dd>{formatCount.format(stats.completed)}명</dd></div>
+        <div className={statsSummaryClassName}><dt>전체 성공률</dt><dd>{stats.successRate === null ? "—" : formatPercent.format(stats.successRate / 100)}</dd></div>
       </dl>
-      <ul className="foodle-stats-distribution">
+      <ul className="m-0 grid list-none gap-[.26rem] p-0">
         {distribution.map(([label, count]) => {
           const share = count / stats.completed;
           return (
-            <li key={label} data-failed={label === "실패"}>
+            <li className="group/distribution grid grid-cols-[4.2em_1fr_4.4em] items-center gap-[.36rem] text-[.76rem] font-[750] text-[#57392e] tabular-nums" key={label} data-failed={label === "실패"}>
               <span>{label}</span>
-              <span className="foodle-stats-track" aria-hidden="true">
-                <span style={{ width: `${share * 100}%` }} />
+              <span className="block h-[.53rem] rounded-[999px] bg-[#ecded1]" aria-hidden="true">
+                <span className="block h-full rounded-[999px] bg-[linear-gradient(#9cc971,#65994e)] group-data-[failed=true]/distribution:bg-[linear-gradient(#eb9b95,#c96869)]" style={{ width: `${share * 100}%` }} />
               </span>
-              <span>{formatPercent.format(share)}</span>
+              <span className="text-right">{formatPercent.format(share)}</span>
             </li>
           );
         })}
@@ -117,26 +132,28 @@ function RankDialog({ data, puzzle, progress, open, close, returnFocus }: {
   const closeButton = useRef<HTMLButtonElement>(null);
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) close(); }}>
-      <DialogContent className="foodle-dialog foodle-rank-dialog" showCloseButton={false}
+      <DialogContent variant="foodle" className="foodle-rank-dialog w-[min(calc(100%-1.25rem),45rem)] max-w-none text-center" showCloseButton={false}
         initialFocus={closeButton} finalFocus={returnFocus}>
         <DialogClose ref={closeButton} render={<FoodleButton appearance="icon" className="foodle-result-close" aria-label="순위 닫기" />}>
           <X weight="Filled" aria-hidden="true" />
         </DialogClose>
-        <div className="foodle-final-ribbon">
-          <DialogTitle className="foodle-ribbon"><Crown weight="Filled" aria-hidden="true" /> 오늘의 요리 전체 순위</DialogTitle>
+        <div className={cn(resultRibbonClassName, "foodle-final-ribbon mx-[clamp(1.75rem,7vw,3.4rem)] mt-[.12rem] justify-self-center")}>
+          <DialogTitle className={cn(resultRibbonTitleClassName, "foodle-ribbon text-[clamp(1.05rem,4vw,1.7rem)]/[1.15]")}>
+            <Crown className="inline-block size-[1.1em] align-[-.16em] text-[#ffe072]" weight="Filled" aria-hidden="true" /> 오늘의 요리 전체 순위
+          </DialogTitle>
         </div>
-        <DialogDescription className="foodle-rank-description">
+        <DialogDescription className="font-[720] text-[#6b4639] [font-size:.86rem]">
           오늘 랭킹에 등록한 셰프 {formatCount.format(data.registeredCount)}명
         </DialogDescription>
-        <div className="foodle-rank-body">
-          {data.entries.length ? <LeaderboardTable data={data} caption="오늘의 셰프 순위" /> : <p>오늘 랭킹에 등록한 셰프가 아직 없어요.</p>}
+        <div className="min-w-0">
+          {data.entries.length ? <LeaderboardTable data={data} caption="오늘의 셰프 순위" /> : <p className="m-0 rounded-[.8rem] border border-[#eed6bc] bg-[#fff9ef] p-4">오늘 랭킹에 등록한 셰프가 아직 없어요.</p>}
         </div>
-        <div className="foodle-rank-footer">
-          <ResultShareActions puzzle={puzzle} progress={progress} buttonSize="default" />
-          <DialogClose render={<FoodleButton appearance="cream" />}>
-            <AlarmClock weight="Filled" aria-hidden="true" /> 다음 요리 기다리기
-          </DialogClose>
-        </div>
+        <ResultShareActions
+          puzzle={puzzle}
+          progress={progress}
+          layout="footer"
+          className="foodle-rank-footer"
+        />
       </DialogContent>
     </Dialog>
   );
@@ -153,19 +170,20 @@ export function DailyLeaderboardResult({ puzzle, progress, countdown }: {
   const [prefilled, setPrefilled] = useState(false);
   const [open, setOpen] = useState(false);
   const [registrationError, setRegistrationError] = useState<string>();
-  const [submitting, setSubmitting] = useState(false);
+  const [pendingLabel, setPendingLabel] = useState<string>();
   const registrationRequest = useRef<AbortController | null>(null);
   const rankButton = useRef<HTMLButtonElement>(null);
+  const submitting = pendingLabel !== undefined;
+  const registrationLabel = pendingLabel ?? (
+    registrationError ? "다시 등록하기" : prefilled ? "이 닉네임으로 등록" : "랭킹 등록"
+  );
+  const RegistrationIcon = prefilled ? BoltLightning : Crown;
 
   useEffect(() => {
-    try {
-      const remembered = window.localStorage.getItem(nicknameKey);
-      if (remembered) {
-        setNickname(remembered);
-        setPrefilled(true);
-      }
-    } catch {
-      // The nickname field still works without browser storage.
+    const remembered = readLeaderboardNickname();
+    if (remembered) {
+      setNickname(remembered);
+      setPrefilled(true);
     }
     return () => registrationRequest.current?.abort();
   }, []);
@@ -174,9 +192,14 @@ export function DailyLeaderboardResult({ puzzle, progress, countdown }: {
     const request = new AbortController();
     async function load() {
       try {
-        const { ok, data } = await requestLeaderboard(request);
+        const { ok, status, data } = await requestLeaderboard(request);
+        if (request.signal.aborted) return;
+        if (status === 404 && data && "error" in data && data.error?.code === "PUZZLE_UNAVAILABLE") {
+          setState({ status: "unavailable" });
+          return;
+        }
         if (!ok || !data || !("date" in data) || data.date !== puzzle.date) throw new Error();
-        if (!request.signal.aborted) setState({ status: "ready", data });
+        setState({ status: "ready", data });
       } catch {
         if (!request.signal.aborted) setState({ status: "error" });
       }
@@ -190,7 +213,7 @@ export function DailyLeaderboardResult({ puzzle, progress, countdown }: {
     if (registrationRequest.current || !nickname.trim()) return;
     const request = new AbortController();
     registrationRequest.current = request;
-    setSubmitting(true);
+    setPendingLabel(registrationLabel);
     setRegistrationError(undefined);
     const failureMessage = "랭킹에 등록하지 못했어요. 다시 시도해 주세요.";
     try {
@@ -216,7 +239,7 @@ export function DailyLeaderboardResult({ puzzle, progress, countdown }: {
       if (!request.signal.aborted) setRegistrationError(failureMessage);
     } finally {
       registrationRequest.current = null;
-      if (!request.signal.aborted) setSubmitting(false);
+      if (!request.signal.aborted) setPendingLabel(undefined);
     }
   }
 
@@ -229,12 +252,7 @@ export function DailyLeaderboardResult({ puzzle, progress, countdown }: {
   const mine = data?.myEntry;
   const registeredNickname = mine?.nickname;
   useEffect(() => {
-    if (!registeredNickname) return;
-    try {
-      window.localStorage.setItem(nicknameKey, registeredNickname);
-    } catch {
-      // Registration is already saved by the server.
-    }
+    if (registeredNickname) saveLeaderboardNickname(registeredNickname);
   }, [registeredNickname]);
 
   const showForm = data && progress.success && !mine;
@@ -244,36 +262,37 @@ export function DailyLeaderboardResult({ puzzle, progress, countdown }: {
     <>
       {data && (
         <Reveal order={1}>
-          <section className="foodle-rank-card" aria-labelledby="foodle-rank-card-title">
-            <header className="foodle-rank-card-heading">
-              <div className="foodle-rank-intro">
-                <h2 id="foodle-rank-card-title">
+          <section className={cn(rankPanelClassName, "grid gap-[.6rem] border-[#e5be95] bg-[linear-gradient(135deg,#fff7e4,#ffecd2)] text-[#572c22]")} aria-labelledby="foodle-rank-card-title">
+            <header className="grid grid-cols-[minmax(0,1fr)_auto] [align-items:start] gap-[.45rem]">
+              <div className={cn(rankInlineClassName, "self-center [@media(max-width:570px)]:justify-start")}>
+                <h2 id="foodle-rank-card-title" className={cn(rankHeadingClassName, "[&>svg]:text-[#ac570b]")}>
                   <Crown weight="Filled" aria-hidden="true" />
                   {mine ? "랭킹에 등록됐어요" : showForm ? "랭킹에 등록할까요?" : "오늘의 셰프 랭킹"}
                 </h2>
               </div>
-              <FoodleButton ref={rankButton} appearance="cream" aria-haspopup="dialog" onClick={showRank}>
+              <FoodleButton className="justify-self-end [@media(max-width:420px)]:px-[.6rem]" ref={rankButton} appearance="cream" aria-haspopup="dialog" onClick={showRank}>
                 <ChartBar weight="Filled" aria-hidden="true" /> 전체 순위 보기
               </FoodleButton>
             </header>
             {(mine || showForm) && (
-              <div className="foodle-rank-card-details">
-                <Image className="foodle-rank-art" src="/foodle-art/rank-trophy.webp" width={256} height={256} alt="" />
-                <div className="foodle-rank-card-content">
+              <div className="flex items-center gap-[clamp(.4rem,2vw,1.2rem)]">
+                <Image className="aspect-square h-auto w-[clamp(3rem,14%,6.9rem)] flex-none object-contain" src="/foodle-art/rank-trophy.webp" width={256} height={256} alt="" />
+                <div className="grid min-w-0 flex-1 gap-[.22rem]">
                   {mine ? (
-                    <p className="foodle-rank-confirmation" role="status">
-                      오늘 {formatCount.format(data.registeredCount)}명 중 <strong>{formatCount.format(mine.rank)}위</strong>예요!
-                      <small className="foodle-rank-published-name">등록 이름 {mine.nickname}</small>
+                    <p className={cn(rankTextClassName, "text-[clamp(.9rem,2.8vw,1.15rem)]/[1.4] font-[780]")} role="status">
+                      오늘 {formatCount.format(data.registeredCount)}명 중 <strong className="text-[1.2em] text-[#a82f19]">{formatCount.format(mine.rank)}위</strong>예요!
+                      <small className="block wrap-anywhere">등록 이름 {mine.nickname}</small>
                     </p>
                   ) : (
                     <>
-                      <p>닉네임을 공개하고 오늘의 순위에 이름을 올려요.</p>
-                      <form className="foodle-rank-form" onSubmit={register}>
-                        <div className="foodle-rank-inline">
-                          <label className="foodle-rank-input">
-                            <Edit weight="Filled" aria-hidden="true" />
+                      <p className={rankTextClassName}>닉네임을 공개하고 오늘의 순위에 이름을 올려요.</p>
+                      <form className="mt-[.24rem] grid gap-1" onSubmit={register}>
+                        <div className={cn(rankInlineClassName, "justify-center")}>
+                          <label className="flex min-h-12 min-w-0 flex-[1_1_11rem] items-center gap-[.45rem] rounded-[.8rem] border border-[#d9a37d] bg-[#fffdfa] px-[.7rem] py-[.26rem] [box-shadow:inset_0_1px_2px_#8c4b2719] focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-(--lm-color-focus-ring)">
+                            <Edit className="size-4 flex-none text-[#8d4d30]" weight="Filled" aria-hidden="true" />
                             <span className="sr-only">닉네임</span>
                             <input
+                              className="w-full min-w-0 border-0 bg-transparent text-[1rem] font-bold text-[#4e2d23] outline-none"
                               autoComplete="off" required maxLength={LEADERBOARD_NICKNAME_LIMIT}
                               placeholder="닉네임 입력" value={nickname} disabled={submitting}
                               aria-invalid={registrationError !== undefined || undefined}
@@ -287,11 +306,12 @@ export function DailyLeaderboardResult({ puzzle, progress, countdown }: {
                           </label>
                           <FoodleButton type="submit" appearance="gold"
                             disabled={!nickname.trim()} aria-disabled={submitting || undefined} aria-busy={submitting || undefined}>
-                            {prefilled ? <BoltLightning weight="Filled" aria-hidden="true" /> : <Crown weight="Filled" aria-hidden="true" />}
-                            {submitting ? "등록 중…" : registrationError ? "다시 등록하기" : prefilled ? "이 닉네임으로 등록" : "랭킹 등록"}
+                            {submitting ? <Spinner /> : <RegistrationIcon weight="Filled" aria-hidden="true" />}
+                            {registrationLabel}
                           </FoodleButton>
                         </div>
-                        {registrationError && <p id="foodle-rank-registration-error" className="foodle-rank-error" role="alert">{registrationError}</p>}
+                        <span className="sr-only" role="status">{submitting && "랭킹을 등록하고 있어요."}</span>
+                        {registrationError && <p id="foodle-rank-registration-error" className={cn(rankTextClassName, "mt-1 text-[#962419]")} role="alert">{registrationError}</p>}
                       </form>
                     </>
                   )}

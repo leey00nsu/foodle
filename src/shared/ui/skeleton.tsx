@@ -5,19 +5,25 @@ import { useMotionLoop } from "./leement-motion";
 
 import { cn } from "../lib/utils";
 
-type SkeletonProps = React.ComponentProps<"div"> & {
+type SkeletonProps = React.ComponentPropsWithoutRef<"div"> & {
+  as?: "div" | "span";
+  ref?: React.Ref<HTMLElement>;
   variant?: "neutral" | "brand";
   paused?: boolean;
 };
 
 function Skeleton({
+  as: Element = "div",
   className,
   variant = "neutral",
   paused = false,
   ref: forwardedRef,
   ...props
 }: SkeletonProps) {
-  const ref = React.useRef<HTMLDivElement>(null);
+  const ref = React.useRef<HTMLElement>(null);
+  const setElement = React.useCallback((element: HTMLElement | null) => {
+    ref.current = element;
+  }, []);
   React.useImperativeHandle(forwardedRef, () => ref.current!);
   const { active } = useMotionLoop(
     ref,
@@ -30,8 +36,8 @@ function Skeleton({
     variant === "brand",
   );
   return (
-    <div
-      ref={ref}
+    <Element
+      ref={setElement}
       data-motion-paused={paused || !active}
       data-slot="skeleton"
       data-variant={variant}

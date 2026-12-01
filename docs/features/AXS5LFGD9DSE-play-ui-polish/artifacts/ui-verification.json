@@ -1,0 +1,418 @@
+{
+  "dateKst": "2026-12-01",
+  "baseline": "0e49281",
+  "browser": "Chromium via Playwright",
+  "units": "CSS px",
+  "sampleCountPerViewportAndBuild": 1,
+  "baselinePhoto": [
+    {
+      "width": 390,
+      "before": {
+        "frame": [
+          235,
+          266.5,
+          123.46,
+          123.46
+        ],
+        "action": [
+          36.73,
+          401.98,
+          316.52,
+          49.59
+        ],
+        "skeleton": false,
+        "active": null,
+        "loading": true,
+        "crop": "cover",
+        "position": "50% 50%",
+        "alt": "오늘의 목표 요리"
+      },
+      "after": {
+        "frame": [
+          235,
+          266.5,
+          123.46,
+          123.46
+        ],
+        "action": [
+          36.73,
+          401.98,
+          316.52,
+          49.59
+        ],
+        "skeleton": false,
+        "active": null,
+        "loading": false,
+        "crop": "cover",
+        "position": "50% 50%",
+        "alt": "오늘의 목표 요리"
+      },
+      "drift": 0
+    },
+    {
+      "width": 1280,
+      "before": {
+        "frame": [
+          753.31,
+          315.28,
+          230.87,
+          230.87
+        ],
+        "action": [
+          325,
+          536.53,
+          630,
+          55.19
+        ],
+        "skeleton": false,
+        "active": null,
+        "loading": true,
+        "crop": "cover",
+        "position": "50% 50%",
+        "alt": "오늘의 목표 요리"
+      },
+      "after": {
+        "frame": [
+          753.31,
+          315.28,
+          230.87,
+          230.87
+        ],
+        "action": [
+          325,
+          536.53,
+          630,
+          55.19
+        ],
+        "skeleton": false,
+        "active": null,
+        "loading": false,
+        "crop": "cover",
+        "position": "50% 50%",
+        "alt": "오늘의 목표 요리"
+      },
+      "drift": 0
+    }
+  ],
+  "updatedPhoto": [
+    {
+      "width": 390,
+      "before": {
+        "frame": [
+          235,
+          266.5,
+          123.46,
+          123.46
+        ],
+        "action": [
+          36.73,
+          401.98,
+          316.52,
+          49.59
+        ],
+        "skeleton": true,
+        "active": "false",
+        "loading": true,
+        "crop": "cover",
+        "position": "50% 50%",
+        "alt": "오늘의 목표 요리"
+      },
+      "after": {
+        "frame": [
+          235,
+          266.5,
+          123.46,
+          123.46
+        ],
+        "action": [
+          36.73,
+          401.98,
+          316.52,
+          49.59
+        ],
+        "skeleton": false,
+        "active": null,
+        "loading": false,
+        "crop": "cover",
+        "position": "50% 50%",
+        "alt": "오늘의 목표 요리"
+      },
+      "drift": 0
+    },
+    {
+      "width": 1280,
+      "before": {
+        "frame": [
+          753.31,
+          315.28,
+          230.87,
+          230.87
+        ],
+        "action": [
+          325,
+          536.53,
+          630,
+          55.19
+        ],
+        "skeleton": true,
+        "active": "false",
+        "loading": true,
+        "crop": "cover",
+        "position": "50% 50%",
+        "alt": "오늘의 목표 요리"
+      },
+      "after": {
+        "frame": [
+          753.31,
+          315.28,
+          230.87,
+          230.87
+        ],
+        "action": [
+          325,
+          536.53,
+          630,
+          55.19
+        ],
+        "skeleton": false,
+        "active": null,
+        "loading": false,
+        "crop": "cover",
+        "position": "50% 50%",
+        "alt": "오늘의 목표 요리"
+      },
+      "drift": 0
+    }
+  ],
+  "baselineShare": [
+    {
+      "width": 390,
+      "intro": "매일 새로운 요리를 보고 똑같이 재현해보세요.",
+      "dimensions": {
+        "footer": 343,
+        "scroll": 343,
+        "values": [
+          {
+            "width": 342.625,
+            "y": 466.546875
+          },
+          {
+            "width": 342.625,
+            "y": 409.75
+          },
+          {
+            "width": 150.546875,
+            "y": 477.9375
+          }
+        ]
+      },
+      "copyFallback": true,
+      "restoredFocus": true
+    },
+    {
+      "width": 1280,
+      "intro": "매일 새로운 요리를 보고 똑같이 재현해보세요.",
+      "dimensions": {
+        "footer": 672,
+        "scroll": 672,
+        "values": [
+          {
+            "width": 330.71875,
+            "y": 503.9921875
+          },
+          {
+            "width": 330.71875,
+            "y": 447.1953125
+          },
+          {
+            "width": 150.546875,
+            "y": 520.1796875
+          }
+        ]
+      },
+      "copyFallback": true,
+      "restoredFocus": true
+    }
+  ],
+  "updatedShare": [
+    {
+      "width": 390,
+      "intro": "음식(Food)으로 즐기는 매일의 워들(Wordle)! 오늘의 요리를 보고 똑같이 재현해보세요.",
+      "dimensions": {
+        "footer": 343,
+        "scroll": 343,
+        "values": [
+          {
+            "width": 342.625,
+            "y": 525.734375
+          },
+          {
+            "width": 342.625,
+            "y": 408.953125
+          },
+          {
+            "width": 342.625,
+            "y": 467.34375
+          }
+        ]
+      },
+      "copyFallback": true,
+      "restoredFocus": true
+    },
+    {
+      "width": 1280,
+      "intro": "음식(Food)으로 즐기는 매일의 워들(Wordle)! 오늘의 요리를 보고 똑같이 재현해보세요.",
+      "dimensions": {
+        "footer": 672,
+        "scroll": 672,
+        "values": [
+          {
+            "width": 671.84375,
+            "y": 504.7890625
+          },
+          {
+            "width": 330.71875,
+            "y": 446.3984375
+          },
+          {
+            "width": 330.734375,
+            "y": 446.3984375
+          }
+        ]
+      },
+      "copyFallback": true,
+      "restoredFocus": true
+    }
+  ],
+  "uiStates": [
+    {
+      "name": "failed",
+      "width": 104,
+      "height": 104
+    },
+    {
+      "name": "missing",
+      "width": 104,
+      "height": 104
+    },
+    {
+      "name": "reduced-motion",
+      "skeletonStatic": true
+    },
+    {
+      "name": "immediate-photo",
+      "movingSkeleton": false
+    },
+    {
+      "name": "delayed puzzle",
+      "expected": "오늘의 요리 시작하기"
+    },
+    {
+      "name": "unpublished puzzle",
+      "expected": "오늘의 문제를 준비 중이에요"
+    },
+    {
+      "name": "puzzle load error",
+      "expected": "문제를 불러오지 못했어요"
+    },
+    {
+      "name": "restored result",
+      "expected": "오늘의 플레이 완료!"
+    },
+    {
+      "name": "records before hydration",
+      "positions": [
+        "metric",
+        "metric",
+        "metric",
+        "metric",
+        "distribution",
+        "distribution",
+        "distribution",
+        "distribution",
+        "distribution",
+        "distribution"
+      ]
+    },
+    {
+      "name": "empty records",
+      "metric": "0회"
+    },
+    {
+      "name": "populated records and archive photo",
+      "metric": "1회"
+    },
+    {
+      "name": "play and attempt photos",
+      "photos": [
+        {
+          "crop": "cover",
+          "pos": "50% 50%",
+          "skeleton": true
+        },
+        {
+          "crop": "cover",
+          "pos": "50% 50%",
+          "skeleton": true
+        },
+        {
+          "crop": "cover",
+          "pos": "50% 50%",
+          "skeleton": true
+        },
+        {
+          "crop": "cover",
+          "pos": "50% 50%",
+          "skeleton": true
+        },
+        {
+          "crop": "cover",
+          "pos": "50% 50%",
+          "skeleton": true
+        }
+      ]
+    },
+    {
+      "name": "completed result photo",
+      "photos": [
+        {
+          "crop": "cover",
+          "pos": "50% 50%",
+          "skeleton": true
+        }
+      ]
+    },
+    {
+      "name": "cookbook offscreen and onscreen",
+      "pausedOutside": true,
+      "resumedInside": true
+    }
+  ],
+  "warmCache": {
+    "case": "browser image cache",
+    "requests": 1,
+    "visits": 2,
+    "secondVisitAnimated": false
+  },
+  "sourceReplacement": {
+    "case": "old URL failed after switching",
+    "newImageDisplayed": true,
+    "lateErrorIgnored": true
+  },
+  "existingStates": [
+    {
+      "name": "leaderboard wait and ready"
+    },
+    {
+      "name": "AI cooking uses existing status"
+    }
+  ],
+  "postReviewLoadingHeader": [
+    {
+      "case": "loading header navigation",
+      "focusableBeforeReady": 0,
+      "privacyAvailableAfterReady": true,
+      "focusReturned": true
+    }
+  ]
+}

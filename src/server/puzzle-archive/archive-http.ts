@@ -18,7 +18,6 @@ export async function handleGetArchiveDetail(request: Request, database: FoodleD
     const token = readSessionToken(request);
     const detail = await getArchiveDetail(database, date, token ? hashSessionToken(token) : undefined, now);
     if (!detail) return reply({ error: { code: "PUZZLE_UNAVAILABLE" } }, 404);
-    if (detail === "completion-required") return reply({ error: { code: "PUZZLE_COMPLETION_REQUIRED" } }, 403);
     return reply(detail);
   } catch {
     return reply({ error: { code: "ARCHIVE_UNAVAILABLE" } }, 503);

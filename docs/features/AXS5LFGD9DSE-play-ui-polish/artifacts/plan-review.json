@@ -1,0 +1,12 @@
+{
+  "executor": "subagent",
+  "reviewer": "01a22fd5-ce2b-7080-a127-20542814941d",
+  "reviewRound": 1,
+  "decision": "changes_requested",
+  "specHash": "36df8f77deda56cca94825f80d537d5593c9c6175ebd37e7b417f36d6656ee4d",
+  "planHash": "ef49a2b72076a41eff77a65641ea2ef1302f3d40959859ccc4d542545e3d3dda",
+  "findings": [
+    "AC-4~AC-6의 각 사진 사용처와 크롭, URL 없음과 느린 이전 URL의 교체, 화면 밖 도감 사진, 접근 가능한 대체 안내를 명시한다.",
+    "AC-7의 미게시·조회 오류·완료 복원 및 셰프 기록 초기·빈·기록 상태를 분리해 기대값을 명시한다."
+  ]
+}

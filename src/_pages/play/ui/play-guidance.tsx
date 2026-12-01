@@ -9,6 +9,11 @@ import { requiredSelectionCount, type CookFailure } from "@/features/play-puzzle
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/shared/ui/dialog";
 import { FoodleButton } from "@/shared/ui/foodle-button";
 import { ScoreMark } from "@/shared/ui/score-mark";
+import { cn } from "@/shared/lib/utils";
+
+const guidanceDialogClassName = "w-[min(100%-1.3rem,40rem)] max-w-none";
+const guidanceHeadingClassName = "grid grid-cols-[minmax(0,.63fr)_minmax(0,1.4fr)] items-center gap-[clamp(.45rem,2.3vw,1.25rem)]";
+const failureDetailClassName = "flex gap-[.55rem] rounded-xl border border-[#efd5bf] px-[.7rem] py-[.62rem]";
 
 export function HelpTrigger({ buttonRef, className = "" }: {
   buttonRef: RefObject<HTMLButtonElement | null>;
@@ -41,10 +46,20 @@ export function HelpDialog({ puzzle, open, onOpenChange, onStart, returnFocus, c
   const pixelMode = puzzle.ingredients?.some((ingredient) => "iconUrl" in ingredient);
   const steps = [
     { title: "요리를 관찰하세요", image: "observe", description: "오늘의 목표 요리 사진을 자세히 살펴보세요." },
-    { title: "재료를 선택하세요", image: "choose", description: puzzle.ingredients
-      ? `${puzzle.ingredients.length}개의 ${pixelMode ? "픽셀 그림" : "재료"} 중 ${requiredSelectionCount(puzzle)}개를 골라요.`
-      : "슬롯마다 태그를 하나씩 골라요." },
-    { title: "직접 요리하세요", image: "cook", description: pixelMode ? "요리하면 고른 재료의 이름과 정답 여부가 공개돼요." : "푸들 셰프가 만든 요리를 목표 사진과 비교해요." },
+    {
+      title: "재료를 선택하세요", image: "choose",
+      description: pixelMode
+        ? <>기본 요리는 준비돼 있어요. 12개의 픽셀 그림 중 <strong>핵심 재료 3개</strong>를 골라요.</>
+        : puzzle.ingredients
+          ? `${puzzle.ingredients.length}개의 재료 중 ${requiredSelectionCount(puzzle)}개를 골라요.`
+          : "슬롯마다 태그를 하나씩 골라요.",
+    },
+    {
+      title: "직접 요리하세요", image: "cook",
+      description: pixelMode
+        ? <>요리하면 <strong>내 요리가 완성되고</strong>, 고른 재료의 이름과 정답 여부가 공개돼요.</>
+        : "푸들 셰프가 만든 요리를 목표 사진과 비교해요.",
+    },
     { title: "정답을 추리하세요", image: "guess", description: puzzle.ingredients
       ? "최대 3회 도전할 수 있어요. 맞힌 재료는 고정되고 틀린 재료는 다시 고를 수 없어요."
       : "최대 3회 도전할 수 있어요. 맞힌 태그는 고정되고 틀린 태그는 바꿀 수 있어요." },
@@ -53,28 +68,34 @@ export function HelpDialog({ puzzle, open, onOpenChange, onStart, returnFocus, c
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {children}
-      <DialogContent className="foodle-dialog foodle-welcome-dialog" showCloseButton={false} initialFocus={startButton} finalFocus={returnFocus}>
+      <DialogContent variant="foodle" className={guidanceDialogClassName} showCloseButton={false} initialFocus={startButton} finalFocus={returnFocus}>
         <GuidanceClose />
-        <div className="foodle-welcome-heading">
-          <Image src="/foodle-art/chef-cheer.webp" alt="" width={400} height={362} />
+        <div className={cn(guidanceHeadingClassName, "pe-[2.2rem] [@media(max-width:480px)]:grid-cols-[minmax(0,.56fr)_minmax(0,1.5fr)]")}>
+          <Image className="h-auto w-[min(100%,8rem)] justify-self-center" src="/foodle-art/chef-cheer.webp" alt="" width={400} height={362} />
           <div>
-            <DialogTitle className="foodle-dialog-title">푸들에 오신 것을 환영해요!</DialogTitle>
-            <DialogDescription>매일 새로운 요리를 보고 똑같이 재현해보세요.</DialogDescription>
+            <DialogTitle variant="foodle" className="text-[clamp(1.13rem,4.25vw,1.85rem)]/[1.2]">푸들에 오신 것을 환영해요!</DialogTitle>
+            <DialogDescription className="wrap-anywhere">
+              <strong>음식(Food)으로 즐기는 매일의 워들(Wordle)!</strong><br />{" "}
+              오늘의 요리를 보고 똑같이 재현해보세요.
+            </DialogDescription>
           </div>
         </div>
-        <ol className="foodle-help-steps">
+        <ol className="m-0 grid list-none grid-cols-2 gap-[clamp(.32rem,1.7vw,.65rem)] p-0">
           {steps.map(({ title, image, description }, index) => (
-            <li key={title}>
-              <h3><span aria-hidden="true">{index + 1}</span>{title}</h3>
-              <div className="foodle-help-step-body">
-                <p>{description}</p>
-                <Image className="foodle-help-art" src={`/foodle-art/guide-${image}.webp`} alt="" width={440} height={440} unoptimized />
+            <li className="grid grid-rows-[auto_1fr] gap-[.28rem] rounded-[.85rem] border border-[#edd5bd] bg-[#fff9ef] p-[clamp(.46rem,1.7vw,.75rem)] [box-shadow:0_2px_2px_#86492312]" key={title}>
+              <h3 className="flex items-center gap-[.34rem] text-[clamp(.78rem,2.25vw,1.04rem)]/[1.2] font-[850]">
+                <span className="grid aspect-square w-[1.4rem] flex-none place-items-center rounded-[50%] bg-[#a74823] text-[.8rem] text-[#fffaf1]" aria-hidden="true">{index + 1}</span>
+                {title}
+              </h3>
+              <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,.85fr)] items-center gap-[.3rem] [@media(max-width:480px)]:grid-cols-1 [@media(max-width:480px)]:grid-rows-[auto_1fr] [@media(max-width:480px)]:gap-[.08rem]">
+                <p className="wrap-anywhere text-[clamp(.76rem,2vw,.91rem)]/[1.4]">{description}</p>
+                <Image className="aspect-square h-auto w-full max-w-[8.25rem] justify-self-center object-contain [@media(max-width:480px)]:w-[4.65rem] [@media(max-width:480px)]:self-end" src={`/foodle-art/guide-${image}.webp`} alt="" width={440} height={440} unoptimized />
               </div>
             </li>
           ))}
         </ol>
-        <div className="foodle-welcome-actions">
-          <FoodleButton ref={startButton} appearance="gold" onClick={onStart}>
+        <div className="grid justify-items-center gap-[.65rem]">
+          <FoodleButton ref={startButton} appearance="gold" className="w-[min(100%,23rem)]" onClick={onStart}>
             게임 시작하기 <ArrowRight weight="Filled" aria-hidden="true" />
           </FoodleButton>
           <DialogClose render={<FoodleButton appearance="cream" />}>
@@ -109,31 +130,31 @@ export function FailureDialog({ failure, open, onDismiss, action, returnFocus }:
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onDismiss(); }}>
-      <DialogContent className="foodle-dialog foodle-failure-dialog" showCloseButton={false} initialFocus={action ? actionButton : closeButton} finalFocus={returnFocus}>
+      <DialogContent variant="foodle" className={guidanceDialogClassName} showCloseButton={false} initialFocus={action ? actionButton : closeButton} finalFocus={returnFocus}>
         <GuidanceClose />
-        <div className="foodle-failure-heading">
-          <Image src="/foodle-art/chef-failure.webp" alt="" width={480} height={480} />
-          <DialogTitle className="foodle-dialog-title">{failureTitles[failure.kind]}</DialogTitle>
+        <div className={cn(guidanceHeadingClassName, "pe-[1.35rem] text-center")}>
+          <Image className="h-auto w-[min(100%,10rem)] justify-self-center" src="/foodle-art/chef-failure.webp" alt="" width={480} height={480} />
+          <DialogTitle variant="foodle" className="m-0 rounded-[1.35rem_1.1rem_1.35rem_.85rem] border border-[#efc8a8] bg-[#fff0dc] px-2 py-[.6rem] text-balance">{failureTitles[failure.kind]}</DialogTitle>
         </div>
-        <div className="foodle-failure-reason">
-          <TriangleWarning weight="Filled" aria-hidden="true" />
+        <div className={cn(failureDetailClassName, "[align-items:start] bg-[#fff5e5]")}>
+          <TriangleWarning className="size-[1.2rem] flex-none text-[#b44e20]" weight="Filled" aria-hidden="true" />
           <div>
-            <strong>발생한 문제</strong>
+            <strong className="text-[#8a3825]">발생한 문제</strong>
             <DialogDescription>{failure.message}</DialogDescription>
           </div>
         </div>
-        <div className="foodle-guidance-actions">
+        <div className="flex flex-wrap gap-2">
           {action && (
-            <FoodleButton ref={actionButton} appearance="cocoa" onClick={action.run}>
+            <FoodleButton ref={actionButton} appearance="cocoa" className="flex-[2_1_auto]" onClick={action.run}>
               <RotateRight weight="Filled" aria-hidden="true" /> {action.label}
             </FoodleButton>
           )}
-          <DialogClose ref={closeButton} render={<FoodleButton appearance="cream" />}>
+          <DialogClose ref={closeButton} render={<FoodleButton appearance="cream" className="flex-auto" />}>
             {load ? "닫기" : "게임으로 돌아가기"}
           </DialogClose>
         </div>
         {!load && (
-          <p className="foodle-failure-preserved"><ScoreMark correct /> 지금까지 고른 재료와 시도 기록을 그대로 이어가요.</p>
+          <p className={cn(failureDetailClassName, "items-center bg-[#f6f4e5] text-[.81rem] text-[#365839]")}><ScoreMark correct /> 지금까지 고른 재료와 시도 기록을 그대로 이어가요.</p>
         )}
       </DialogContent>
     </Dialog>

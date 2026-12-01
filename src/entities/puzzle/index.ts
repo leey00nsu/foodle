@@ -22,3 +22,4 @@ export type { CatalogMenu, CatalogTotals, CookbookCategory } from "./model/cookb
 export type { ArchiveDetail, CookbookDish } from "./model/archive";
 export { DAILY_LEADERBOARD_LIMIT, LEADERBOARD_NICKNAME_LIMIT } from "./model/leaderboard";
 export type { DailyLeaderboard, DailyPlayStats, LeaderboardEntry, LeaderboardErrorCode } from "./model/leaderboard";
+export { readLeaderboardNickname, saveLeaderboardNickname } from "./lib/leaderboard-nickname-storage";

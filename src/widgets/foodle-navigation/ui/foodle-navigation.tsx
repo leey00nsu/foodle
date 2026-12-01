@@ -7,30 +7,21 @@ import { BookOpen, CalendarDays, ChefHat, InfoCircle, Menu as MenuIcon, X } from
 
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/shared/ui/dialog";
 import { FoodleButton } from "@/shared/ui/foodle-button";
+import { foodleHeaderClassName, foodleHeaderControlsClassName, foodleHeaderLogoClassName, foodleHeaderLogoImageClassName } from "@/shared/ui/foodle-layout";
 
-let homeStartRequested = false;
+const menuLinkClassName = [
+  "flex min-h-11 items-center gap-[.45rem] rounded-[.65rem] px-[.65rem] text-[.88rem] font-[760] [&>svg]:size-[1.15rem]",
+  "aria-[current=page]:text-[#953e29]",
+  "[&:is(:hover,[data-highlighted])]:bg-[#f8e6d2] [&:is(:hover,[data-highlighted])]:outline-2 [&:is(:hover,[data-highlighted])]:-outline-offset-2 [&:is(:hover,[data-highlighted])]:outline-(--lm-color-focus-ring)",
+].join(" ");
 
-export function hasHomeStartRequest() {
-  return homeStartRequested;
-}
-
-export function clearHomeStartRequest() {
-  homeStartRequested = false;
-}
-
-export function HomeLogo({ onReturn }: { onReturn?: () => void }) {
-  const label = "푸들 Foodle 시작 화면";
-  const logo = <Image src="/foodle-art/logo.webp" alt="" width={142} height={104} priority />;
-
-  return onReturn ? (
-    <FoodleButton aria-label={label} appearance="brand" onClick={onReturn}>
-      {logo}
-    </FoodleButton>
-  ) : (
-    <FoodleButton appearance="brand" asChild>
-      <Link href="/" aria-label={label} onNavigate={() => { homeStartRequested = true; }}>{logo}</Link>
-    </FoodleButton>
+export function HomeLogo({ plain = false }: { plain?: boolean }) {
+  const logo = (
+    <Link href="/" aria-label="푸들 Foodle 시작 화면">
+      <Image className={foodleHeaderLogoImageClassName} src="/foodle-art/logo.webp" alt="" width={142} height={104} priority />
+    </Link>
   );
+  return plain ? logo : <FoodleButton appearance="brand" asChild>{logo}</FoodleButton>;
 }
 
 export function PageMenu({ current }: { current?: "records" | "cookbook" }) {
@@ -43,12 +34,12 @@ export function PageMenu({ current }: { current?: "records" | "cookbook" }) {
         <MenuIcon weight="Filled" aria-hidden="true" />
       </Menu.Trigger>
       <Menu.Portal>
-        <Menu.Positioner className="foodle-menu-positioner" sideOffset={8} align="end">
-          <Menu.Popup aria-label="페이지 이동" className="foodle-page-menu">
-            <Menu.LinkItem closeOnClick render={<Link href="/records" aria-current={current === "records" ? "page" : undefined} />}>
+        <Menu.Positioner className="z-20" sideOffset={8} align="end">
+          <Menu.Popup aria-label="페이지 이동" className="foodle-page-menu grid min-w-[10.5rem] gap-[.2rem] rounded-2xl border border-(--foodle-line) bg-(--foodle-cream) p-[.35rem] text-(--lm-color-foreground-default) [box-shadow:0_.45rem_1.25rem_#58281924]">
+            <Menu.LinkItem className={menuLinkClassName} closeOnClick render={<Link href="/records" aria-current={current === "records" ? "page" : undefined} />}>
               <ChefHat weight="Filled" aria-hidden="true" /> 나의 셰프 기록
             </Menu.LinkItem>
-            <Menu.LinkItem closeOnClick render={<Link href="/cookbook" aria-current={current === "cookbook" ? "page" : undefined} />}>
+            <Menu.LinkItem className={menuLinkClassName} closeOnClick render={<Link href="/cookbook" aria-current={current === "cookbook" ? "page" : undefined} />}>
               <BookOpen weight="Filled" aria-hidden="true" /> 나의 요리 도감
             </Menu.LinkItem>
           </Menu.Popup>
@@ -64,15 +55,15 @@ function PrivacyInfo() {
       <DialogTrigger render={<FoodleButton appearance="icon" aria-label="개인정보 안내" />}>
         <InfoCircle weight="Filled" aria-hidden="true" />
       </DialogTrigger>
-      <DialogContent className="foodle-dialog foodle-privacy-dialog" showCloseButton={false}>
+      <DialogContent variant="foodle" className="foodle-privacy-dialog w-[min(calc(100%-1.35rem),34rem)] max-w-none" showCloseButton={false}>
         <DialogClose render={<FoodleButton appearance="icon" className="foodle-result-close" aria-label="닫기" />}>
           <X weight="Filled" aria-hidden="true" />
         </DialogClose>
-        <div className="foodle-privacy-heading">
-          <DialogTitle className="foodle-dialog-title">개인정보 안내</DialogTitle>
+        <div className="pe-[2.65rem]">
+          <DialogTitle variant="foodle">개인정보 안내</DialogTitle>
           <DialogDescription>푸들에서 플레이할 때 저장하거나 공개하는 정보입니다.</DialogDescription>
         </div>
-        <dl className="foodle-privacy-details">
+        <dl className="m-0 grid gap-[.55rem] [&>div]:rounded-[.8rem] [&>div]:border [&>div]:border-[#ecd1b6] [&>div]:bg-[#fffaf1] [&>div]:px-3 [&>div]:py-[.6rem] [&_dd]:m-0 [&_dd]:mt-[.23rem] [&_dd]:wrap-anywhere [&_dd]:text-[#6d483a] [&_dt]:font-extrabold [&_dt]:text-[#633425]">
           <div>
             <dt>플레이 기록</dt>
             <dd>서버는 익명 쿠키로 플레이를 연결하고 제출한 재료, 시도 횟수, 제출 시각과 결과를 저장합니다.</dd>
@@ -114,10 +105,10 @@ export function HistoryHeader({ current, children }: {
   children?: React.ReactNode;
 }) {
   return (
-    <header className="foodle-header">
-      <div className="foodle-header-logo"><HomeLogo /></div>
+    <header className={foodleHeaderClassName}>
+      <div className={foodleHeaderLogoClassName}><HomeLogo /></div>
       {children}
-      <div className="foodle-header-meta"><PageControls current={current} /></div>
+      <div className={foodleHeaderControlsClassName}><PageControls current={current} /></div>
     </header>
   );
 }

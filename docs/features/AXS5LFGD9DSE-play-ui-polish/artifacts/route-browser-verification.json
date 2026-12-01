@@ -1,0 +1,57 @@
+{
+  "dateKst": "2026-12-01",
+  "browser": "Chromium 158, macOS, production build. Mocked today, generation, rank and clipboard responses.",
+  "passedCases": [
+    "navigation",
+    "completion",
+    "guards",
+    "activeNavigation",
+    "failedResult",
+    "rankShare",
+    "pendingReload",
+    "dialogs",
+    "recovery"
+  ],
+  "routeAssertions": {
+    "pendingReload": "One initial POST. Same UUID on status GET before and after reload. One final attempt in the result.",
+    "navigateHomeWhileCooking": "Same pending request completes once; draft/history data settle while home URL remains current.",
+    "guard": "Separate completed and fresh fixtures, then active result across KST midnight while today lookup is blocked. Old answer absent during and after rollover.",
+    "navigation": "New visitor onboarding, start CTA, drafts, direct address, reload, browser back/forward, logo, records and cookbook.",
+    "dialogs": "Cooking and prior-attempt comparison stay in /play; closing a comparison restores focus."
+  },
+  "rankModalAssertions": {
+    "oneCollapsedFooterAction": true,
+    "obsoleteActionCount": 0,
+    "horizontalOverflow": false,
+    "escapeAndCloseReturnFocus": true,
+    "clipboard": "Mock successful copy and denied copy followed by manual field."
+  },
+  "rankModalMeasuredCssPixels": [
+    {
+      "width": 320,
+      "footer": 272.96875,
+      "button": 272.96875,
+      "panel": 272.96875,
+      "copyFallback": true
+    },
+    {
+      "width": 390,
+      "footer": 342.625,
+      "button": 342.625,
+      "panel": 342.625,
+      "copyFallback": true
+    },
+    {
+      "width": 1280,
+      "footer": 671.84375,
+      "button": 671.84375,
+      "panel": 671.84375,
+      "copyFallback": true
+    }
+  ],
+  "automated": {
+    "unit": 199,
+    "postgresIntegration": 100,
+    "productionBuild": "passed"
+  }
+}

@@ -1,7 +1,7 @@
 import { History } from "reicon-react";
-import { useState } from "react";
 
 import type { CookResult, DailyPuzzle } from "@/entities/puzzle";
+import { cn } from "@/shared/lib/utils";
 import { FoodleButton } from "@/shared/ui/foodle-button";
 
 import { DishImage } from "@/shared/ui/dish-image";
@@ -32,7 +32,7 @@ function Marks({ attempt, puzzle }: { attempt: CookResult; puzzle: DailyPuzzle }
     }));
 
   return (
-    <span className="foodle-attempt-marks">
+    <span className="flex flex-wrap gap-[.3rem]">
       {marks.map(({ id, label, correct }) => (
         <ScoreMark key={id} correct={Boolean(correct)} label={label + (correct ? " 맞힘" : " 틀림")} />
       ))}
@@ -40,13 +40,17 @@ function Marks({ attempt, puzzle }: { attempt: CookResult; puzzle: DailyPuzzle }
   );
 }
 
+const feedbackListClassName = "m-0 grid gap-[.21rem]";
+const comparedPhotoClassName = "m-0 min-w-0 text-center";
+const comparedCaptionClassName = "py-[.24rem] text-xs/[1.2] font-[770]";
+
 function IngredientFeedback({ puzzle, attempt }: { puzzle: DailyPuzzle; attempt: CookResult }) {
   return (
-    <ul className="foodle-feedback foodle-ingredient-feedback" aria-label="선택한 재료 채점">
+    <ul className={cn(feedbackListClassName, "list-none content-start p-0")} aria-label="선택한 재료 채점">
       {ingredientResults(puzzle, attempt).map(({ id, label, iconUrl, correct }, index) => (
-        <li key={id} data-correct={correct}>
-          <Reveal className="foodle-feedback-identity" order={index}>
-            {iconUrl && <IngredientSprite url={iconUrl} />}
+        <li key={id} data-correct={correct} className="flex items-center justify-between gap-[.4rem] rounded-[.38rem] bg-[#fff8ee] px-[.45rem] py-[.31rem] wrap-anywhere text-[.78rem]">
+          <Reveal className="flex min-w-0 items-center gap-[.35rem]" order={index}>
+            {iconUrl && <IngredientSprite className="size-8" url={iconUrl} />}
             <span>{label}</span>
           </Reveal>
           <ScoreMark correct={correct} label={correct ? "맞힘" : "틀림"} />
@@ -56,29 +60,34 @@ function IngredientFeedback({ puzzle, attempt }: { puzzle: DailyPuzzle; attempt:
   );
 }
 
-export function AttemptComparison({ attempt, puzzle, order }: { attempt: CookResult; puzzle: DailyPuzzle; order?: number }) {
+export function AttemptComparison({ attempt, puzzle, order, className }: {
+  attempt: CookResult;
+  puzzle: DailyPuzzle;
+  order?: number;
+  className?: string;
+}) {
   return (
-    <Reveal className="foodle-attempt-detail" order={order}>
-      <div className="foodle-comparison">
-        <figure>
+    <Reveal className={cn("grid grid-cols-[1.15fr_1fr] gap-[.55rem] p-[.42rem] [@media(max-width:520px)]:grid-cols-1", className)} order={order}>
+      <div className="grid min-w-0 grid-cols-2 gap-[.45rem]">
+        <figure className={comparedPhotoClassName}>
           <DishImage src={puzzle.targetImageUrl} alt="오늘의 목표 요리" />
-          <figcaption>목표 요리</figcaption>
+          <figcaption className={comparedCaptionClassName}>목표 요리</figcaption>
         </figure>
-        <figure>
+        <figure className={comparedPhotoClassName}>
           <DishImage src={attempt.imageUrl} alt={attempt.attemptNumber + "번째 시도에서 만든 요리"} />
-          <figcaption>{attempt.attemptNumber}번째 요리</figcaption>
+          <figcaption className={comparedCaptionClassName}>{attempt.attemptNumber}번째 요리</figcaption>
         </figure>
       </div>
       {puzzle.ingredients ? <IngredientFeedback puzzle={puzzle} attempt={attempt} /> : (
-        <dl className="foodle-feedback">
+        <dl className={feedbackListClassName}>
           {puzzle.slots.map((slot) => {
             const result = attempt.slots.find(({ slotId }) => slotId === slot.id);
             if (!result) return null;
             const option = slot.options.find(({ id }) => id === result.optionId);
             return (
-              <div key={slot.id} data-correct={result.correct}>
-                <dt>{slot.label}</dt>
-                <dd>{option?.label ?? result.optionId} <ScoreMark correct={result.correct} label={result.correct ? "맞힘" : "틀림"} /></dd>
+              <div className="flex items-center justify-between gap-[.3rem] text-[.72rem]" key={slot.id} data-correct={result.correct}>
+                <dt className="m-0">{slot.label}</dt>
+                <dd className="m-0 flex items-center gap-1 text-right">{option?.label ?? result.optionId} <ScoreMark correct={result.correct} label={result.correct ? "맞힘" : "틀림"} /></dd>
               </div>
             );
           })}
@@ -88,29 +97,32 @@ export function AttemptComparison({ attempt, puzzle, order }: { attempt: CookRes
   );
 }
 
-export function AttemptHistory({ puzzle, attempts }: { puzzle: DailyPuzzle; attempts: CookResult[] }) {
-  const [viewing, setViewing] = useState<string | null>(null);
-  const attempt = attempts.find(({ submissionId }) => submissionId === viewing);
-
+export function AttemptHistory({ puzzle, attempts, onCompare }: {
+  puzzle: DailyPuzzle;
+  attempts: CookResult[];
+  onCompare: (attempt: CookResult, trigger: HTMLButtonElement) => void;
+}) {
   return (
-    <section className="foodle-history" aria-labelledby="foodle-history-title">
-      <header className="foodle-history-head">
-        <h2 id="foodle-history-title"><History weight="Filled" aria-hidden="true" /> 이전 시도</h2>
+    <section className="grid gap-[.45rem] rounded-[.9rem] border border-[#ebd6c1] bg-[#fff8efa8] p-2" aria-labelledby="foodle-history-title">
+      <header className="flex items-center justify-between gap-[.45rem] px-[.28rem] py-[.04rem]">
+        <h2 id="foodle-history-title" className="m-0 flex items-center gap-[.3rem] text-[.9rem] font-extrabold"><History className="size-[1.15rem]" weight="Filled" aria-hidden="true" /> 이전 시도</h2>
       </header>
-      {attempts.length === 0 ? <p className="foodle-history-empty">요리하면 여기에 시도 기록이 쌓여요.</p> : (
-        <ul className="foodle-attempts" aria-label="시도 이력">
+      {attempts.length === 0 ? <p className="m-0 rounded-[.57rem] border border-dashed border-(--foodle-line) px-[.7rem] py-[.56rem] text-[.79rem] text-[#795444]">아직 기록이 없어요.</p> : (
+        <ul className="m-0 grid list-none gap-[.32rem] p-0" aria-label="시도 이력">
           {attempts.map((attempt, i) => (
             <li key={attempt.submissionId}>
               <Reveal order={i}>
                 <FoodleButton
                   appearance="history"
-                  aria-expanded={viewing === attempt.submissionId}
+                  aria-haspopup="dialog"
                   aria-label={attempt.attemptNumber + "회차 요리 비교"}
                   aria-describedby={"marks-" + attempt.submissionId}
-                  onClick={() => setViewing(viewing === attempt.submissionId ? null : attempt.submissionId)}
+                  onClick={(event) => onCompare(attempt, event.currentTarget)}
                 >
-                  <span className="foodle-attempt-image"><DishImage src={attempt.imageUrl} alt="" /></span>
-                  <span className="foodle-attempt-number">{attempt.attemptNumber}회차</span>
+                  <span className="block w-18 flex-none">
+                    <DishImage className="aspect-[1.55] rounded-[.4rem]" emptyClassName="text-[0px]" src={attempt.imageUrl} alt="" />
+                  </span>
+                  <span className="flex-none rounded-[999px] bg-[#65352a] px-[.4rem] py-[.12rem] text-[.7rem] font-extrabold text-[#fff8ed]">{attempt.attemptNumber}회차</span>
                   <span id={"marks-" + attempt.submissionId}><Marks attempt={attempt} puzzle={puzzle} /></span>
                 </FoodleButton>
               </Reveal>
@@ -118,7 +130,6 @@ export function AttemptHistory({ puzzle, attempts }: { puzzle: DailyPuzzle; atte
           ))}
         </ul>
       )}
-      {attempt && <AttemptComparison key={attempt.submissionId} attempt={attempt} puzzle={puzzle} />}
     </section>
   );
 }

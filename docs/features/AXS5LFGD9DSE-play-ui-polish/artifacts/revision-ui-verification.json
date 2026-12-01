@@ -1,0 +1,1834 @@
+{
+  "dateKst": "2026-12-01",
+  "baselineRevision": "296e6d1",
+  "browser": "Chromium via Playwright",
+  "viewportHeight": 900,
+  "units": "CSS px",
+  "method": "각 화면 크기와 조건에서 1회 실행. 브라우저 요청을 보류한 사이와 명시적으로 응답을 해제한 뒤에 DOM의 getBoundingClientRect를 읽는다. API와 이미지 요청은 별도 보류하며, 배율과 위치는 진입 모션 완료 뒤 읽는다.",
+  "baseline": [
+    {
+      "width": 320,
+      "dimension": {
+        "copyFont": 13.76,
+        "buttonFont": 17.12,
+        "buttonWidth": 212.859375,
+        "buttonHeight": 49.59375,
+        "copyBottom": 282.609375,
+        "buttonTop": 325.796875,
+        "buttonBottom": 375.390625,
+        "copyLeft": 69.859375,
+        "copyRight": 250.09375,
+        "heroBottom": 391.390625,
+        "heroLeft": 6.59375,
+        "heroRight": 313.390625
+      }
+    },
+    {
+      "width": 390,
+      "dimension": {
+        "copyFont": 13.76,
+        "buttonFont": 17.12,
+        "buttonWidth": 212.859375,
+        "buttonHeight": 49.59375,
+        "copyBottom": 327.46875,
+        "buttonTop": 401.984375,
+        "buttonBottom": 451.578125,
+        "copyLeft": 104.859375,
+        "copyRight": 285.09375,
+        "heroBottom": 467.578125,
+        "heroLeft": 6.59375,
+        "heroRight": 383.390625
+      }
+    },
+    {
+      "width": 1280,
+      "dimension": {
+        "copyFont": 19.2,
+        "buttonFont": 17.12,
+        "buttonWidth": 212.859375,
+        "buttonHeight": 55.1875,
+        "copyBottom": 429.546875,
+        "buttonTop": 536.53125,
+        "buttonBottom": 591.71875,
+        "copyLeft": 514.265625,
+        "copyRight": 765.734375,
+        "heroBottom": 607.71875,
+        "heroLeft": 265,
+        "heroRight": 1015
+      }
+    },
+    {
+      "width": 390,
+      "access": "revealed",
+      "pending": {
+        "heading": [
+          24.49,
+          418.7,
+          301.02,
+          23.39
+        ],
+        "photo": null
+      },
+      "dataReady": {
+        "heading": [
+          24.49,
+          31.59,
+          301.02,
+          23.39
+        ],
+        "photo": [
+          35.88,
+          108.81,
+          318.23,
+          159.11
+        ]
+      },
+      "requests": 1
+    },
+    {
+      "width": 1280,
+      "access": "revealed",
+      "pending": {
+        "heading": [
+          368.08,
+          414.27,
+          503.84,
+          32.25
+        ],
+        "photo": null
+      },
+      "dataReady": {
+        "heading": [
+          368.08,
+          41.98,
+          503.84,
+          32.25
+        ],
+        "photo": [
+          379.47,
+          128.06,
+          521.06,
+          224
+        ]
+      },
+      "requests": 1
+    }
+  ],
+  "cooking": [
+    {
+      "reduce": false,
+      "shimmer": true
+    },
+    {
+      "reduce": true,
+      "shimmer": false
+    },
+    {
+      "icon": {
+        "color": "rgb(255, 255, 255)",
+        "parent": "rgb(255, 249, 238)"
+      },
+      "confetti": false
+    }
+  ],
+  "spinners": [
+    {
+      "mode": "home spinner",
+      "horizontalDrift": 0.0078125,
+      "reduce": false,
+      "rotationStable": false
+    },
+    {
+      "mode": "home spinner",
+      "horizontalDrift": 0.0078125,
+      "reduce": true,
+      "rotationStable": true
+    },
+    {
+      "mode": "records spinner"
+    },
+    {
+      "mode": "records nickname",
+      "value": "셰프님!"
+    },
+    {
+      "mode": "records nickname",
+      "value": "감자대장 셰프님!"
+    },
+    {
+      "mode": "stats and registration spinners",
+      "buttonSize": [
+        110.92,
+        48
+      ]
+    }
+  ],
+  "archive": [
+    {
+      "width": 390,
+      "access": "locked",
+      "pending": {
+        "heading": [
+          24.49,
+          143.69,
+          301.02,
+          44
+        ],
+        "photo": [
+          35.88,
+          211.23,
+          303.23,
+          151.61
+        ]
+      },
+      "dataReady": {
+        "heading": [
+          24.49,
+          143.69,
+          301.02,
+          44
+        ],
+        "photo": [
+          35.88,
+          211.23,
+          303.23,
+          151.61
+        ],
+        "imageLoaded": false
+      },
+      "loaded": {
+        "heading": [
+          24.49,
+          143.69,
+          301.02,
+          44
+        ],
+        "photo": [
+          35.88,
+          211.23,
+          303.23,
+          151.61
+        ],
+        "imageLoaded": false
+      },
+      "scroll": {
+        "top": 351,
+        "height": 556,
+        "contentHeight": 907
+      },
+      "focusReturned": true,
+      "requests": 0
+    },
+    {
+      "width": 390,
+      "access": "locked-empty",
+      "pending": {
+        "heading": [
+          24.49,
+          143.69,
+          301.02,
+          44
+        ],
+        "photo": [
+          35.88,
+          211.23,
+          303.23,
+          151.61
+        ]
+      },
+      "dataReady": {
+        "heading": [
+          24.49,
+          143.69,
+          301.02,
+          44
+        ],
+        "photo": [
+          35.88,
+          211.23,
+          303.23,
+          151.61
+        ],
+        "imageLoaded": false
+      },
+      "loaded": {
+        "heading": [
+          24.49,
+          143.69,
+          301.02,
+          44
+        ],
+        "photo": [
+          35.88,
+          211.23,
+          303.23,
+          151.61
+        ],
+        "imageLoaded": false
+      },
+      "scroll": null,
+      "focusReturned": true,
+      "requests": 0
+    },
+    {
+      "width": 390,
+      "access": "revealed",
+      "pending": {
+        "heading": [
+          24.49,
+          143.69,
+          301.02,
+          44
+        ],
+        "photo": [
+          35.88,
+          211.23,
+          303.23,
+          151.61
+        ]
+      },
+      "dataReady": {
+        "heading": [
+          24.49,
+          143.69,
+          301.02,
+          44
+        ],
+        "photo": [
+          35.88,
+          211.23,
+          303.23,
+          151.61
+        ],
+        "imageLoaded": false
+      },
+      "loaded": {
+        "heading": [
+          24.49,
+          143.69,
+          301.02,
+          44
+        ],
+        "photo": [
+          35.88,
+          211.23,
+          303.23,
+          151.61
+        ],
+        "imageLoaded": true
+      },
+      "scroll": {
+        "top": 419,
+        "height": 556,
+        "contentHeight": 975
+      },
+      "focusReturned": true,
+      "requests": 1
+    },
+    {
+      "width": 1280,
+      "access": "locked",
+      "pending": {
+        "heading": [
+          368.08,
+          154.08,
+          503.84,
+          44
+        ],
+        "photo": [
+          379.47,
+          221.63,
+          506.06,
+          224
+        ]
+      },
+      "dataReady": {
+        "heading": [
+          368.08,
+          154.08,
+          503.84,
+          44
+        ],
+        "photo": [
+          379.47,
+          221.63,
+          506.06,
+          224
+        ],
+        "imageLoaded": false
+      },
+      "loaded": {
+        "heading": [
+          368.08,
+          154.08,
+          503.84,
+          44
+        ],
+        "photo": [
+          379.47,
+          221.63,
+          506.06,
+          224
+        ],
+        "imageLoaded": false
+      },
+      "scroll": {
+        "top": 512,
+        "height": 536,
+        "contentHeight": 1048
+      },
+      "focusReturned": true,
+      "requests": 0
+    },
+    {
+      "width": 1280,
+      "access": "locked-empty",
+      "pending": {
+        "heading": [
+          368.08,
+          154.08,
+          503.84,
+          44
+        ],
+        "photo": [
+          379.47,
+          221.63,
+          506.06,
+          224
+        ]
+      },
+      "dataReady": {
+        "heading": [
+          368.08,
+          154.08,
+          503.84,
+          44
+        ],
+        "photo": [
+          379.47,
+          221.63,
+          506.06,
+          224
+        ],
+        "imageLoaded": false
+      },
+      "loaded": {
+        "heading": [
+          368.08,
+          154.08,
+          503.84,
+          44
+        ],
+        "photo": [
+          379.47,
+          221.63,
+          506.06,
+          224
+        ],
+        "imageLoaded": false
+      },
+      "scroll": null,
+      "focusReturned": true,
+      "requests": 0
+    },
+    {
+      "width": 1280,
+      "access": "revealed",
+      "pending": {
+        "heading": [
+          368.08,
+          154.08,
+          503.84,
+          44
+        ],
+        "photo": [
+          379.47,
+          221.63,
+          506.06,
+          224
+        ]
+      },
+      "dataReady": {
+        "heading": [
+          368.08,
+          154.08,
+          503.84,
+          44
+        ],
+        "photo": [
+          379.47,
+          221.63,
+          506.06,
+          224
+        ],
+        "imageLoaded": false
+      },
+      "loaded": {
+        "heading": [
+          368.08,
+          154.08,
+          503.84,
+          44
+        ],
+        "photo": [
+          379.47,
+          221.63,
+          506.06,
+          224
+        ],
+        "imageLoaded": true
+      },
+      "scroll": {
+        "top": 579,
+        "height": 536,
+        "contentHeight": 1115
+      },
+      "focusReturned": true,
+      "requests": 1
+    }
+  ],
+  "terminal": [
+    {
+      "kind": "unavailable"
+    },
+    {
+      "kind": "error"
+    },
+    {
+      "kind": "empty rankings"
+    },
+    {
+      "kind": "leaderboard status 404",
+      "retry": false
+    },
+    {
+      "kind": "leaderboard status 503",
+      "retry": true
+    },
+    {
+      "kind": "archive error retry"
+    }
+  ],
+  "uiBeforeReview": [
+    {
+      "width": 320,
+      "dimension": {
+        "copyFont": 17.2,
+        "buttonFont": 18.88,
+        "buttonWidth": 257.734375,
+        "buttonHeight": 59.265625,
+        "copyBottom": 274.3125,
+        "buttonTop": 443.140625,
+        "buttonBottom": 502.40625,
+        "copyLeft": 47.34375,
+        "copyRight": 272.640625,
+        "heroBottom": 518.40625,
+        "heroLeft": 6.59375,
+        "heroRight": 313.390625
+      }
+    },
+    {
+      "width": 390,
+      "dimension": {
+        "copyFont": 19.3075,
+        "buttonFont": 21.8396,
+        "buttonWidth": 316.515625,
+        "buttonHeight": 72.796875,
+        "copyBottom": 308.796875,
+        "buttonTop": 511.375,
+        "buttonBottom": 584.171875,
+        "copyLeft": 68.59375,
+        "copyRight": 321.390625,
+        "heroBottom": 600.171875,
+        "heroLeft": 6.59375,
+        "heroRight": 383.390625
+      }
+    },
+    {
+      "width": 1280,
+      "dimension": {
+        "copyFont": 28.8,
+        "buttonFont": 25.6,
+        "buttonWidth": 336,
+        "buttonHeight": 82.796875,
+        "copyBottom": 405.265625,
+        "buttonTop": 635.859375,
+        "buttonBottom": 718.65625,
+        "copyLeft": 451.390625,
+        "copyRight": 828.59375,
+        "heroBottom": 734.65625,
+        "heroLeft": 265,
+        "heroRight": 1015
+      }
+    }
+  ],
+  "homeAfterReview": [
+    {
+      "width": 320,
+      "copyClearance": 12.47,
+      "baseLayout": {
+        "hero": [
+          6.59,
+          7.39,
+          306.8,
+          384
+        ],
+        "brand": [
+          51.09,
+          49.63,
+          217.75,
+          159.89
+        ],
+        "controls": [
+          160.95,
+          16.59,
+          144.78,
+          44
+        ],
+        "chef": [
+          12.72,
+          192.14,
+          144.19,
+          180.06
+        ],
+        "photo": [
+          193.57,
+          226.99,
+          98.55,
+          98.55
+        ],
+        "start": [
+          53.56,
+          325.8,
+          212.86,
+          49.59
+        ],
+        "copyFont": 13.76,
+        "buttonFont": 17.12
+      },
+      "nowLayout": {
+        "hero": [
+          6.59,
+          7.39,
+          306.8,
+          384
+        ],
+        "brand": [
+          51.09,
+          49.63,
+          217.75,
+          159.89
+        ],
+        "controls": [
+          160.95,
+          16.59,
+          144.78,
+          44
+        ],
+        "chef": [
+          12.72,
+          192.14,
+          144.19,
+          180.06
+        ],
+        "photo": [
+          193.57,
+          226.99,
+          98.55,
+          98.55
+        ],
+        "start": [
+          31.13,
+          304.83,
+          257.73,
+          70.56
+        ],
+        "copyFont": 17.2,
+        "buttonFont": 21.169
+      }
+    },
+    {
+      "width": 360,
+      "copyClearance": 18.35,
+      "baseLayout": {
+        "hero": [
+          6.59,
+          7.39,
+          346.8,
+          424.8
+        ],
+        "brand": [
+          56.91,
+          54.11,
+          246.14,
+          180.73
+        ],
+        "controls": [
+          199.95,
+          17.58,
+          144.78,
+          44
+        ],
+        "chef": [
+          13.52,
+          207.41,
+          162.98,
+          203.55
+        ],
+        "photo": [
+          217.25,
+          247.33,
+          112.79,
+          112.79
+        ],
+        "start": [
+          73.56,
+          366.59,
+          212.86,
+          49.59
+        ],
+        "copyFont": 13.76,
+        "buttonFont": 17.12
+      },
+      "nowLayout": {
+        "hero": [
+          6.59,
+          7.39,
+          346.8,
+          424.8
+        ],
+        "brand": [
+          56.91,
+          54.11,
+          246.14,
+          180.73
+        ],
+        "controls": [
+          199.95,
+          17.58,
+          144.78,
+          44
+        ],
+        "chef": [
+          13.52,
+          207.41,
+          162.98,
+          203.55
+        ],
+        "photo": [
+          217.25,
+          247.33,
+          112.79,
+          112.79
+        ],
+        "start": [
+          34.33,
+          336.44,
+          291.33,
+          79.75
+        ],
+        "copyFont": 17.3398,
+        "buttonFont": 23.929
+      }
+    },
+    {
+      "width": 390,
+      "copyClearance": 26.9,
+      "baseLayout": {
+        "hero": [
+          6.59,
+          7.39,
+          376.8,
+          460.19
+        ],
+        "brand": [
+          61.25,
+          58,
+          267.44,
+          196.38
+        ],
+        "controls": [
+          229.2,
+          18.42,
+          144.78,
+          44
+        ],
+        "chef": [
+          14.13,
+          223.42,
+          177.09,
+          221.16
+        ],
+        "photo": [
+          235,
+          266.5,
+          123.46,
+          123.46
+        ],
+        "start": [
+          88.56,
+          401.98,
+          212.86,
+          49.59
+        ],
+        "copyFont": 13.76,
+        "buttonFont": 17.12
+      },
+      "nowLayout": {
+        "hero": [
+          6.59,
+          7.39,
+          376.8,
+          460.19
+        ],
+        "brand": [
+          61.25,
+          58,
+          267.44,
+          196.38
+        ],
+        "controls": [
+          229.2,
+          18.42,
+          144.78,
+          44
+        ],
+        "chef": [
+          14.13,
+          223.42,
+          177.09,
+          221.16
+        ],
+        "photo": [
+          235,
+          266.5,
+          123.46,
+          123.46
+        ],
+        "start": [
+          36.73,
+          368.78,
+          316.52,
+          82.8
+        ],
+        "copyFont": 18.8398,
+        "buttonFont": 25.6
+      }
+    },
+    {
+      "width": 430,
+      "copyClearance": 42.37,
+      "baseLayout": {
+        "hero": [
+          6.59,
+          7.39,
+          416.8,
+          507.39
+        ],
+        "brand": [
+          67.06,
+          63.2,
+          295.83,
+          217.22
+        ],
+        "controls": [
+          268.2,
+          19.56,
+          144.78,
+          44
+        ],
+        "chef": [
+          14.92,
+          244.78,
+          195.89,
+          244.64
+        ],
+        "photo": [
+          258.68,
+          292.09,
+          137.69,
+          137.69
+        ],
+        "start": [
+          108.56,
+          449.19,
+          212.86,
+          49.59
+        ],
+        "copyFont": 13.76,
+        "buttonFont": 17.12
+      },
+      "nowLayout": {
+        "hero": [
+          6.59,
+          7.39,
+          416.8,
+          507.39
+        ],
+        "brand": [
+          67.06,
+          63.2,
+          295.83,
+          217.22
+        ],
+        "controls": [
+          268.2,
+          19.56,
+          144.78,
+          44
+        ],
+        "chef": [
+          14.92,
+          244.78,
+          195.89,
+          244.64
+        ],
+        "photo": [
+          258.68,
+          292.09,
+          137.69,
+          137.69
+        ],
+        "start": [
+          46.98,
+          415.98,
+          336,
+          82.8
+        ],
+        "copyFont": 20.8398,
+        "buttonFont": 25.6
+      }
+    },
+    {
+      "width": 520,
+      "copyClearance": 5.57,
+      "baseLayout": {
+        "hero": [
+          6.59,
+          7.39,
+          506.8,
+          528
+        ],
+        "brand": [
+          80.11,
+          65.47,
+          359.72,
+          264.13
+        ],
+        "controls": [
+          355.95,
+          20.06,
+          144.78,
+          44
+        ],
+        "chef": [
+          16.72,
+          211.53,
+          238.19,
+          297.47
+        ],
+        "photo": [
+          311.98,
+          279.48,
+          169.72,
+          169.72
+        ],
+        "start": [
+          153.56,
+          469.8,
+          212.86,
+          49.59
+        ],
+        "copyFont": 13.76,
+        "buttonFont": 17.12
+      },
+      "nowLayout": {
+        "hero": [
+          6.59,
+          7.39,
+          506.8,
+          528
+        ],
+        "brand": [
+          80.11,
+          65.47,
+          359.72,
+          264.13
+        ],
+        "controls": [
+          355.95,
+          20.06,
+          144.78,
+          44
+        ],
+        "chef": [
+          16.72,
+          211.53,
+          238.19,
+          297.47
+        ],
+        "photo": [
+          311.98,
+          279.48,
+          169.72,
+          169.72
+        ],
+        "start": [
+          91.98,
+          436.59,
+          336,
+          82.8
+        ],
+        "copyFont": 23.04,
+        "buttonFont": 25.6
+      }
+    },
+    {
+      "width": 521,
+      "copyClearance": 30.29,
+      "baseLayout": {
+        "hero": [
+          17,
+          13.5,
+          487,
+          474.11
+        ],
+        "brand": [
+          123.36,
+          18.23,
+          274.27,
+          201.38
+        ],
+        "controls": [
+          345.59,
+          28.66,
+          144.78,
+          44
+        ],
+        "chef": [
+          36.47,
+          237.16,
+          189.92,
+          237.19
+        ],
+        "photo": [
+          337.27,
+          288.41,
+          143.53,
+          143.53
+        ],
+        "start": [
+          154.06,
+          416.42,
+          212.86,
+          55.19
+        ],
+        "copyFont": 13.76,
+        "buttonFont": 17.12
+      },
+      "nowLayout": {
+        "hero": [
+          17,
+          13.5,
+          487,
+          474.11
+        ],
+        "brand": [
+          123.36,
+          18.23,
+          274.27,
+          201.38
+        ],
+        "controls": [
+          345.59,
+          28.66,
+          144.78,
+          44
+        ],
+        "chef": [
+          36.47,
+          237.16,
+          189.92,
+          237.19
+        ],
+        "photo": [
+          337.27,
+          288.41,
+          143.53,
+          143.53
+        ],
+        "start": [
+          92.5,
+          388.81,
+          336,
+          82.8
+        ],
+        "copyFont": 24.35,
+        "buttonFont": 25.6
+      }
+    },
+    {
+      "width": 600,
+      "copyClearance": 48.85,
+      "baseLayout": {
+        "hero": [
+          17,
+          15.39,
+          566,
+          546
+        ],
+        "brand": [
+          140.61,
+          20.84,
+          318.77,
+          234.06
+        ],
+        "controls": [
+          422.38,
+          32.86,
+          144.78,
+          44
+        ],
+        "chef": [
+          39.63,
+          270.44,
+          220.73,
+          275.67
+        ],
+        "photo": [
+          387.76,
+          329.03,
+          169.75,
+          169.75
+        ],
+        "start": [
+          193.56,
+          490.2,
+          212.86,
+          55.19
+        ],
+        "copyFont": 14.999,
+        "buttonFont": 17.12
+      },
+      "nowLayout": {
+        "hero": [
+          17,
+          15.39,
+          566,
+          546
+        ],
+        "brand": [
+          140.61,
+          20.84,
+          318.77,
+          234.06
+        ],
+        "controls": [
+          422.38,
+          32.86,
+          144.78,
+          44
+        ],
+        "chef": [
+          39.63,
+          270.44,
+          220.73,
+          275.67
+        ],
+        "photo": [
+          387.76,
+          329.03,
+          169.75,
+          169.75
+        ],
+        "start": [
+          132,
+          462.59,
+          336,
+          82.8
+        ],
+        "copyFont": 28.3,
+        "buttonFont": 25.6
+      }
+    },
+    {
+      "width": 720,
+      "copyClearance": 47.16,
+      "baseLayout": {
+        "hero": [
+          17,
+          18.27,
+          686,
+          560
+        ],
+        "brand": [
+          166.81,
+          23.86,
+          386.34,
+          283.67
+        ],
+        "controls": [
+          539.02,
+          36.17,
+          144.78,
+          44
+        ],
+        "chef": [
+          44.44,
+          228.48,
+          267.53,
+          334.11
+        ],
+        "photo": [
+          464.43,
+          307.42,
+          209.62,
+          209.62
+        ],
+        "start": [
+          253.56,
+          507.08,
+          212.86,
+          55.19
+        ],
+        "copyFont": 18.179,
+        "buttonFont": 17.12
+      },
+      "nowLayout": {
+        "hero": [
+          17,
+          18.27,
+          686,
+          560
+        ],
+        "brand": [
+          166.81,
+          23.86,
+          386.34,
+          283.67
+        ],
+        "controls": [
+          539.02,
+          36.17,
+          144.78,
+          44
+        ],
+        "chef": [
+          44.44,
+          228.48,
+          267.53,
+          334.11
+        ],
+        "photo": [
+          464.43,
+          307.42,
+          209.62,
+          209.62
+        ],
+        "start": [
+          192,
+          479.47,
+          336,
+          82.8
+        ],
+        "copyFont": 28.8,
+        "buttonFont": 25.6
+      }
+    },
+    {
+      "width": 721,
+      "copyClearance": 62.56,
+      "baseLayout": {
+        "hero": [
+          17,
+          18.3,
+          687,
+          576
+        ],
+        "brand": [
+          167.03,
+          24.05,
+          386.91,
+          284.09
+        ],
+        "controls": [
+          539.98,
+          36.72,
+          144.78,
+          44
+        ],
+        "chef": [
+          44.47,
+          243.58,
+          267.92,
+          334.59
+        ],
+        "photo": [
+          465.06,
+          321.14,
+          209.95,
+          209.95
+        ],
+        "start": [
+          254.06,
+          523.11,
+          212.86,
+          55.19
+        ],
+        "copyFont": 18.2055,
+        "buttonFont": 17.12
+      },
+      "nowLayout": {
+        "hero": [
+          17,
+          18.3,
+          687,
+          576
+        ],
+        "brand": [
+          167.03,
+          24.05,
+          386.91,
+          284.09
+        ],
+        "controls": [
+          539.98,
+          36.72,
+          144.78,
+          44
+        ],
+        "chef": [
+          44.47,
+          243.58,
+          267.92,
+          334.59
+        ],
+        "photo": [
+          465.06,
+          321.14,
+          209.95,
+          209.95
+        ],
+        "start": [
+          192.5,
+          495.5,
+          336,
+          82.8
+        ],
+        "copyFont": 28.8,
+        "buttonFont": 25.6
+      }
+    },
+    {
+      "width": 900,
+      "copyClearance": 52.13,
+      "baseLayout": {
+        "hero": [
+          75,
+          22.59,
+          750,
+          576
+        ],
+        "brand": [
+          250,
+          28.34,
+          400,
+          293.7
+        ],
+        "controls": [
+          659.22,
+          41.02,
+          144.78,
+          44
+        ],
+        "chef": [
+          105,
+          217.17,
+          292.5,
+          365.3
+        ],
+        "photo": [
+          563.31,
+          306.16,
+          230.87,
+          230.87
+        ],
+        "start": [
+          343.56,
+          527.41,
+          212.86,
+          55.19
+        ],
+        "copyFont": 19.2,
+        "buttonFont": 17.12
+      },
+      "nowLayout": {
+        "hero": [
+          75,
+          22.59,
+          750,
+          576
+        ],
+        "brand": [
+          250,
+          28.34,
+          400,
+          293.7
+        ],
+        "controls": [
+          659.22,
+          41.02,
+          144.78,
+          44
+        ],
+        "chef": [
+          105,
+          217.17,
+          292.5,
+          365.3
+        ],
+        "photo": [
+          563.31,
+          306.16,
+          230.87,
+          230.87
+        ],
+        "start": [
+          282,
+          499.8,
+          336,
+          82.8
+        ],
+        "copyFont": 28.8,
+        "buttonFont": 25.6
+      }
+    },
+    {
+      "width": 1280,
+      "copyClearance": 52.12,
+      "baseLayout": {
+        "hero": [
+          265,
+          31.72,
+          750,
+          576
+        ],
+        "brand": [
+          440,
+          37.47,
+          400,
+          293.7
+        ],
+        "controls": [
+          849.22,
+          50.14,
+          144.78,
+          44
+        ],
+        "chef": [
+          295,
+          226.3,
+          292.5,
+          365.3
+        ],
+        "photo": [
+          753.31,
+          315.28,
+          230.87,
+          230.87
+        ],
+        "start": [
+          533.56,
+          536.53,
+          212.86,
+          55.19
+        ],
+        "copyFont": 19.2,
+        "buttonFont": 17.12
+      },
+      "nowLayout": {
+        "hero": [
+          265,
+          31.72,
+          750,
+          576
+        ],
+        "brand": [
+          440,
+          37.47,
+          400,
+          293.7
+        ],
+        "controls": [
+          849.22,
+          50.14,
+          144.78,
+          44
+        ],
+        "chef": [
+          295,
+          226.3,
+          292.5,
+          365.3
+        ],
+        "photo": [
+          753.31,
+          315.28,
+          230.87,
+          230.87
+        ],
+        "start": [
+          472,
+          508.92,
+          336,
+          82.8
+        ],
+        "copyFont": 28.8,
+        "buttonFont": 25.6
+      }
+    }
+  ],
+  "archiveRemeasurement": {
+    "revision": "45f7c5e09a788c4474920368fea52582b0ccc676",
+    "tree": "3e48f0338425bde6442e0eb06a632c62063f89c7",
+    "dateKst": "2026-12-01",
+    "command": "pnpm build && pnpm start --hostname 127.0.0.1 --port 3027",
+    "browser": "Chromium via Playwright, macOS",
+    "viewportWidths": [
+      390,
+      1280
+    ],
+    "viewportHeight": 900,
+    "procedure": [
+      "Open /records in a fresh browser context. Open the last published date and wait until the dialog's entry animation finishes. Intercept GET /api/puzzles/archive/* and its fixture image independently.",
+      "Capture getBoundingClientRect() of the dialog heading and its dish frame while the archive response is blocked.",
+      "Release the API and return either a locked response (with 20 eligible or zero rank rows) or a revealed response with title, ingredient labels, 20 rank rows and /qa/archive.webp. Hold the image in the revealed case until the pending skeleton is visible. Capture both rectangles again.",
+      "Serve public/foodle-art/guide-observe.webp as the revealed fixture and wait for naturalWidth > 0. Capture both rectangles again. In locked cases verify zero image requests. For populated ranks scroll to the 20th row. Close the modal and verify the date has focus.",
+      "Report [x, y, width, height] in CSS pixels, rounded to two decimals, for each phase. Use one clean context for each combination."
+    ],
+    "results": [
+      {
+        "width": 390,
+        "access": "locked",
+        "pending": {
+          "heading": [
+            24.49,
+            143.69,
+            301.02,
+            44
+          ],
+          "photo": [
+            35.88,
+            211.23,
+            303.23,
+            151.61
+          ]
+        },
+        "dataReady": {
+          "heading": [
+            24.49,
+            143.69,
+            301.02,
+            44
+          ],
+          "photo": [
+            35.88,
+            211.23,
+            303.23,
+            151.61
+          ],
+          "imageLoaded": false
+        },
+        "loaded": {
+          "heading": [
+            24.49,
+            143.69,
+            301.02,
+            44
+          ],
+          "photo": [
+            35.88,
+            211.23,
+            303.23,
+            151.61
+          ],
+          "imageLoaded": false
+        },
+        "scroll": {
+          "top": 351,
+          "height": 556,
+          "contentHeight": 907
+        },
+        "focusReturned": true,
+        "requests": 0
+      },
+      {
+        "width": 390,
+        "access": "locked-empty",
+        "pending": {
+          "heading": [
+            24.49,
+            143.69,
+            301.02,
+            44
+          ],
+          "photo": [
+            35.88,
+            211.23,
+            303.23,
+            151.61
+          ]
+        },
+        "dataReady": {
+          "heading": [
+            24.49,
+            143.69,
+            301.02,
+            44
+          ],
+          "photo": [
+            35.88,
+            211.23,
+            303.23,
+            151.61
+          ],
+          "imageLoaded": false
+        },
+        "loaded": {
+          "heading": [
+            24.49,
+            143.69,
+            301.02,
+            44
+          ],
+          "photo": [
+            35.88,
+            211.23,
+            303.23,
+            151.61
+          ],
+          "imageLoaded": false
+        },
+        "scroll": null,
+        "focusReturned": true,
+        "requests": 0
+      },
+      {
+        "width": 390,
+        "access": "revealed",
+        "pending": {
+          "heading": [
+            24.49,
+            143.69,
+            301.02,
+            44
+          ],
+          "photo": [
+            35.88,
+            211.23,
+            303.23,
+            151.61
+          ]
+        },
+        "dataReady": {
+          "heading": [
+            24.49,
+            143.69,
+            301.02,
+            44
+          ],
+          "photo": [
+            35.88,
+            211.23,
+            303.23,
+            151.61
+          ],
+          "imageLoaded": false
+        },
+        "loaded": {
+          "heading": [
+            24.49,
+            143.69,
+            301.02,
+            44
+          ],
+          "photo": [
+            35.88,
+            211.23,
+            303.23,
+            151.61
+          ],
+          "imageLoaded": true
+        },
+        "scroll": {
+          "top": 419,
+          "height": 556,
+          "contentHeight": 975
+        },
+        "focusReturned": true,
+        "requests": 1
+      },
+      {
+        "width": 1280,
+        "access": "locked",
+        "pending": {
+          "heading": [
+            368.08,
+            154.08,
+            503.84,
+            44
+          ],
+          "photo": [
+            379.47,
+            221.63,
+            506.06,
+            224
+          ]
+        },
+        "dataReady": {
+          "heading": [
+            368.08,
+            154.08,
+            503.84,
+            44
+          ],
+          "photo": [
+            379.47,
+            221.63,
+            506.06,
+            224
+          ],
+          "imageLoaded": false
+        },
+        "loaded": {
+          "heading": [
+            368.08,
+            154.08,
+            503.84,
+            44
+          ],
+          "photo": [
+            379.47,
+            221.63,
+            506.06,
+            224
+          ],
+          "imageLoaded": false
+        },
+        "scroll": {
+          "top": 512,
+          "height": 536,
+          "contentHeight": 1048
+        },
+        "focusReturned": true,
+        "requests": 0
+      },
+      {
+        "width": 1280,
+        "access": "locked-empty",
+        "pending": {
+          "heading": [
+            368.08,
+            154.08,
+            503.84,
+            44
+          ],
+          "photo": [
+            379.47,
+            221.63,
+            506.06,
+            224
+          ]
+        },
+        "dataReady": {
+          "heading": [
+            368.08,
+            154.08,
+            503.84,
+            44
+          ],
+          "photo": [
+            379.47,
+            221.63,
+            506.06,
+            224
+          ],
+          "imageLoaded": false
+        },
+        "loaded": {
+          "heading": [
+            368.08,
+            154.08,
+            503.84,
+            44
+          ],
+          "photo": [
+            379.47,
+            221.63,
+            506.06,
+            224
+          ],
+          "imageLoaded": false
+        },
+        "scroll": null,
+        "focusReturned": true,
+        "requests": 0
+      },
+      {
+        "width": 1280,
+        "access": "revealed",
+        "pending": {
+          "heading": [
+            368.08,
+            154.08,
+            503.84,
+            44
+          ],
+          "photo": [
+            379.47,
+            221.63,
+            506.06,
+            224
+          ]
+        },
+        "dataReady": {
+          "heading": [
+            368.08,
+            154.08,
+            503.84,
+            44
+          ],
+          "photo": [
+            379.47,
+            221.63,
+            506.06,
+            224
+          ],
+          "imageLoaded": false
+        },
+        "loaded": {
+          "heading": [
+            368.08,
+            154.08,
+            503.84,
+            44
+          ],
+          "photo": [
+            379.47,
+            221.63,
+            506.06,
+            224
+          ],
+          "imageLoaded": true
+        },
+        "scroll": {
+          "top": 579,
+          "height": 536,
+          "contentHeight": 1115
+        },
+        "focusReturned": true,
+        "requests": 1
+      }
+    ]
+  }
+}

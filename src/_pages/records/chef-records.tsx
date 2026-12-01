@@ -7,12 +7,19 @@ import {
 } from "reicon-react";
 import { useEffect, useRef, useState } from "react";
 
+import { LEADERBOARD_NICKNAME_LIMIT, readLeaderboardNickname } from "@/entities/puzzle";
 import { useArchiveRefresh } from "@/features/browse-puzzle-archive";
 import { recordStats, useChefHistory } from "@/features/chef-history";
+import { cn } from "@/shared/lib/utils";
 import { Card } from "@/shared/ui/card";
 import { FoodleButton } from "@/shared/ui/foodle-button";
+import {
+  archiveRetryClassName, foodleLoadingRegionClassName, foodlePageClassName, foodleShellClassName,
+  journalBodyClassName, journalCardClassName, journalPageClassName, journalTitleClassName,
+} from "@/shared/ui/foodle-layout";
 import { ScoreMark } from "@/shared/ui/score-mark";
 import { Skeleton } from "@/shared/ui/skeleton";
+import { Spinner } from "@/shared/ui/spinner";
 import { HistoryHeader } from "@/widgets/foodle-navigation";
 
 import { ArchiveDialog } from "./archive-dialog";
@@ -20,6 +27,27 @@ import { ArchiveDialog } from "./archive-dialog";
 const monthLabel = new Intl.DateTimeFormat("ko-KR", { timeZone: "UTC", year: "numeric", month: "long" });
 const dateLabel = new Intl.DateTimeFormat("ko-KR", { timeZone: "UTC", dateStyle: "long" });
 const percent = new Intl.NumberFormat("ko-KR", { style: "percent", maximumFractionDigits: 1 });
+const panelHeadingClassName = "flex items-center gap-[.4rem] font-brand text-[clamp(.94rem,2.65vw,1.15rem)]/[1.25] font-extrabold [&>svg]:size-[1.4rem] [&>svg]:flex-none [&>svg]:text-[#963e2c]";
+const calendarHeading = <h2 id="calendar-title" className={panelHeadingClassName}><CalendarDays weight="Filled" aria-hidden="true" /> 연속 성공 달력</h2>;
+const emptyCalendarDates: ReadonlyMap<string, "success" | "failure"> = new Map();
+const streakPrompt = "오늘의 요리로 연속 성공에 도전해 보세요!";
+
+const calendarDayClassName = [
+  "foodle-calendar-day grid content-center justify-items-center rounded-[.55rem] border border-transparent text-[.92rem]/[1.15] font-[750]",
+  "data-[outcome=success]:[--foodle-button-surface:#fff0ab] data-[outcome=success]:text-[#653910]",
+  "data-[outcome=failure]:[--foodle-button-surface:#f9dfda] data-[outcome=failure]:text-[#943328]",
+  "aria-[current=date]:border-[#603226] aria-[current=date]:[box-shadow:inset_0_0_0_1px_#603226]",
+].join(" ");
+
+const metricLoadingClassName = "inline-block h-[.72em] align-middle";
+const progressTrackClassName = "block h-[.95rem] w-full appearance-none overflow-hidden rounded-[999px] bg-[#f0e0d1] text-[#c76518] [border:0]";
+const progressBarClassName = cn(
+  progressTrackClassName,
+  "[background:#f0e0d1]",
+  "[&::-webkit-progress-bar]:rounded-[999px] [&::-webkit-progress-bar]:[background:#f0e0d1]",
+  "[&::-webkit-progress-value]:rounded-[999px] [&::-webkit-progress-value]:[background:linear-gradient(#ffa948,#d77721)]",
+  "[&::-moz-progress-bar]:rounded-[999px] [&::-moz-progress-bar]:[background:linear-gradient(#ffa948,#d77721)]",
+);
 
 function offsetMonth(month: string, offset: number) {
   const date = new Date(month + "-01T00:00:00Z");
@@ -27,12 +55,13 @@ function offsetMonth(month: string, offset: number) {
   return date.toISOString().slice(0, 7);
 }
 
-function SuccessCalendar({ dates, today, publishedDates, retry, loading }: {
-  dates: Map<string, "success" | "failure">;
+function SuccessCalendar({ dates, today, publishedDates, retry, refreshing, initializing }: {
+  dates: ReadonlyMap<string, "success" | "failure">;
   today: string;
   publishedDates: string[] | null;
   retry: () => void;
-  loading: boolean;
+  refreshing: boolean;
+  initializing: boolean;
 }) {
   const [view, setView] = useState<string>();
   const [selection, setSelection] = useState<{ date: string; visit: number }>();
@@ -50,23 +79,27 @@ function SuccessCalendar({ dates, today, publishedDates, retry, loading }: {
   const weeks = Math.ceil((days + firstDay) / 7);
 
   return (
-    <Card className="foodle-journal-card foodle-calendar">
-      <section aria-labelledby="calendar-title">
-        <div className="foodle-calendar-header">
-          <h2 id="calendar-title"><CalendarDays weight="Filled" aria-hidden="true" /> 연속 성공 달력</h2>
-          <div className="foodle-calendar-switch">
+    <Card className={journalCardClassName}>
+      <section className="relative flex-1" aria-labelledby="calendar-title">
+        <div className="flex flex-wrap items-center justify-between gap-[.45rem]">
+          {calendarHeading}
+          <div className={cn("flex items-center gap-[.38rem]", initializing && "invisible")} inert={initializing}>
             <FoodleButton appearance="icon" aria-label="이전 달" onClick={() => setView(offsetMonth(month, -1))}>
               <ChevronLeft weight="Filled" aria-hidden="true" />
             </FoodleButton>
-            <p aria-live="polite">{caption}</p>
+            <p className="font-extrabold" aria-live="polite">{caption}</p>
             <FoodleButton appearance="icon" aria-label="다음 달" disabled={month >= currentMonth} onClick={() => setView(offsetMonth(month, 1))}>
               <ChevronRight weight="Filled" aria-hidden="true" />
             </FoodleButton>
           </div>
         </div>
-        <table aria-label={caption + " 연속 성공 달력"}>
+        <table
+          className={cn("mt-[.4rem] w-full table-fixed border-separate border-spacing-[.2rem] text-center", initializing && "invisible")}
+          aria-label={caption + " 연속 성공 달력"}
+          inert={initializing}
+        >
           <thead>
-            <tr>{["일", "월", "화", "수", "목", "금", "토"].map((day) => <th key={day} scope="col">{day}</th>)}</tr>
+            <tr>{["일", "월", "화", "수", "목", "금", "토"].map((day) => <th className="pb-[.22rem] text-[.85rem]" key={day} scope="col">{day}</th>)}</tr>
           </thead>
           <tbody>
             {Array.from({ length: weeks }, (_, week) => (
@@ -80,8 +113,8 @@ function SuccessCalendar({ dates, today, publishedDates, retry, loading }: {
                   const markers = (
                     <>
                       {outcome && <span className="sr-only">일 {statusLabel}</span>}
-                      {outcome === "success" && <Star weight="Filled" aria-hidden="true" />}
-                      {outcome === "failure" && <ScoreMark correct={false} />}
+                      {outcome === "success" && <Star className="foodle-star-glow size-[.95rem]" weight="Filled" aria-hidden="true" />}
+                      {outcome === "failure" && <ScoreMark correct={false} size="small" />}
                     </>
                   );
                   const current = date === today ? "date" : undefined;
@@ -89,7 +122,9 @@ function SuccessCalendar({ dates, today, publishedDates, retry, loading }: {
                     <td key={column}>
                       {date <= today && published.has(date) ? (
                         <FoodleButton
-                          appearance="day" className="foodle-calendar-day"
+                          appearance="day"
+                          // Reserve the date line, marker, gap, padding and borders even when there is no outcome.
+                          className={cn(calendarDayClassName, "min-h-[max(2.5rem,calc(1lh+.95rem+.1rem+.32rem+2px))] data-[outcome=success]:[&>svg]:size-[.95rem]")}
                           aria-haspopup="dialog"
                           aria-current={current}
                           aria-label={`${dateLabel.format(new Date(date + "T00:00:00Z"))}${outcome ? ", " + statusLabel : ""} 요리와 순위 보기`}
@@ -104,7 +139,7 @@ function SuccessCalendar({ dates, today, publishedDates, retry, loading }: {
                           {markers}
                         </FoodleButton>
                       ) : (
-                        <time dateTime={date} className="foodle-calendar-day" aria-current={current} data-outcome={outcome} data-future={date > today}>
+                        <time dateTime={date} className={cn(calendarDayClassName, "min-h-9 [background:var(--foodle-button-surface,transparent)] data-[future=true]:not-data-outcome:text-(--lm-color-foreground-muted)")} aria-current={current} data-outcome={outcome} data-future={date > today}>
                           {day}
                           {markers}
                         </time>
@@ -117,12 +152,17 @@ function SuccessCalendar({ dates, today, publishedDates, retry, loading }: {
           </tbody>
         </table>
         {publishedDates === null && (
-          <div className="foodle-archive-retry">
+          <div className={cn(archiveRetryClassName, initializing && "invisible")} inert={initializing}>
             <p role="status">공개 요리 날짜를 불러오지 못했어요.</p>
-            <FoodleButton appearance="cream" aria-disabled={loading || undefined}
-              aria-busy={loading || undefined} onClick={() => { if (!loading) retry(); }}>
+            <FoodleButton appearance="cream" aria-disabled={refreshing || undefined}
+              aria-busy={refreshing || undefined} onClick={() => { if (!refreshing) retry(); }}>
               <Refresh weight="Filled" aria-hidden="true" /> 공개 날짜 다시 불러오기
             </FoodleButton>
+          </div>
+        )}
+        {initializing && (
+          <div className={cn(foodleLoadingRegionClassName, "absolute inset-0")}>
+            <Spinner label="셰프 기록을 불러오는 중이에요." size="lg" />
           </div>
         )}
       </section>
@@ -140,54 +180,86 @@ function SuccessCalendar({ dates, today, publishedDates, retry, loading }: {
   );
 }
 
-function RecordsContent({ history, publishedDates, retry, loading }: {
-  history: NonNullable<ReturnType<typeof useChefHistory>>;
+function RecordsContent({ history, nickname, publishedDates, snapshotDate, retry, refreshing }: {
+  history: ReturnType<typeof useChefHistory>;
+  nickname: string | null;
   publishedDates: string[] | null;
+  snapshotDate: string;
   retry: () => void;
-  loading: boolean;
+  refreshing: boolean;
 }) {
-  const { today, legacyClears, records } = history;
-  const { dates, total, wins, distribution, current, best, averageAttempts, successRate } = recordStats(records, legacyClears, today);
+  const stats = history && recordStats(history.records, history.legacyClears, history.today);
+  const distribution = stats?.distribution ?? [undefined, undefined, undefined];
+  const wins = stats?.wins;
   const metrics = [
-    { label: "총 플레이", value: total + "회", Icon: Chart },
-    { label: "성공 횟수", value: wins + "회", Icon: CupTrophy },
-    { label: "성공률", value: percent.format(successRate), Icon: Bullseye },
-    { label: "평균 시도", value: averageAttempts === null ? "—" : averageAttempts.toFixed(1) + "회", Icon: Star },
+    { label: "총 플레이", value: stats && stats.total + "회", Icon: Chart },
+    { label: "성공 횟수", value: stats && stats.wins + "회", Icon: CupTrophy },
+    { label: "성공률", value: stats && percent.format(stats.successRate), Icon: Bullseye },
+    { label: "평균 시도", value: stats && (stats.averageAttempts === null ? "—" : stats.averageAttempts.toFixed(1) + "회"), Icon: Star },
   ];
 
   return (
     <>
-      <section className="foodle-records-cheer" aria-label="현재 연속 성공">
-        <Image src="/foodle-art/chef-cheer.webp" width={400} height={362} alt="" priority />
-        <p><strong>푸들 셰프님!</strong><br />{current ? `${current}일 연속 요리 성공 중이에요!` : "오늘의 요리로 연속 성공에 도전해 보세요!"}</p>
+      <section className="grid grid-cols-[clamp(4.2rem,17vw,8.5rem)_minmax(0,1fr)] items-center gap-[clamp(.3rem,2vw,1rem)]" aria-label="현재 연속 성공">
+        <Image className="h-auto w-full" src="/foodle-art/chef-cheer.webp" width={400} height={362} alt="" priority />
+        <p className="grid rounded-[1.35rem_1.35rem_1.35rem_.35rem] border border-(--foodle-line) bg-(--foodle-cream) p-[clamp(.55rem,2vw,1rem)] wrap-anywhere text-[clamp(.83rem,2.6vw,1.3rem)]/[1.35] font-[750] [box-shadow:0_.16rem_.25rem_#a3623121]">
+          {/* Size the greeting for a full-width nickname and the longer streak message. */}
+          <span className="invisible [grid-area:1/1]" aria-hidden="true">
+            <strong>{"가".repeat(LEADERBOARD_NICKNAME_LIMIT)} 셰프님!</strong><br />{streakPrompt}
+          </span>
+          <span className="[grid-area:1/1]">
+            <strong>{nickname ? `${nickname} 셰프님!` : "셰프님!"}</strong>
+            {stats && <><br />{stats.current ? `${stats.current}일 연속 요리 성공 중이에요!` : streakPrompt}</>}
+          </span>
+        </p>
       </section>
 
-      <dl className="foodle-record-metrics">
+      <dl className="m-0 grid grid-cols-4 gap-[.55rem] [@media(max-width:560px)]:grid-cols-2">
         {metrics.map(({ label, value, Icon }) => (
-          <Card key={label} className="foodle-journal-card foodle-record-metric">
-            <Icon weight="Filled" aria-hidden="true" />
-            <div><dt>{label}</dt><dd>{value}</dd></div>
+          <Card key={label} className={cn(journalCardClassName, "flex-row items-center justify-center gap-[.55rem] [@media(max-width:560px)]:justify-start [@media(max-width:560px)]:pl-[.8rem]")}>
+            <Icon className="h-auto w-[clamp(1.45rem,5vw,2.65rem)] flex-none text-[#c85036] [div:nth-child(even)>&]:text-[#bf6b0e]" weight="Filled" aria-hidden="true" />
+            <div>
+              <dt className="text-[clamp(.73rem,1.9vw,.95rem)]/[1.15] font-[750]">{label}</dt>
+              <dd className="font-brand text-[clamp(1.1rem,3.5vw,1.62rem)] font-[850]">{value ?? <Skeleton as="span" className={cn(metricLoadingClassName, "w-[3.2ch]")} aria-hidden="true" />}</dd>
+            </div>
           </Card>
         ))}
       </dl>
 
-      <div className="foodle-record-panels">
-        <SuccessCalendar dates={dates} today={today} publishedDates={publishedDates} retry={retry} loading={loading} />
-        <Card className="foodle-journal-card foodle-distribution">
+      <div className="grid grid-cols-[minmax(0,1.28fr)_minmax(0,1fr)] items-stretch gap-[.85rem] [@media(max-width:560px)]:grid-cols-1 [@media(max-width:560px)]:gap-[.65rem]">
+        <SuccessCalendar
+          dates={stats?.dates ?? emptyCalendarDates}
+          today={history?.today ?? snapshotDate}
+          publishedDates={publishedDates}
+          retry={retry}
+          refreshing={refreshing}
+          initializing={!history}
+        />
+        <Card className={journalCardClassName}>
           <section aria-labelledby="distribution-title">
-            <h2 id="distribution-title"><Chart weight="Filled" aria-hidden="true" /> <span>시도 횟수 분포 <small>(성공 기준)</small></span></h2>
-            <ul>
+            <h2 id="distribution-title" className={panelHeadingClassName}><Chart weight="Filled" aria-hidden="true" /> <span>시도 횟수 분포 <small className="font-sans text-[.82em] font-[650]">(성공 기준)</small></span></h2>
+            <ul className="mt-[1.1rem] grid gap-3">
               {distribution.map((count, index) => (
-                <li key={index}>
+                <li className="grid grid-cols-[auto_minmax(1.25rem,1fr)_minmax(5.1rem,auto)] items-center gap-2 font-[750]" key={index}>
                   <span>{index + 1}회</span>
-                  <progress aria-label={(index + 1) + "회차 성공 비율"} value={count} max={wins || 1} />
-                  <span>{percent.format(wins ? count / wins : 0)} ({count}회)</span>
+                  {count === undefined ? (
+                    <Skeleton className={progressTrackClassName} aria-hidden="true" />
+                  ) : (
+                    <progress className={progressBarClassName} aria-label={(index + 1) + "회차 성공 비율"} value={count} max={wins || 1} />
+                  )}
+                  <span className="text-right whitespace-nowrap">
+                    {count === undefined
+                      ? <Skeleton as="span" className={cn(metricLoadingClassName, "w-[4.5rem]")} aria-hidden="true" />
+                      : `${percent.format(wins ? count / wins : 0)} (${count}회)`}
+                  </span>
                 </li>
               ))}
             </ul>
           </section>
         </Card>
-        <p className="foodle-best-streak"><Star weight="Filled" aria-hidden="true" /> 최고 연속 성공 기록 <strong>{best}일</strong></p>
+        <p className="flex h-auto min-h-12 items-center justify-center gap-[.46rem] rounded-[999px] bg-[#ffe8c9] px-3 py-[.65rem] text-center font-extrabold">
+          <Star className="foodle-star-glow size-[1.35rem] flex-none" weight="Filled" aria-hidden="true" /> 최고 연속 성공 기록 {stats && <strong>{stats.best}일</strong>}
+        </p>
         <FoodleButton appearance="cream" asChild>
           <Link href="/cookbook">
             <BookOpen weight="Filled" aria-hidden="true" /> 나의 요리 도감 보기 <ChevronRight weight="Filled" aria-hidden="true" />
@@ -203,22 +275,24 @@ export function ChefRecords({ publishedDates, snapshotDate }: {
   snapshotDate: string;
 }) {
   const history = useChefHistory();
+  const [nickname, setNickname] = useState<string | null>(null);
   const { loading, refresh } = useArchiveRefresh(snapshotDate, history?.today);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
+    setNickname(readLeaderboardNickname());
     if (document.activeElement === document.body) heading.current?.focus({ preventScroll: true });
   }, []);
 
   return (
-    <div className="foodle-shell">
-      <div className="foodle-page foodle-journal">
+    <div className={foodleShellClassName}>
+      <div className={cn(foodlePageClassName, journalPageClassName)}>
         <HistoryHeader current="records">
-          <h1 id="records-title" ref={heading} tabIndex={-1} className="foodle-page-title">
+          <h1 id="records-title" ref={heading} tabIndex={-1} className={journalTitleClassName}>
             <ChefHat weight="Filled" aria-hidden="true" /> 나의 셰프 기록
           </h1>
         </HistoryHeader>
-        <main className="foodle-journal-body" aria-labelledby="records-title">
-          {history ? <RecordsContent history={history} publishedDates={publishedDates} retry={refresh} loading={loading} /> : <Skeleton className="foodle-journal-loading" aria-label="기록을 불러오는 중" role="status" />}
+        <main className={journalBodyClassName} aria-labelledby="records-title">
+          <RecordsContent history={history} nickname={nickname} publishedDates={publishedDates} snapshotDate={snapshotDate} retry={refresh} refreshing={loading} />
         </main>
       </div>
     </div>

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
 import "@/_app/styles/globals.css";
+import { FoodleRouteProvider } from "@/_pages/play";
 
 export const metadata: Metadata = {
   title: "Foodle",
@@ -11,7 +12,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
     <html lang="ko">
-      <body>{children}</body>
+      <body><FoodleRouteProvider>{children}</FoodleRouteProvider></body>
     </html>
   );
 }

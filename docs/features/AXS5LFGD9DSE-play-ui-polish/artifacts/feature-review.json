@@ -1,0 +1,22 @@
+{
+  "executor": "subagent",
+  "reviewer": "01a22fe1-c155-79f1-9328-ee17c14c31e9",
+  "reviewRound": 1,
+  "decision": "changes_requested",
+  "baseSha": "5a56fd0c6e1d4f5777049be7537d037ed89cf34b",
+  "targetSha": "3f28093bd91d1594317be079e7be72ba66070015",
+  "targetTree": "1c55117d7083f5af5d95c16062bd1a8e3ead8a16",
+  "findings": [
+    {
+      "severity": "P2",
+      "description": "지연된 문제 API에서 개인정보 모달을 열면 응답 완료 시 헤더가 교체되어 열린 창이 닫히고 초점이 body로 이동한다. Chromium에서 재현됐다."
+    }
+  ],
+  "checked": [
+    "온보딩과 도움말 문구·강조·390px 줄바꿈",
+    "순위 패널 전체 폭과 키보드, 복사 및 초점 복귀",
+    "요리 사진 사용처, 지연·캐시·404·동작 줄이기·화면 밖·접근성",
+    "미게시·실패·완료 복원, 셰프 기록, 순위·달력·조리 상태",
+    "테스트 199개, 빌드, 변경 범위와 디자인 시스템"
+  ]
+}

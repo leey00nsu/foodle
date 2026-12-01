@@ -40,7 +40,7 @@ function DialogOverlay({
   return (
     <DialogPrimitive.Backdrop ref={ref}
       data-slot="dialog-overlay"
-      className={(state) => cn("bg-foreground/50 fixed inset-0 isolate z-50", (typeof className === "function" ? className(state) : className))}
+      className={(state) => cn("fixed inset-0 isolate z-50 bg-[#311b14b0] [backdrop-filter:blur(3px)]", (typeof className === "function" ? className(state) : className))}
       {...props}
     />
   )
@@ -51,9 +51,11 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  variant = "default",
   ...props
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean
+  variant?: "default" | "foodle"
 }) {
   const complete = React.useContext(ExitContext);
   const [popup, setPopup] = React.useState<HTMLDivElement | null>(null);
@@ -65,7 +67,13 @@ function DialogContent({
       <DialogPrimitive.Popup ref={ref}
         data-slot="dialog-content"
         className={(state) => cn(
-          "bg-popover text-popover-foreground grid max-w-lg gap-4 rounded-xl border border-border p-6 text-sm shadow-lg fixed top-1/2 left-1/2 z-50 w-[calc(100%-2rem)] max-h-[calc(100dvh-2rem)] overflow-y-auto -translate-x-1/2 -translate-y-1/2 outline-none",
+          "fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto text-sm outline-none",
+          variant === "foodle" ? [
+            "foodle-dialog gap-[.76rem] rounded-[1.49rem] border-2 border-[#fff9ee] p-[clamp(.72rem,3vw,1.38rem)] text-[#49291f]",
+            "bg-[radial-gradient(ellipse_at_26%_14%,#fffdf7_0,#fff4e7_80%)]",
+            "[box-shadow:0_1.16rem_2.8rem_#341d16a6,0_.15rem_.5rem_#2f1d1b53,inset_0_0_.9rem_#edcaa334]",
+            "[&_.foodle-result-close]:absolute [&_.foodle-result-close]:z-3 [&_.foodle-result-close]:top-[.48rem] [&_.foodle-result-close]:right-[.44rem]",
+          ] : "gap-4 rounded-xl border border-border bg-popover p-6 text-popover-foreground shadow-lg",
           (typeof className === "function" ? className(state) : className)
         )}
         {...props}
@@ -128,11 +136,19 @@ function DialogFooter({
   )
 }
 
-function DialogTitle({ className, ...props }: DialogPrimitive.Title.Props) {
+function DialogTitle({ className, variant = "default", ...props }: DialogPrimitive.Title.Props & {
+  variant?: "default" | "foodle"
+}) {
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={(state) => cn("text-base leading-none font-medium", (typeof className === "function" ? className(state) : className))}
+      className={(state) => cn(
+        "font-medium",
+        variant === "foodle"
+          ? "foodle-dialog-title m-0 mb-[.36rem] font-brand text-[clamp(1.31rem,4.8vw,2.15rem)]/[1.2] text-[#572c22]"
+          : "text-base leading-none",
+        typeof className === "function" ? className(state) : className,
+      )}
       {...props}
     />
   )

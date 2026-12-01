@@ -35,6 +35,8 @@ type Screen =
   | { status: "error" | "unavailable"; date: string }
   | { status: "available"; date: string; today: TodayPuzzle; signal: AbortSignal };
 
+type AvailableScreen = Extract<Screen, { status: "available" }>;
+
 function readStorage(key: string): unknown {
   try {
     return JSON.parse(window.localStorage.getItem(key) ?? "null");
@@ -86,7 +88,7 @@ async function requestJson<T>(path: string, { signal, ...options }: RequestInit)
   }
 }
 
-export function useFoodleGame() {
+export function useFoodleGame(enabled: boolean) {
   const [screen, setScreen] = useState<Screen>({ status: "loading" });
   const [revision, setRevision] = useState(0);
   const activeLoad = useRef<AbortController | null>(null);
@@ -105,6 +107,8 @@ export function useFoodleGame() {
   }, [reloadToday]);
 
   useEffect(() => {
+    if (!enabled) return;
+
     const controller = new AbortController();
     const { signal } = controller;
     activeLoad.current = controller;
@@ -115,7 +119,7 @@ export function useFoodleGame() {
         const today = await requestJson<TodayPuzzleResponse>(TODAY_URL, { signal });
         if (!checkDay(date, signal)) return;
 
-        if (today.status === "available") {
+        if (today.status === "available" && today.puzzle.date === date) {
           setScreen({ status: "available", today, date, signal });
         } else {
           setScreen({ status: today.status === "unavailable" ? "unavailable" : "error", date });
@@ -129,7 +133,7 @@ export function useFoodleGame() {
     function checkCalendar() {
       clearTimeout(midnightTimer);
       if (checkDay(date, signal)) {
-        midnightTimer = setTimeout(checkCalendar, msUntilNextKstDay(date, new Date()) + 50);
+        midnightTimer = setTimeout(checkCalendar, msUntilNextKstDay(date, new Date()));
       }
     }
     function checkOnReturn() {
@@ -139,14 +143,16 @@ export function useFoodleGame() {
     void load();
     checkCalendar();
     window.addEventListener("focus", checkCalendar);
+    window.addEventListener("pageshow", checkCalendar);
     document.addEventListener("visibilitychange", checkOnReturn);
     return () => {
       controller.abort();
       clearTimeout(midnightTimer);
       window.removeEventListener("focus", checkCalendar);
+      window.removeEventListener("pageshow", checkCalendar);
       document.removeEventListener("visibilitychange", checkOnReturn);
     };
-  }, [checkDay, revision]);
+  }, [checkDay, enabled, revision]);
 
   const readDraft = useCallback((puzzle: DailyPuzzle) => {
     const key = draftKey(puzzle);
@@ -163,8 +169,12 @@ export function useFoodleGame() {
     }
   }, []);
 
+  const currentScreen: Screen = screen.status === "loading"
+    || (screen.date === toKstDate(new Date()) && (screen.status !== "available" || !screen.signal.aborted))
+    ? screen : { status: "loading" };
+
   return {
-    screen,
+    screen: currentScreen,
     readDraft,
     saveDraft,
     reloadToday,
@@ -174,17 +184,47 @@ export function useFoodleGame() {
 
 type Game = ReturnType<typeof useFoodleGame>;
 
+type RestoredSession = {
+  source: AvailableScreen;
+  session: PlaySession;
+  reconcilingSubmissionId?: string;
+  reconciledCompletionId?: string;
+};
+
 export function usePlaySession(
-  { today, date, signal }: Extract<Screen, { status: "available" }>,
-  { readDraft, saveDraft, reloadToday, checkDay }: Game,
+  { screen, readDraft, saveDraft, reloadToday, checkDay }: Game,
+  restore: boolean,
   onCompleted: (puzzle: DailyPuzzle, result: CookResult) => void,
 ) {
-  const { puzzle } = today;
-  const [session, setSession] = useState(() => restorePlay(today, readDraft(puzzle)));
-  const { progress, recovery, request, selections } = session;
-  const retryAt = session.error?.kind === "rate-limit" ? session.error.retryAt : undefined;
+  const [restored, setRestored] = useState<RestoredSession>();
+  const source = screen.status === "available" ? screen : undefined;
+  const puzzle = source?.today.puzzle;
+  const continuing = restored && source && restored.source.today.puzzle.id === source.today.puzzle.id
+    && restored.source.date === source.date;
+  if (source && (restore || continuing) && restored?.source !== source) {
+    const { progress, puzzle } = source.today;
+    const finalId = progress.completed ? progress.attempts.at(-1)?.submissionId : undefined;
+    // A new today response can settle a cook after a conflict or a gap in the local history.
+    const reconciledCompletionId = continuing && finalId === restored.reconcilingSubmissionId ? finalId : undefined;
+    setRestored({ source, session: restorePlay(source.today, readDraft(puzzle)), reconciledCompletionId });
+  }
+
+  const active = restored?.source === source ? restored : undefined;
+  const session = active?.session;
+  const { date, signal } = source ?? {};
+  const { progress, recovery, request, selections } = session ?? {};
+  const attemptsUsed = progress?.attemptsUsed;
+  const retryAt = session?.error?.kind === "rate-limit" ? session.error.retryAt : undefined;
   const [elapsedRetryAt, setElapsedRetryAt] = useState<number>();
   const retryBlocked = retryAt !== undefined && retryAt !== elapsedRetryAt;
+
+  const updateSession = useCallback((source: AvailableScreen, update: (current: PlaySession) => PlaySession) => {
+    setRestored((current) => {
+      if (current?.source !== source) return current;
+      const session = update(current.session);
+      return session === current.session ? current : { ...current, session };
+    });
+  }, []);
 
   useEffect(() => {
     if (retryAt === undefined) return;
@@ -193,33 +233,42 @@ export function usePlaySession(
   }, [retryAt]);
 
   useEffect(() => {
-    if (checkDay(date, signal)) saveDraft(puzzle, { selections, recovery });
+    if (puzzle && selections && date && signal && checkDay(date, signal)) saveDraft(puzzle, { selections, recovery });
   }, [checkDay, date, puzzle, recovery, saveDraft, selections, signal]);
 
   useEffect(() => {
-    if (!request || !recovery) return;
+    if (!source || !request || !recovery || attemptsUsed === undefined || !selections) return;
 
+    const activeSource = source;
+    const settledAttempts = attemptsUsed;
+    const activeSelections = selections;
+    const { today: { puzzle }, date, signal } = source;
+    const { submissionId } = recovery;
     const controller = new AbortController();
     function isCurrent() {
       return !controller.signal.aborted && checkDay(date, signal);
     }
     function changeSession(update: (current: PlaySession) => PlaySession) {
-      setSession((current) => current.request === request ? update(current) : current);
+      updateSession(activeSource, (current) => current.request === request ? update(current) : current);
     }
     function uncertain(current: PlaySession): PlaySession {
       return applyCookError(current, { kind: "uncertain", message: STATUS_ERROR });
     }
+    function reconcileToday() {
+      setRestored((current) => current?.source === activeSource
+        ? { ...current, reconcilingSubmissionId: submissionId } : current);
+      reloadToday();
+    }
     function recordCompletion(response: CookResponse) {
       if ("status" in response || !response.completed || response.puzzleId !== puzzle.id
-        || response.submissionId !== recovery?.submissionId
-        || response.attemptNumber <= progress.attemptsUsed) return;
+        || response.submissionId !== submissionId
+        || response.attemptNumber <= settledAttempts) return;
       onCompleted(puzzle, response);
     }
 
     async function cook() {
       if (!isCurrent() || !request || !recovery) return;
 
-      const { submissionId } = recovery;
       try {
         const response = request.method === "POST"
           ? await requestJson<CookResponse>(COOK_URL, {
@@ -236,8 +285,8 @@ export function usePlaySession(
         recordCompletion(response);
         if (!isCurrent()) return;
         if (!("status" in response) && response.puzzleId === puzzle.id
-          && response.submissionId === submissionId && response.attemptNumber > progress.attemptsUsed + 1) {
-          reloadToday();
+          && response.submissionId === submissionId && response.attemptNumber > settledAttempts + 1) {
+          reconcileToday();
           return;
         }
         changeSession((current) => {
@@ -264,13 +313,13 @@ export function usePlaySession(
 
         const { code } = error;
         if (code === "SUBMISSION_CONFLICT" || (code === "INVALID_REQUEST" && error.reloadToday)) {
-          saveDraft(puzzle, { selections });
+          saveDraft(puzzle, { selections: activeSelections });
           reloadToday();
           return;
         }
         if (error.reloadToday || code === "COOK_PENDING" || code === "GAME_COMPLETED"
           || code === "PUZZLE_NOT_FOUND") {
-          reloadToday();
+          reconcileToday();
           return;
         }
 
@@ -305,32 +354,41 @@ export function usePlaySession(
       controller.abort();
       clearTimeout(timer);
     };
-  }, [checkDay, date, onCompleted, progress.attemptsUsed, puzzle, recovery, reloadToday, request, saveDraft, selections, signal]);
+  }, [attemptsUsed, checkDay, onCompleted, recovery, reloadToday, request, saveDraft, selections, source, updateSession]);
+
+  if (!source || !session) return undefined;
+
+  const { today: { puzzle: activePuzzle }, date: activeDate, signal: activeSignal } = source;
+  const setSession = (update: (current: PlaySession) => PlaySession) => updateSession(source, update);
 
   function choose(slotId: string, optionId?: string) {
     setSession((current) => {
       if (current.progress.completed || current.recovery) return current;
       const options = current.selections.filter((choice) => choice.slotId !== slotId);
       if (optionId) options.push({ slotId, optionId });
-      return { ...current, selections: withLockedSelections(puzzle, current.progress, options) };
+      return { ...current, selections: withLockedSelections(activePuzzle, current.progress, options) };
     });
   }
 
   function submit() {
-    if (retryBlocked || !checkDay(date, signal)) return;
+    if (retryBlocked || !checkDay(activeDate, activeSignal)) return;
     const submissionId = window.crypto.randomUUID();
-    setSession((current) => startCook(puzzle, current, submissionId));
+    setSession((current) => startCook(activePuzzle, current, submissionId));
   }
 
   function recheck() {
-    if (checkDay(date, signal)) setSession(retryStatus);
+    if (checkDay(activeDate, activeSignal)) setSession(retryStatus);
   }
+
+  const newCompletionId = active?.reconciledCompletionId
+    ?? (session.progress.completed && !source.today.progress.completed ? session.progress.attempts.at(-1)?.submissionId : undefined);
 
   return {
     session,
+    newCompletionId,
     retryBlocked,
     choose,
-    chooseIngredients: (ids: string[]) => setSession((current) => chooseIngredients(puzzle, current, ids)),
+    chooseIngredients: (ids: string[]) => setSession((current) => chooseIngredients(activePuzzle, current, ids)),
     submit,
     recheck,
     dismissResult: () => setSession(dismissAttemptResult),

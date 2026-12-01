@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Foodle 화면 개선 및 페이지 경로 분리</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: clamp(1rem, 3vw, 2.5rem); background: #fff4e8; color: #412019; font: 1rem/1.55 system-ui, sans-serif; }
+  main { max-width: 65rem; margin: auto; }
+  h1, h2, h3, p { margin: 0 0 .55rem; }
+  h1 { font-size: clamp(1.55rem, 4vw, 2.3rem); }
+  h2 { font-size: 1.27rem; }
+  h3 { font-size: 1rem; }
+  section { margin-block: 2rem; }
+  .comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem; }
+  figure { margin: 0; min-width: 0; padding: .85rem; border: 1px solid #e6c9b5; border-radius: .9rem; background: #fff9f2; }
+  figcaption { font-size: .9rem; font-weight: 700; margin-bottom: .65rem; }
+  .mock { border: 1px solid #e7c8ad; background: #ffeedc; border-radius: .75rem; padding: .8rem; }
+  .welcome { display: grid; grid-template-columns: 2.4rem minmax(0, 1fr); align-items: center; gap: .65rem; min-height: 7.25rem; }
+  .chef { display: grid; place-items: center; width: 2.4rem; aspect-ratio: 1; font-size: 1.3rem; border-radius: 50%; background: #ffe0ad; }
+  .mock p { margin-bottom: 0; }
+  .rank { display: grid; gap: .5rem; }
+  .rank > h3 { text-align: center; }
+  .rank-table, .panel { min-width: 0; border: 1px solid #e3c3a5; border-radius: .55rem; padding: .55rem; background: #fff9ef; }
+  .rank-table { display: flex; justify-content: space-between; gap: .3rem; font-size: .86rem; }
+  .footer { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; }
+  .control { display: grid; place-items: center; text-align: center; min-height: 2.35rem; padding: .25rem; background: #fff9ef; border: 1px solid #e2bd9d; border-radius: 2rem; font-size: .8rem; font-weight: 700; }
+  .share { background: #ffd65c; border-color: #eaa933; }
+  .panel { color: #5c3223; font-size: .81rem; }
+  .wide { grid-column: 1 / -1; }
+  .photo-mock { display: grid; gap: .55rem; }
+  .photo-frame { display: grid; place-items: center; width: 100%; aspect-ratio: 1.42; border-radius: .55rem; background: #eed7bf; color: #694228; }
+  .photo-pending { background: linear-gradient(108deg, #eed7bf 27%, #ffedda 50%, #eed7bf 73%); }
+  .photo-loaded { background: #805136; color: #fff8ec; }
+  .photo-label { font-size: .83rem; font-weight: 700; }
+  .placeholder { display: block; width: 3rem; height: .82rem; border-radius: .25rem; background: #e9caae; }
+  .placeholder-block { height: 4.75rem; border-radius: .48rem; background: #eed7bf; }
+  .loading-examples { display: grid; gap: .75rem; }
+  .loading-example { display: grid; gap: .4rem; }
+  .loading-stat { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .35rem; padding: .45rem .55rem; border-radius: .45rem; background: #fff9ef; }
+  .intro-large { font-size: 1.4rem; line-height: 1.25; }
+  .start-large { margin-top: .65rem; min-height: 3.3rem; font-size: 1.2rem; }
+  .results-mock { margin-top: .65rem; }
+  .title-icon { display: inline-grid; place-items: center; border-radius: 50%; inline-size: 1.3rem; block-size: 1.3rem; color: white; background: #477640; }
+  .title-icon-white { background: #693d2d; }
+  .station { display: grid; gap: .55rem; }
+  .wait-area { display: grid; place-items: center; min-height: 3.4rem; text-align: center; background: #fff8ee; border-radius: .45rem; }
+  .loader-ring { display: inline-block; width: 1.7rem; aspect-ratio: 1; border: .18rem solid #ebccb2; border-top-color: #914626; border-radius: 50%; }
+  .loader-ring.small { width: 1rem; }
+  .locked-photo { color: #70402d; font-size: 3rem; line-height: 1; font-weight: 800; }
+  .archive-substate { display: grid; gap: .55rem; }
+  .archive-substate + .archive-substate { margin-top: .65rem; }
+  .emphasis-sample { color: #934425; }
+  .refactor-code { white-space: pre-wrap; overflow-wrap: anywhere; padding: .65rem; border-radius: .5rem; background: #f7e3cf; font-size: .78rem; }
+  .refactor-preview { display: grid; justify-items: center; gap: .6rem; }
+  .note { margin-top: .7rem; color: #654331; font-size: .87rem; overflow-wrap: anywhere; }
+  @media (max-width: 680px) { .comparison { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body><main>
+  <h1>Foodle 화면 개선 및 페이지 경로 분리</h1>
+  <p>각 비교 스케치는 명세 승인 시점의 화면 구성을 보여요. 실제 검증 결과는 아래에 있어요.</p>
+  <section aria-labelledby="route-split">
+    <h2 id="route-split">홈·게임·결과 주소 분리</h2>
+    <div class="comparison">
+      <figure>
+        <figcaption>현재 · 주소 한 개</figcaption>
+        <div class="mock station">
+          <h3><code>/</code></h3>
+          <div class="control">홈 → 게임 → 결과</div>
+          <p>선택 초안과 완료 여부에 따라 같은 주소에서 다른 화면을 보여 줘요. 브라우저 주소로 이전 화면을 구분할 수 없어요.</p>
+        </div>
+      </figure>
+      <figure>
+        <figcaption>변경 후 · 각 페이지의 주소</figcaption>
+        <div class="mock station">
+          <div class="control"><span><code>/</code> · 홈</span></div>
+          <div class="control"><span><code>/play</code> · 게임 및 이전 시도</span></div>
+          <div class="control"><span><code>/play/result</code> · 오늘의 완료 결과</span></div>
+        </div>
+      </figure>
+    </div>
+    <p class="note">AC-20~AC-23 · 홈에서 시작하면 게임을 열고, 이미 끝낸 날에는 결과를 열어요. 결과에서 이전 시도로 이동하면 게임판이 열려요. 미완료 상태에서 결과 주소를 열면 오늘 게임으로 이동해요. 조리 중과 회차 비교는 게임 화면의 모달로 열어요.</p>
+    <p class="note">위 그림은 경로 비교 스케치예요. Chromium에서 직접 URL 진입, 새로고침, 뒤로·앞으로, 대기 제출 복원, 미완료·자정 전환을 확인했어요. <a href="route-browser-verification.json">브라우저 검증 기록</a></p>
+  </section>
+  <section aria-labelledby="onboarding">
+    <h2 id="onboarding">온보딩 설명</h2>
+    <div class="comparison">
+      <figure><figcaption>현재</figcaption><div class="mock welcome">
+        <span class="chef" aria-hidden="true">🐩</span>
+        <div><h3>푸들에 오신 것을 환영해요!</h3><p>매일 새로운 요리를 보고 똑같이 재현해보세요.</p></div>
+      </div></figure>
+      <figure><figcaption>변경 제안</figcaption><div class="mock welcome">
+        <span class="chef" aria-hidden="true">🐩</span>
+        <div><h3>푸들에 오신 것을 환영해요!</h3><p><strong>음식(Food)으로 즐기는 매일의 워들(Wordle)!</strong> 오늘의 요리를 보고 똑같이 재현해보세요.</p></div>
+      </div></figure>
+    </div>
+    <p class="note">AC-1 · 첫 방문 안내와 도움말에서 같은 설명을 확인해요. 현재 문구 근거는 <code>src/_pages/play/ui/play-guidance.tsx</code>예요.</p>
+  </section>
+  <section aria-labelledby="leaderboard">
+    <h2 id="leaderboard">전체 순위에서 결과 공유하기</h2>
+    <div class="comparison">
+      <figure><figcaption>최초 비교 · 공유를 펼친 상태</figcaption><div class="mock rank">
+        <h3>오늘의 요리 전체 순위</h3>
+        <div class="rank-table"><span>순위</span><span>닉네임</span><span>시도 횟수</span></div>
+        <div class="footer">
+          <div class="control share">결과 공유하기 ⌃</div>
+          <div class="control">다음 요리 기다리기</div>
+          <div class="panel">결과 텍스트 복사<br>🟩🟥🟩 · 🟩🟩🟩</div>
+        </div>
+      </div></figure>
+      <figure><figcaption>현재 · 공유를 펼친 상태</figcaption><div class="mock rank">
+        <h3>오늘의 요리 전체 순위</h3>
+        <div class="rank-table"><span>순위</span><span>닉네임</span><span>시도 횟수</span></div>
+        <div class="footer">
+          <div class="control share">결과 공유하기 ⌃</div>
+          <div class="control">다음 요리 기다리기</div>
+          <div class="panel wide">결과 텍스트 복사<br>🟩🟥🟩 · 🟩🟩🟩</div>
+        </div>
+      </div></figure>
+    </div>
+    <figure class="results-mock">
+      <figcaption>변경 후 · 푸터 전체 폭을 쓰는 결과 공유 버튼</figcaption>
+      <div class="mock rank">
+        <h3>오늘의 요리 전체 순위 <span aria-hidden="true">×</span></h3>
+        <div class="rank-table"><span>순위</span><span>닉네임</span><span>시도 횟수</span></div>
+        <div class="footer">
+          <div class="control share wide">결과 공유하기 ⌃</div>
+          <div class="panel wide">결과 텍스트 복사<br>🟩🟥🟩 · 🟩🟩🟩</div>
+        </div>
+      </div>
+    </figure>
+    <p class="note">AC-2, AC-3 · 버튼을 다시 누르면 본문이 접혀요. 자동 복사가 차단되면 같은 폭의 본문 안에서 수동으로 복사할 수 있어요. 320·390·1280px에서 버튼과 펼친 본문의 너비가 푸터와 각각 일치했어요. 상단 닫기와 Escape로 닫은 뒤 초점이 돌아오는 것도 확인했어요. 현재 배치는 <code>src/_pages/play/ui/daily-leaderboard.tsx</code>에서 확인할 수 있어요.</p>
+  </section>
+  <section aria-labelledby="dish-loading">
+    <h2 id="dish-loading">요리 사진의 표시 전후</h2>
+    <div class="comparison">
+      <figure><figcaption>현재 · 브라우저가 사진을 받는 중</figcaption>
+        <div class="mock photo-mock">
+          <h3>오늘의 목표 요리</h3>
+          <div class="photo-frame" aria-label="단색 사진 프레임"></div>
+          <p class="photo-label">재료 선택</p>
+        </div>
+      </figure>
+      <figure><figcaption>변경 제안 · 브라우저가 사진을 받는 중</figcaption>
+        <div class="mock photo-mock">
+          <h3>오늘의 목표 요리</h3>
+          <div class="photo-frame photo-pending"><span class="photo-label">사진 스켈레톤</span></div>
+          <p class="photo-label">재료 선택</p>
+        </div>
+      </figure>
+      <figure><figcaption>로딩 완료</figcaption>
+        <div class="mock photo-mock">
+          <h3>오늘의 목표 요리</h3>
+          <div class="photo-frame photo-loaded"><span class="photo-label">요리 사진이 표시되는 자리</span></div>
+          <p class="photo-label">재료 선택</p>
+        </div>
+      </figure>
+      <figure><figcaption>사진 요청 실패</figcaption>
+        <div class="mock photo-mock">
+          <h3>오늘의 목표 요리</h3>
+          <div class="photo-frame"><span class="photo-label">이미지를 불러오지 못했어요</span></div>
+          <p class="photo-label">재료 선택</p>
+        </div>
+      </figure>
+    </div>
+    <p class="note">AC-4~AC-6 · 시작, 플레이, 회차 비교와 썸네일, 최종 결과, 도감, 달력 상세에 적용해요. 약 150ms 이상 기다릴 때만 움직이는 스켈레톤이 보여요. 사진이나 실패 안내가 들어와도 프레임과 주변 콘텐츠의 위치를 유지해요. 스케치의 스켈레톤은 정지 화면이에요.</p>
+  </section>
+  <section aria-labelledby="data-loading">
+    <h2 id="data-loading">화면 데이터를 기다릴 때</h2>
+    <div class="comparison">
+      <figure><figcaption>현재 · 큰 스켈레톤 블록</figcaption>
+        <div class="loading-examples">
+          <div class="mock loading-example"><h3>홈</h3><div class="placeholder-block" aria-hidden="true"></div></div>
+          <div class="mock loading-example"><h3>나의 셰프 기록</h3><div class="placeholder-block" aria-hidden="true"></div></div>
+        </div>
+      </figure>
+      <figure><figcaption>변경 제안 · 필요한 부분에 대기 표시</figcaption>
+        <div class="loading-examples">
+          <div class="mock loading-example"><h3>푸들</h3><p>오늘의 문제를 불러오는 중</p></div>
+          <div class="mock loading-example">
+            <h3>나의 셰프 기록</h3>
+            <div class="loading-stat"><span>총 플레이</span><span class="placeholder" aria-hidden="true"></span></div>
+            <div class="loading-stat"><span>시도 횟수 분포</span><span class="placeholder" aria-hidden="true"></span></div>
+            <p>연속 성공 달력</p>
+          </div>
+        </div>
+      </figure>
+    </div>
+    <p class="note">AC-7~AC-8 · 순위와 날짜 상세는 기존 조회 상태를, 요리 생성 중에는 기존 셰프 애니메이션을 표시해요. 픽셀 후보와 장식 일러스트는 현재 표시 방식을 써요.</p>
+  </section>
+  <section aria-labelledby="checked">
+    <h2 id="checked">브라우저에서 확인한 결과</h2>
+    <ul>
+      <li>390px와 1280px에서 온보딩 문구와 전체 순위의 공유 영역 너비를 확인했어요.</li>
+      <li>사진 응답을 약 1.1초 늦췄을 때 기준선과 변경 후 모두 시작 화면의 사진 프레임과 버튼 위치 변화가 0px이었어요. 변경 후에는 기다리는 동안 프레임 안에 스켈레톤이 표시됐어요.</li>
+      <li>캐시 재방문, 이미지 오류와 URL 교체, 동작 줄이기, 기록의 초기·빈 상태를 확인했어요.</li>
+      <li>오늘의 문제를 불러오는 동안 헤더의 로고와 제목을 보여 줘요. 응답 후 개인정보 창을 닫으면 초점이 정보 버튼으로 돌아가는 것을 확인했어요.</li>
+    </ul>
+    <p class="note"><a href="ui-verification.json">브라우저 관측값</a></p>
+  </section>
+  <section aria-labelledby="revision">
+    <h2 id="revision">추가 UI 요청 · 변경 전후</h2>
+    <p>기준은 앞선 구현의 검수 보정까지 포함한 화면이에요. 오른쪽은 추가 요청의 구현 전 스케치이며, 변경 후 관측값은 아래에 있어요.</p>
+    <div class="comparison">
+      <figure>
+        <figcaption>현재 · 홈과 결과</figcaption>
+        <div class="mock"><p>오늘의 요리를 보고,<br>재료를 골라 똑같이 재현해보세요!</p><div class="control share">오늘의 요리 시작하기</div></div>
+        <div class="mock results-mock"><p><span class="title-icon" aria-hidden="true">✓</span> 플레이 결과</p><p>🎉 오늘의 플레이 완료!</p></div>
+      </figure>
+      <figure>
+        <figcaption>변경 제안 · 홈과 결과</figcaption>
+        <div class="mock"><p class="intro-large">오늘의 요리를 보고,<br>재료를 골라 똑같이 재현해보세요!</p><div class="control share start-large">오늘의 요리 시작하기</div></div>
+        <div class="mock results-mock"><p><span class="title-icon title-icon-white" aria-hidden="true">✓</span> 플레이 결과</p><p>오늘의 플레이 완료!</p></div>
+      </figure>
+      <figure>
+        <figcaption>현재 · 온보딩과 조리</figcaption>
+        <div class="mock station">
+          <p><strong>음식(Food)으로 즐기는 매일의 워들(Wordle)!</strong> 오늘의 요리를 보고 똑같이 재현해보세요.</p>
+          <p>12개의 픽셀 그림 중 3개를 골라요.</p>
+          <p>요리하면 고른 재료의 이름과 정답 여부가 공개돼요.</p>
+          <p>이미지를 만들고 있어요. 잠시만 기다려 주세요.</p>
+          <p>이전 시도 · 요리하면 여기에 시도 기록이 쌓여요.</p>
+        </div>
+      </figure>
+      <figure>
+        <figcaption>변경 제안 · 온보딩과 조리</figcaption>
+        <div class="mock station">
+          <p><strong>음식(Food)으로 즐기는 매일의 워들(Wordle)!</strong><br>오늘의 요리를 보고 똑같이 재현해보세요.</p>
+          <p>기본 요리는 준비돼 있어요. 12개의 픽셀 그림 중 <strong>핵심 재료 3개</strong>를 골라요.</p>
+          <p>요리하면 <strong>내 요리가 완성되고</strong>, 고른 재료의 이름과 정답 여부가 공개돼요.</p>
+          <p><span class="emphasis-sample">요리를 만들고 있어요</span>. 잠시만 기다려 주세요.</p>
+          <p>이전 시도 · 아직 기록이 없어요.</p>
+        </div>
+      </figure>
+    </div>
+    <p class="note">AC-1, AC-9~AC-12 · 흔들리는 요소 없이 새 문구와 결과 아이콘을 확인해요. 조리 shimmer는 정지 스케치에서 색으로 표시했어요. 홈은 약 1.5배를 목표로 하고 좁은 창에서 잘리지 않도록 조정해요.</p>
+  </section>
+
+  <section aria-labelledby="revision-records">
+    <h2 id="revision-records">추가 UI 요청 · 스피너와 셰프 기록</h2>
+    <div class="comparison">
+      <figure>
+        <figcaption>현재 · 로딩 문구와 고정 인사</figcaption>
+        <div class="mock station">
+          <div class="wait-area">오늘의 문제를 불러오는 중이에요.</div>
+          <div class="wait-area">셰프 기록을 불러오는 중이에요.</div>
+          <div class="wait-area">오늘의 성적을 불러오고 있어요.</div>
+          <div class="control share">등록 중…</div>
+          <p>푸들 셰프님!</p>
+        </div>
+      </figure>
+      <figure>
+        <figcaption>변경 제안 · 중앙 스피너와 저장 닉네임</figcaption>
+        <div class="mock station">
+          <div class="wait-area"><span class="loader-ring" role="img" aria-label="오늘 문제 조회 중"></span></div>
+          <div class="wait-area"><span class="loader-ring" role="img" aria-label="달력 초기화 중"></span></div>
+          <div class="wait-area"><span class="loader-ring" role="img" aria-label="오늘 성적 조회 중"></span></div>
+          <div class="control share"><span class="loader-ring small" aria-hidden="true"></span> 랭킹 등록</div>
+          <p><strong>감자대장 셰프님!</strong><br>닉네임이 비어 있으면 ‘셰프님!’</p>
+        </div>
+      </figure>
+    </div>
+    <p class="note">AC-7, AC-8, AC-13 · 달력에 지역 대기 표시를 두고, 통계 값의 스켈레톤은 함께 표시해요. 닉네임 문구에서 ‘감자대장’은 예시 저장값이에요.</p>
+  </section>
+
+  <section aria-labelledby="revision-archive">
+    <h2 id="revision-archive">추가 UI 요청 · 날짜 상세 사진과 순위</h2>
+    <div class="comparison">
+      <figure>
+        <figcaption>현재 · 오늘 도전을 완료하기 전</figcaption>
+        <div class="mock archive-substate">
+          <h3>12월 1일 요리</h3>
+          <p>요리와 순위를 불러오는 중이에요.</p>
+        </div>
+        <div class="mock archive-substate">
+          <h3>12월 1일 요리</h3>
+          <p>오늘의 요리를 완료하면 볼 수 있어요.</p>
+        </div>
+      </figure>
+      <figure>
+        <figcaption>변경 제안 · 조회 중 → 오늘 미완료 상태</figcaption>
+        <div class="mock archive-substate">
+          <h3>12월 1일 요리</h3>
+          <div class="photo-frame photo-pending" aria-label="고정 사진 자리"></div>
+          <div class="wait-area"><span class="loader-ring" role="img" aria-label="순위 조회 중"></span></div>
+        </div>
+        <div class="mock archive-substate">
+          <h3>12월 1일 요리</h3>
+          <div class="photo-frame locked-photo" role="img" aria-label="오늘의 정답 사진 가림">?</div>
+          <div class="rank-table"><span>1위</span><span>예시 셰프</span><span>1회</span></div>
+        </div>
+      </figure>
+    </div>
+    <p class="note">AC-14~AC-16 · 완료한 오늘과 지난 게시일에는 같은 사진 자리에 실제 사진을 표시하고 제목과 레시피 태그를 보여줘요. 미게시·미래 날짜와 오류는 기존 안내 흐름으로 확인해요. 순위 데이터의 유무와 이미지 파일 요청을 따로 지연시켜 사진 영역과 제목 위치를 비교할 예정이에요.</p>
+  </section>
+  <section aria-labelledby="revision-checked">
+    <h2 id="revision-checked">추가 요청의 실제 검증 결과</h2>
+    <ul>
+      <li>1280px의 홈 안내 글자 크기는 19.2→28.8px, 시작 버튼 높이는 55.19→82.80px이었어요. 320~1280px의 11개 너비에서 문구와 버튼이 겹치지 않았고, 셰프와 사진, 로고, 배경의 기존 배치를 유지했어요.</li>
+      <li>달력 상세 제목은 데이터 응답 시 전에는 390px에서 387.11px, 1280px에서 372.29px 움직였어요. 변경 후 두 너비에서 API와 실제 이미지가 로드되는 각각의 시점에 제목과 사진 자리의 위치 변화는 0px이었어요.</li>
+      <li>미완료 상태에서 큰 물음표와 순위 또는 빈 순위를 확인했어요. 가려진 상태에서는 사진 요청이 없었고 서버 응답에 정답 데이터가 없었어요.</li>
+      <li>스피너와 조리 shimmer의 동작 줄이기, 과거 상세의 이미지 지연, 닫기와 초점 복귀, 오류와 재시도를 확인했어요.</li>
+    </ul>
+    <p class="note">로컬 Chromium에서 조건마다 한 번 측정한 결과예요. <a href="revision-ui-verification.json">브라우저 관측값</a></p>
+  </section>
+  <section aria-labelledby="tailwind-scope">
+    <h2 id="tailwind-scope">Foodle 전체 스타일을 Tailwind로 정리</h2>
+    <p>아래 두 스케치는 같은 화면을 보여 줘요. 스타일을 정의하는 위치만 바뀌어요.</p>
+    <div class="comparison">
+      <figure>
+        <figcaption>변경 전 · 전역 화면 선택자</figcaption>
+        <div class="mock refactor-preview">
+          <h3>오늘의 목표 요리</h3>
+          <div class="photo-frame photo-loaded">요리 사진</div>
+          <div class="control share">오늘의 요리 시작하기</div>
+        </div>
+        <pre class="refactor-code"><code>.foodle-dish-frame img {
+  object-fit: cover;
+  object-position: center;
+}</code></pre>
+      </figure>
+      <figure>
+        <figcaption>변경 후 · 컴포넌트의 Tailwind 유틸리티</figcaption>
+        <div class="mock refactor-preview">
+          <h3>오늘의 목표 요리</h3>
+          <div class="photo-frame photo-loaded">요리 사진</div>
+          <div class="control share">오늘의 요리 시작하기</div>
+        </div>
+        <pre class="refactor-code"><code>&lt;Image className="object-cover object-center" … /&gt;</code></pre>
+      </figure>
+    </div>
+    <p class="note">AC-17~AC-19 · 시작·게임·결과·기록·도감·달력·순위 및 공용 UI에 적용했어요. 위 그림은 스타일의 위치를 보여주는 스케치예요. 실제 빌드에서 Chromium 64개 상태와 Firefox·WebKit 각 16개 상태의 위치, 크기, 계산 스타일을 대조했어요. 전역 화면 규칙은 454개에서 0개로 줄었어요. <a href="tailwind-verification.json">검증 기록</a></p>
+  </section>
+  <section aria-labelledby="records-hydration">
+    <h2 id="records-hydration">셰프 기록을 불러올 때 배치 유지</h2>
+    <p>서버가 아는 월의 달력 틀을 먼저 배치하고 중앙에서 로딩 상태를 보여 줘요. 기록이 읽히면 같은 칸에 날짜와 성공 표시를 보여 줘요.</p>
+    <p>Chromium에서 390px 화면의 시도 횟수 분포 이동이 175.93px에서 0px로 줄었어요. 1280px의 분포 카드 높이 변화도 153.72px에서 0px로 줄었어요. <a href="../decisions.md">D004 측정 조건</a> · <a href="performance/records-after.jsonl">측정 원본</a></p>
+  </section>
+</main></body>
+</html>

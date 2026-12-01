@@ -40,7 +40,7 @@ export async function getPublishedDates(database: FoodleDatabase, now = new Date
 
 export async function getArchiveDetail(
   database: FoodleDatabase, date: string, tokenHash: string | undefined, now: Date,
-): Promise<ArchiveDetail | "completion-required" | null> {
+): Promise<ArchiveDetail | null> {
   const today = toKstDate(now);
   if (date > today) return null;
 
@@ -51,11 +51,16 @@ export async function getArchiveDetail(
       sql`${gameSessions.tokenHash} = ${tokenHash ?? null}`,
       eq(gameSessions.completed, true),
     ));
-    const canRead = date === today ? sql<boolean>`${exists(completedSession)}` : sql<boolean>`true`;
-    const [access] = await tx.select({ id: dailyPuzzles.id, canRead }).from(dailyPuzzles)
+    const canReveal = date === today ? sql<boolean>`${exists(completedSession)}` : sql<boolean>`true`;
+    const [access] = await tx.select({ id: dailyPuzzles.id, canReveal }).from(dailyPuzzles)
       .where(and(published, eq(dailyPuzzles.puzzleDate, date)));
     if (!access) return null;
-    if (!access.canRead) return "completion-required";
+
+    const leaderboard = await getLeaderboard(tx, date, tokenHash);
+    if (!leaderboard) return null;
+    const { registeredCount, entries, myEntry } = leaderboard;
+    const archiveLeaderboard = { registeredCount, entries, myEntry };
+    if (!access.canReveal) return { date, locked: true, leaderboard: archiveLeaderboard };
 
     const [dish] = await tx.select({
       imageUrl: dailyPuzzles.targetImageUrl,
@@ -64,9 +69,6 @@ export async function getArchiveDetail(
     }).from(dailyPuzzles).where(eq(dailyPuzzles.id, access.id));
     if (!dish) return null;
 
-    const leaderboard = await getLeaderboard(tx, date, tokenHash);
-    if (!leaderboard) return null;
-    const { registeredCount, entries, myEntry } = leaderboard;
     const { title, slots } = publicPuzzleRecipe(dish.publicData, dish.answerRecipe);
     const { ingredientIcons } = dish.publicData;
     const ingredientIconUrls = ingredientIcons && slots.map(({ optionId }) => {
@@ -80,7 +82,7 @@ export async function getArchiveDetail(
       imageUrl: dish.imageUrl,
       ingredientLabels: slots.map(({ optionLabel }) => optionLabel),
       ...(ingredientIconUrls && { ingredientIconUrls }),
-      leaderboard: { registeredCount, entries, myEntry },
+      leaderboard: archiveLeaderboard,
     };
   }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }

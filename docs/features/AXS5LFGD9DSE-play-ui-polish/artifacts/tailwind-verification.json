@@ -1,0 +1,882 @@
+{
+  "dateKst": "2026-12-01",
+  "baseline": "227f250",
+  "scope": "Local browser builds with the same mocked APIs, image responses, rankings, dates and localStorage. Rectangles are x, y, width, height in CSS pixels.",
+  "globalCss": {
+    "beforeLines": 1502,
+    "afterLines": 42,
+    "beforeLegacyRules": 454,
+    "afterLegacyRules": 0
+  },
+  "automated": {
+    "unit": 199,
+    "postgresIntegration": 100,
+    "productionBuild": "passed",
+    "docsTaxonomy": "passed"
+  },
+  "finalBrowserComparison": {
+    "Chromium": {
+      "states": 64,
+      "nodes": 7996,
+      "geometryOverOneCssPixel": 0,
+      "nodeDifferences": 0,
+      "computedPropertiesDifferent": 0
+    },
+    "Firefox": {
+      "states": 16,
+      "nodes": 2218,
+      "geometryOverOneCssPixel": 0,
+      "nodeDifferences": 0,
+      "computedPropertiesDifferent": 0
+    },
+    "WebKit": {
+      "states": 16,
+      "nodes": 2218,
+      "geometryOverOneCssPixel": 0,
+      "nodeDifferences": 0,
+      "computedPropertiesDifferent": 0
+    }
+  },
+  "responsiveEdgesBeforeFinalPrecisionFix": {
+    "play": {
+      "states": 75,
+      "geometryOverOneCssPixel": 0
+    },
+    "archive": {
+      "states": 60,
+      "geometryOverOneCssPixel": 0
+    }
+  },
+  "legacyGameCheckpoints": {
+    "three-slot": {
+      "states": 3,
+      "nodes": 267,
+      "geometryOverOneCssPixel": 0,
+      "nodeDifferences": 0,
+      "computedPropertiesDifferent": 36
+    },
+    "five-slot": {
+      "states": 10,
+      "nodes": 1170,
+      "geometryOverOneCssPixel": 0,
+      "nodeDifferences": 0,
+      "computedPropertiesDifferent": 200
+    },
+    "text-pool": {
+      "states": 3,
+      "nodes": 216,
+      "geometryOverOneCssPixel": 0,
+      "nodeDifferences": 0,
+      "computedPropertiesDifferent": 0
+    }
+  },
+  "homeGeometry": {
+    "320": {
+      "logo": {
+        "before": [
+          51.09,
+          49.63,
+          217.75,
+          159.89
+        ],
+        "after": [
+          51.09,
+          49.63,
+          217.75,
+          159.89
+        ]
+      },
+      "intro": {
+        "before": [
+          47.33,
+          243.52,
+          225.3,
+          48.84
+        ],
+        "after": [
+          47.33,
+          243.52,
+          225.3,
+          48.84
+        ]
+      },
+      "chefArt": {
+        "before": [
+          12.72,
+          192.14,
+          144.19,
+          180.06
+        ],
+        "after": [
+          12.72,
+          192.14,
+          144.19,
+          180.06
+        ]
+      },
+      "targetPhoto": {
+        "before": [
+          193.57,
+          226.99,
+          98.55,
+          98.55
+        ],
+        "after": [
+          193.57,
+          226.99,
+          98.55,
+          98.55
+        ]
+      },
+      "startButton": {
+        "before": [
+          31.13,
+          304.83,
+          257.73,
+          70.56
+        ],
+        "after": [
+          31.13,
+          304.83,
+          257.73,
+          70.56
+        ]
+      }
+    },
+    "390": {
+      "logo": {
+        "before": [
+          61.25,
+          58,
+          267.44,
+          196.38
+        ],
+        "after": [
+          61.25,
+          58,
+          267.44,
+          196.38
+        ]
+      },
+      "intro": {
+        "before": [
+          71.66,
+          288.38,
+          246.64,
+          53.5
+        ],
+        "after": [
+          71.66,
+          288.38,
+          246.64,
+          53.5
+        ]
+      },
+      "chefArt": {
+        "before": [
+          14.13,
+          223.42,
+          177.09,
+          221.16
+        ],
+        "after": [
+          14.13,
+          223.42,
+          177.09,
+          221.16
+        ]
+      },
+      "targetPhoto": {
+        "before": [
+          235,
+          266.5,
+          123.46,
+          123.46
+        ],
+        "after": [
+          235,
+          266.5,
+          123.46,
+          123.46
+        ]
+      },
+      "startButton": {
+        "before": [
+          36.73,
+          368.78,
+          316.52,
+          82.8
+        ],
+        "after": [
+          36.73,
+          368.78,
+          316.52,
+          82.8
+        ]
+      }
+    },
+    "768": {
+      "logo": {
+        "before": [
+          183.98,
+          25.17,
+          400,
+          293.7
+        ],
+        "after": [
+          183.98,
+          25.17,
+          400,
+          293.7
+        ]
+      },
+      "intro": {
+        "before": [
+          195.38,
+          362.72,
+          377.2,
+          81.78
+        ],
+        "after": [
+          195.38,
+          362.72,
+          377.2,
+          81.78
+        ]
+      },
+      "chefArt": {
+        "before": [
+          46.36,
+          221.81,
+          286.25,
+          357.48
+        ],
+        "after": [
+          46.36,
+          221.81,
+          286.25,
+          357.48
+        ]
+      },
+      "targetPhoto": {
+        "before": [
+          495.11,
+          307.89,
+          225.56,
+          225.56
+        ],
+        "after": [
+          495.11,
+          307.89,
+          225.56,
+          225.56
+        ]
+      },
+      "startButton": {
+        "before": [
+          216,
+          496.63,
+          336,
+          82.8
+        ],
+        "after": [
+          216,
+          496.63,
+          336,
+          82.8
+        ]
+      }
+    },
+    "1280": {
+      "logo": {
+        "before": [
+          440,
+          37.47,
+          400,
+          293.7
+        ],
+        "after": [
+          440,
+          37.47,
+          400,
+          293.7
+        ]
+      },
+      "intro": {
+        "before": [
+          451.39,
+          375.02,
+          377.2,
+          81.78
+        ],
+        "after": [
+          451.39,
+          375.02,
+          377.2,
+          81.78
+        ]
+      },
+      "chefArt": {
+        "before": [
+          295,
+          226.3,
+          292.5,
+          365.3
+        ],
+        "after": [
+          295,
+          226.3,
+          292.5,
+          365.3
+        ]
+      },
+      "targetPhoto": {
+        "before": [
+          753.31,
+          315.28,
+          230.87,
+          230.87
+        ],
+        "after": [
+          753.31,
+          315.28,
+          230.87,
+          230.87
+        ]
+      },
+      "startButton": {
+        "before": [
+          472,
+          508.92,
+          336,
+          82.8
+        ],
+        "after": [
+          472,
+          508.92,
+          336,
+          82.8
+        ]
+      }
+    }
+  },
+  "modalShare": [
+    {
+      "width": 320,
+      "widths": [
+        272.96875,
+        272.96875
+      ],
+      "copied": true,
+      "fallback": true,
+      "focusRestored": true
+    },
+    {
+      "width": 390,
+      "widths": [
+        342.625,
+        342.625
+      ],
+      "copied": true,
+      "fallback": true,
+      "focusRestored": true
+    },
+    {
+      "width": 420,
+      "widths": [
+        370.8125,
+        370.8125
+      ],
+      "copied": true,
+      "fallback": true,
+      "focusRestored": true
+    },
+    {
+      "width": 421,
+      "widths": [
+        371.75,
+        371.75
+      ],
+      "copied": true,
+      "fallback": true,
+      "focusRestored": true
+    },
+    {
+      "width": 1280,
+      "widths": [
+        671.84375,
+        671.84375
+      ],
+      "copied": true,
+      "fallback": true,
+      "focusRestored": true
+    }
+  ],
+  "gameControls": [
+    {
+      "width": 320,
+      "markers": [
+        {
+          "fill": "rgb(228, 241, 223)",
+          "ink": "rgb(38, 89, 55)",
+          "lineHeight": "15.2192px",
+          "opacity": "1",
+          "iconVisible": true
+        },
+        {
+          "fill": "rgb(252, 232, 227)",
+          "ink": "rgb(135, 46, 44)",
+          "lineHeight": "15.2192px",
+          "opacity": "1",
+          "iconVisible": true
+        }
+      ],
+      "secondAttemptReady": true
+    },
+    {
+      "width": 390,
+      "markers": [
+        {
+          "fill": "rgb(228, 241, 223)",
+          "ink": "rgb(38, 89, 55)",
+          "lineHeight": "15.2192px",
+          "opacity": "1",
+          "iconVisible": true
+        },
+        {
+          "fill": "rgb(252, 232, 227)",
+          "ink": "rgb(135, 46, 44)",
+          "lineHeight": "15.2192px",
+          "opacity": "1",
+          "iconVisible": true
+        }
+      ],
+      "secondAttemptReady": true
+    },
+    {
+      "width": 1280,
+      "markers": [
+        {
+          "fill": "rgb(228, 241, 223)",
+          "ink": "rgb(38, 89, 55)",
+          "lineHeight": "15.2192px",
+          "opacity": "1",
+          "iconVisible": true
+        },
+        {
+          "fill": "rgb(252, 232, 227)",
+          "ink": "rgb(135, 46, 44)",
+          "lineHeight": "15.2192px",
+          "opacity": "1",
+          "iconVisible": true
+        }
+      ],
+      "secondAttemptReady": true
+    }
+  ],
+  "hoverAndFocus": {
+    "baselineMatches": true,
+    "checked": 16
+  },
+  "archive": [
+    {
+      "width": 390,
+      "access": "locked",
+      "pending": {
+        "heading": [
+          24.49,
+          143.69,
+          301.02,
+          44
+        ],
+        "photo": [
+          35.88,
+          211.23,
+          303.23,
+          151.61
+        ]
+      },
+      "dataReady": {
+        "heading": [
+          24.49,
+          143.69,
+          301.02,
+          44
+        ],
+        "photo": [
+          35.88,
+          211.23,
+          303.23,
+          151.61
+        ],
+        "imageLoaded": false
+      },
+      "loaded": {
+        "heading": [
+          24.49,
+          143.69,
+          301.02,
+          44
+        ],
+        "photo": [
+          35.88,
+          211.23,
+          303.23,
+          151.61
+        ],
+        "imageLoaded": false
+      },
+      "scroll": {
+        "top": 351,
+        "height": 556,
+        "contentHeight": 907
+      },
+      "focusReturned": true,
+      "requests": 0
+    },
+    {
+      "width": 390,
+      "access": "locked-empty",
+      "pending": {
+        "heading": [
+          24.49,
+          143.69,
+          301.02,
+          44
+        ],
+        "photo": [
+          35.88,
+          211.23,
+          303.23,
+          151.61
+        ]
+      },
+      "dataReady": {
+        "heading": [
+          24.49,
+          143.69,
+          301.02,
+          44
+        ],
+        "photo": [
+          35.88,
+          211.23,
+          303.23,
+          151.61
+        ],
+        "imageLoaded": false
+      },
+      "loaded": {
+        "heading": [
+          24.49,
+          143.69,
+          301.02,
+          44
+        ],
+        "photo": [
+          35.88,
+          211.23,
+          303.23,
+          151.61
+        ],
+        "imageLoaded": false
+      },
+      "scroll": null,
+      "focusReturned": true,
+      "requests": 0
+    },
+    {
+      "width": 390,
+      "access": "revealed",
+      "pending": {
+        "heading": [
+          24.49,
+          143.69,
+          301.02,
+          44
+        ],
+        "photo": [
+          35.88,
+          211.23,
+          303.23,
+          151.61
+        ]
+      },
+      "dataReady": {
+        "heading": [
+          24.49,
+          143.69,
+          301.02,
+          44
+        ],
+        "photo": [
+          35.88,
+          211.23,
+          303.23,
+          151.61
+        ],
+        "imageLoaded": false
+      },
+      "loaded": {
+        "heading": [
+          24.49,
+          143.69,
+          301.02,
+          44
+        ],
+        "photo": [
+          35.88,
+          211.23,
+          303.23,
+          151.61
+        ],
+        "imageLoaded": true
+      },
+      "scroll": {
+        "top": 419,
+        "height": 556,
+        "contentHeight": 975
+      },
+      "focusReturned": true,
+      "requests": 1
+    },
+    {
+      "width": 1280,
+      "access": "locked",
+      "pending": {
+        "heading": [
+          368.08,
+          154.08,
+          503.84,
+          44
+        ],
+        "photo": [
+          379.47,
+          221.63,
+          506.06,
+          224
+        ]
+      },
+      "dataReady": {
+        "heading": [
+          368.08,
+          154.08,
+          503.84,
+          44
+        ],
+        "photo": [
+          379.47,
+          221.63,
+          506.06,
+          224
+        ],
+        "imageLoaded": false
+      },
+      "loaded": {
+        "heading": [
+          368.08,
+          154.08,
+          503.84,
+          44
+        ],
+        "photo": [
+          379.47,
+          221.63,
+          506.06,
+          224
+        ],
+        "imageLoaded": false
+      },
+      "scroll": {
+        "top": 512,
+        "height": 536,
+        "contentHeight": 1048
+      },
+      "focusReturned": true,
+      "requests": 0
+    },
+    {
+      "width": 1280,
+      "access": "locked-empty",
+      "pending": {
+        "heading": [
+          368.08,
+          154.08,
+          503.84,
+          44
+        ],
+        "photo": [
+          379.47,
+          221.63,
+          506.06,
+          224
+        ]
+      },
+      "dataReady": {
+        "heading": [
+          368.08,
+          154.08,
+          503.84,
+          44
+        ],
+        "photo": [
+          379.47,
+          221.63,
+          506.06,
+          224
+        ],
+        "imageLoaded": false
+      },
+      "loaded": {
+        "heading": [
+          368.08,
+          154.08,
+          503.84,
+          44
+        ],
+        "photo": [
+          379.47,
+          221.63,
+          506.06,
+          224
+        ],
+        "imageLoaded": false
+      },
+      "scroll": null,
+      "focusReturned": true,
+      "requests": 0
+    },
+    {
+      "width": 1280,
+      "access": "revealed",
+      "pending": {
+        "heading": [
+          368.08,
+          154.08,
+          503.84,
+          44
+        ],
+        "photo": [
+          379.47,
+          221.63,
+          506.06,
+          224
+        ]
+      },
+      "dataReady": {
+        "heading": [
+          368.08,
+          154.08,
+          503.84,
+          44
+        ],
+        "photo": [
+          379.47,
+          221.63,
+          506.06,
+          224
+        ],
+        "imageLoaded": false
+      },
+      "loaded": {
+        "heading": [
+          368.08,
+          154.08,
+          503.84,
+          44
+        ],
+        "photo": [
+          379.47,
+          221.63,
+          506.06,
+          224
+        ],
+        "imageLoaded": true
+      },
+      "scroll": {
+        "top": 579,
+        "height": 536,
+        "contentHeight": 1115
+      },
+      "focusReturned": true,
+      "requests": 1
+    }
+  ],
+  "loadingAndRecords": [
+    {
+      "mode": "home spinner",
+      "horizontalDrift": 0.0078125,
+      "reduce": false,
+      "rotationStable": false
+    },
+    {
+      "mode": "home spinner",
+      "horizontalDrift": 0.0078125,
+      "reduce": true,
+      "rotationStable": true
+    },
+    {
+      "mode": "records spinner"
+    },
+    {
+      "mode": "records nickname",
+      "value": "셰프님!"
+    },
+    {
+      "mode": "records nickname",
+      "value": "감자대장 셰프님!"
+    },
+    {
+      "mode": "stats and registration spinners",
+      "buttonSize": [
+        110.92,
+        48
+      ]
+    }
+  ],
+  "motion": [
+    {
+      "reduce": false,
+      "shimmer": true
+    },
+    {
+      "reduce": true,
+      "shimmer": false
+    },
+    {
+      "icon": {
+        "color": "rgb(255, 255, 255)",
+        "parent": "rgb(255, 249, 238)"
+      },
+      "confetti": false
+    }
+  ],
+  "terminalStates": [
+    {
+      "kind": "unavailable"
+    },
+    {
+      "kind": "error"
+    },
+    {
+      "kind": "empty rankings"
+    },
+    {
+      "kind": "leaderboard status 404",
+      "retry": false
+    },
+    {
+      "kind": "leaderboard status 503",
+      "retry": true
+    },
+    {
+      "kind": "archive error retry"
+    }
+  ],
+  "notes": [
+    "Text-tag line-height and the unpublished card top padding were restored after the comparison exposed differences.",
+    "Initial Chromium screenshots used the same animations-off mock setup. Minor paint antialiasing varies on the rounded boundaries. The 28 desktop/mobile comparisons had zero pixels with a channel difference greater than 25.",
+    "Legacy slot cards keep an equivalent visible background; the earlier CSS serialized an additional none layer. One Chrome engine and two Playwright browser engines were used on macOS.",
+    "Browser tests used mocked picture and clipboard responses. The actual provider and OS clipboard were outside the fixture checks."
+  ]
+}

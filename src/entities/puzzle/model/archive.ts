@@ -12,8 +12,17 @@ export type CookbookDish = ArchivedDish & {
   category?: CookbookCategory;
 };
 
-export type ArchiveDetail = ArchivedDish & {
+type ArchiveLeaderboard = Pick<DailyLeaderboard, "registeredCount" | "entries" | "myEntry">;
+
+type RevealedArchiveDetail = ArchivedDish & {
+  locked?: never;
   ingredientLabels: string[];
   ingredientIconUrls?: string[];
-  leaderboard: Pick<DailyLeaderboard, "registeredCount" | "entries" | "myEntry">;
+  leaderboard: ArchiveLeaderboard;
+};
+
+export type ArchiveDetail = RevealedArchiveDetail | {
+  date: string;
+  locked: true;
+  leaderboard: ArchiveLeaderboard;
 };
