@@ -1,8 +1,8 @@
-# Foodle 로컬 런타임 계약
+# Foodle 런타임 계약
 
-이 문서는 오늘의 문제 조회, 제출 채점, 결과 공유, 요리 도감과 날짜별 기록, Leesfield 이미지 생성과 URL 재사용, 일일 문제의 자동 출제와 수동 검수 게시 계약을 정의한다.
+이 문서는 로컬 실행과 운영 배포, 오늘의 문제 조회와 제출 채점, 결과 공유, 요리 도감과 날짜별 기록, Leesfield 이미지 생성과 URL 재사용, 일일 문제의 자동 출제와 수동 검수 게시 계약을 정의한다.
 
-## 환경과 데이터베이스
+## 로컬 환경과 데이터베이스
 
 - Node.js와 pnpm을 사용해 Next.js App Router 앱과 독립 출제 워커를 실행한다.
 - `docker compose up -d db`는 `127.0.0.1:55432`에 프로젝트 전용 PostgreSQL을 연다. 상태가 healthy가 된 뒤 마이그레이션과 시드를 실행한다.
@@ -26,6 +26,39 @@ pnpm dev
 ```
 
 기본 화면은 `/`에서 연다. 나의 셰프 기록은 `/records`, 나의 요리 도감은 `/cookbook`에서 연다. 사용자별 API 응답은 `Cache-Control: private, no-store`를 사용한다.
+
+## 운영 배포
+
+### GitHub와 Coolify 설정
+
+1. 로컬 통합과 배포 작업을 승인받은 뒤 `origin`이 `https://github.com/leey00nsu/foodle.git`인지 확인하고 통합된 `main`을 푸시한다. `git rev-parse main`과 `git ls-remote origin refs/heads/main`의 커밋을 비교하고 Coolify 배포 로그의 빌드 커밋까지 대조한다.
+2. 기존 Coolify 서버에 Foodle의 Git 기반 Docker Compose 앱을 등록한다. 저장소는 `leey00nsu/foodle`, 브랜치는 `main`, 베이스 디렉터리는 `/`다. API/CLI에서는 `docker_compose_location=/compose.prod.yaml`, 서비스 도메인 매핑은 `web=https://foodle.code-orangutan.site:3000`을 사용한다. `:3000`은 프록시의 컨테이너 대상 포트다. [Coolify Git 기반 Compose 설정](https://coolify.io/docs/applications/builds/docker-compose)
+3. Cloudflare 호스트가 의도한 Coolify 원본으로 연결되는지 확인한다. 프록시 라우트는 `web` 한 곳에만 붙이고 `db`, `migrate`, `authoring-worker`는 전용 Compose 네트워크에서 실행한다. 배포 후 공개 브라우저와 HTTP 요청은 `https://foodle.code-orangutan.site`를 사용해 TLS와 사이트 응답을 확인한다.
+4. Coolify에서 아래 값을 런타임 전용으로 설정한 뒤 배포한다. 빌드 로그에 표시된 커밋과 배포 결과를 확인하고, DB와 웹의 `healthy`, 워커 한 개의 `healthy` 및 `authoring_worker_started`, `migrate`의 종료 코드 0과 Drizzle 저널을 대조한다. Coolify v4.7.10은 `restart: "no"`인 일회성 서비스를 앱 집계 헬스에서 제외한다. 종료 코드는 마이그레이션 컨테이너에서 확인한다. [Coolify 런타임 환경변수](https://coolify.io/docs/applications/configuration/environment-variables) · [Coolify v4.7.10 상태 집계 코드](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Traits/CalculatesExcludedStatus.php)
+5. Coolify 앱의 종료 유예 시간을 95초로 설정한다. Coolify의 Compose 재배포는 앱에 설정된 시간을 docker stop에 전달한다. 워커의 OpenAI 호출과 DB 쓰기가 진행 중일 때 DB를 먼저 내리면 결과를 기록하지 못할 수 있다. [Coolify v4.7.10 종료 처리](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Jobs/ApplicationDeploymentJob.php#L6016-L6031)
+6. 재배포나 실패 복구에는 같은 Coolify 앱과 PostgreSQL 볼륨을 사용한다. Coolify 서버 쉘에서 해당 앱의 Compose 서비스 `authoring-worker` 컨테이너를 확인한다. PostgreSQL을 실행한 채 해당 컨테이너에 `docker stop --time 95 <worker-container>`를 실행하고 `docker logs <worker-container>`에서 `authoring_worker_stopped`와 종료 코드 0을 확인한다. 이후 같은 앱을 재배포한다. 마이그레이션 실패가 있으면 해결한 뒤 재시도한다. 볼륨 삭제와 DB 초기화는 기존 문제, 플레이 기록과 저널을 잃게 한다.
+
+### 운영 환경변수
+
+| 설정 | 적용 범위와 용도 |
+| --- | --- |
+| `FOODLE_DB_PASSWORD` | 필수. `openssl rand -hex 32`로 생성하거나 URL 비예약 문자(`A–Z`, `a–z`, `0–9`, `-`, `.`, `_`, `~`)로 구성한 긴 비밀번호를 사용한다. 같은 값이 DB의 `POSTGRES_PASSWORD`와 웹·워커·마이그레이션의 `DATABASE_URL`에 들어간다. 이미 초기화한 볼륨에서 Coolify 값만 바꾸면 DB 사용자의 비밀번호와 어긋난다. |
+| `OPENAI_API_KEY`, `LEESFIELD_API_KEY` | 출제 워커와 워커 안에서 실행하는 CLI의 공급자 키다. `OPENAI_MODEL`과 Leesfield 모델·기본 URL·자산 호스트는 필요할 때 지정하고, `LEESFIELD_PROJECT_ID`에는 기존 Foodle 프로젝트 ID를 지정한다. |
+| `FOODLE_AUTHORING_SECRET` | 웹에서 기존 내부 출제 API를 켜는 선택 시크릿이다. 웹을 통한 첫 출제에만 필요하며, 워커 CLI는 DB와 공급자 설정을 사용한다. |
+| `FOODLE_WEB_OPENAI_API_KEY`, `FOODLE_WEB_LEESFIELD_API_KEY` | 내부 출제 API로 직접 단계를 진행할 때 웹에만 주는 선택 공급자 키다. 첫 출제에 임시로 썼다면 완료 후 제거하고 런타임을 갱신한다. 기존 생성형 문제를 웹에서 운영할 때는 캐시 미적중에 웹의 Leesfield 키가 필요하다. |
+| `FOODLE_TRUSTED_IP_HEADER`, `FOODLE_GENERATION_LIMIT_SECRET`, `FOODLE_DAILY_GENERATION_LIMIT` | 웹의 생성 제한 설정이다. 프록시 헤더의 덮어쓰기와 원본 우회 차단을 확인한 뒤 신뢰 헤더를 지정한다. |
+
+일반 Docker Compose에서 설정을 점검할 때는 별도의 프로젝트 이름과 임시 URL-safe 비밀번호가 들어 있는 `--env-file`을 사용한다. `docker compose --env-file <임시-파일> -p <임시-프로젝트> -f compose.prod.yaml config -q`로 유효성을 확인한다. 운영 환경변수의 확인 기록에는 값 대신 이름과 주입 대상만 남긴다.
+
+Coolify는 앱의 `.env`를 각 서비스의 `env_file`에 추가한다. 운영 Compose는 서비스별 `environment`를 우선 적용하고 사용하지 않는 시크릿에는 빈 값을 지정한다. [Coolify v4.7.10 Compose 파서](https://github.com/coollabsio/coolify/blob/v4.7.10/bootstrap/helpers/parsers.php#L2563-L2565)
+
+### 첫 문제 출제와 공개 검증
+
+1. 공개 `/`와 `GET /api/puzzles/today`가 HTTP 200인지 확인한다. 오늘 문제 API의 `unavailable`은 배포 DB에 게시된 KST 오늘 문제가 아직 없음을 뜻한다.
+2. 오늘 문제가 비어 있으면 워커 터미널에서 `node --import tsx scripts/daily-puzzle.ts advance YYYY-MM-DD`를 KST 오늘 날짜로 한 번 실행한다. 워커가 저장된 작업을 이어서 이미지 배치를 준비하고 게시한다. 최초 배포에 한해 Coolify의 Post-deployment command에서 대상 컨테이너를 `authoring-worker`로 지정해 같은 CLI 명령을 실행할 수 있다. 첫 날짜의 작업이 등록된 뒤 일회성 명령을 제거한다. 날짜를 생략한 CLI는 KST 내일을 대상으로 한다.
+3. 워커 터미널을 사용할 수 없으면 웹에 `FOODLE_AUTHORING_SECRET`과 웹 전용 공급자 키를 런타임으로 설정한다. 해당 비밀을 Bearer 인증으로 쓰는 `POST /api/internal/daily-puzzle`에 KST 오늘 날짜를 `date`로 보내 작업을 초기화한다. CLI와 HTTP 모두 같은 날짜별 작업을 사용하므로 워커가 이어서 처리한다.
+4. 작업의 게시 상태와 `auto_published_at`을 확인하고, 공개 오늘 문제 API가 같은 날짜·문제 ID와 목표 이미지를 반환하는지 확인한다. 같은 브라우저 세션에서 서로 다른 재료 세 개를 선택해 새 UUID로 `POST /api/cook`을 보낸다. HTTP 200과 선택 조합의 채점, 공개 HTTPS 이미지 응답을 확인한다. 반환된 `imageUrl`은 해당 조합의 저장 URL과 비교한다.
+5. 단일 워커와 다음 KST 날짜의 출제 작업 한 건을 로그 또는 DB에서 확인한다. 다음 날짜 작업은 KST 10시부터 시작한다. 22시 이후에는 워커의 `authoring_readiness` 로그와 해당 날짜의 게시 상태를 대조한다.
 
 ## 소스 구조
 
@@ -117,7 +150,7 @@ pnpm dev
 
 ### 독립 출제 워커
 
-배포할 때 출제 워커와 외부 예약 호출을 중지한다. 진행 중인 호출이 끝나면 `pnpm db:migrate`로 사전 생성용 열과 작업 테이블을 추가하고 새 웹 앱과 워커 한 개를 시작한다. 기존 행은 기존 이미지 모드와 저장된 이미지 URL·캐시·진행 중 요청·시도 이력을 유지한다. 새 규칙의 예약이나 게시가 생긴 DB에서는 해당 규칙을 이해하는 웹과 워커 버전을 유지한다. 출제를 멈춰야 할 때는 워커를 중지한다.
+운영 배포에서는 Compose의 일회성 마이그레이션이 종료 코드 0을 반환한 뒤 웹과 워커 한 개가 시작한다. 기존 행은 기존 이미지 모드와 저장된 이미지 URL·캐시·진행 중 요청·시도 이력을 유지한다. 새 규칙의 예약이나 게시가 생긴 DB에서는 해당 규칙을 이해하는 웹과 워커 버전을 유지한다. 출제를 멈춰야 할 때는 워커를 중지한다.
 
 로컬에서는 PostgreSQL과 마이그레이션을 준비하고 `.env.local`에 서버 공급자 설정을 넣은 뒤 `pnpm puzzle:worker`를 실행한다. Compose에서는 DB 서비스만 기본으로 실행된다. 워커를 함께 쓰려면 다음 순서로 실행한다.
 

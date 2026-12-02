@@ -1,0 +1,10 @@
+.git
+**/.git
+.worktrees
+**/.env*
+**/.npmrc
+**/node_modules
+**/.next
+**/coverage
+**/*.tsbuildinfo
+**/.DS_Store

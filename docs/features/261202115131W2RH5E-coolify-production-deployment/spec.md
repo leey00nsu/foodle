@@ -1,10 +1,4 @@
-# Feature Spec: coolify-production-deployment
-
-> Spec의 제목과 개요, 목적, Spec 결정 확인, 변경 전후 비교, 사용자 스토리, 기능 요구사항, 비기능 요구사항, 관련 문서를 유지합니다. 예시는 실제 기능 내용으로 바꿉니다. 해당하지 않는 요구사항은 그 섹션에 이유를 짧게 기록합니다.
-
-> 기술 스택은 plan.md에서 다룹니다.
-
----
+# Feature Spec: Foodle 운영 배포
 
 ## 개요
 
@@ -12,81 +6,67 @@
 - **기능명**: coolify-production-deployment
 - **대상 레포**: foodle
 - **작성일**: 2026-12-02
-- **상태**: -
-  - 값: Draft | Review | Approved
-
----
+- **상태**: Approved
 
 ## 목적
 
-운영용 Compose를 추가하고 GitHub main을 Coolify의 foodle.code-orangutan.site에 배포
-
-(이 기능이 왜 필요한지, 어떤 문제를 해결하는지)
-
----
+Foodle을 GitHub의 `main`을 원본으로 기존 Coolify 서버에 배포한다. 플레이어는 `https://foodle.code-orangutan.site`에서 정상적으로 게임을 시작할 수 있고, 출제 워커는 운영 DB에서 정해진 시간에 다음 날짜의 문제를 준비한다.
 
 ## Spec 결정 확인
 
-- **Clarification Status**: Pending
-- **Clarification Summary**: -
-
-상태 값은 Pending | Complete이며 필드명과 값은 영문 그대로 유지합니다. Complete 전에는 조사와 기존 답변으로 추가 질문이 불필요한 이유 또는 기록된 결정을 범위·인수 조건에 어떻게 반영했는지 요약합니다. 자리표시자 요약으로 완료하지 않습니다.
-
-질문은 [decisions.md](decisions.md)에 실제 `## SC-01: 제목`으로 기록합니다(`###`도 허용). D001 ADR과 번호를 분리하며 OPEN 질문은 완료를 막습니다. RESOLVED·DELEGATED·DEFERRED 기록마다 구체적인 Answer, Decision, Spec Refs가 필요합니다. 각각 실제 사용자 답변, 명시적 사용자 위임과 에이전트의 선택·범위, 명시적 사용자 보류 합의와 제외 범위·후속 조치를 기록합니다. 침묵이나 시간 초과는 동의가 아닙니다.
-
-먼저 사실을 조사하고 제품·범위·인수 조건·호환성에 관한 독립적인 선택을 한 번에 clarificationPolicy.maxQuestionsPerRound개까지(설정 workflow.specClarification.maxQuestionsPerRound, 기본 3) 선택지·권고안·장단점과 함께 질문합니다. 필요한 답변을 기다린 뒤 종속 질문을 이어가며 기존 답변을 재사용하고 일상적인 구현 세부사항은 묻지 않습니다. 답변과 인수 조건은 같은 턴에 반영합니다. 새 범위·동작의 중대한 변경은 관련 선택을 다시 열고 Pending으로 되돌립니다. 질문 중 HTML 보고서는 초안이며 기존 Spec 승인 전에 갱신합니다. 리뷰 maxRounds로 질문을 자동 완료하지 않습니다.
-
----
+- **Clarification Status**: Complete
+- **Clarification Summary**: 사용자가 기존 Coolify 서버와 공개 저장소 `leey00nsu/foodle`, 별도 운영용 Compose, `foodle.code-orangutan.site` 사용을 확인했다. 로컬과 분리한 PostgreSQL과 기존 출제 규칙을 사용하는 제안에 동의했다. 현재 GitHub 저장소는 비어 있고 Coolify에 Foodle 리소스가 없다. 호스트는 Cloudflare에서 응답하면서 503 상태로 확인돼 배포 시 Coolify의 웹 대상과 DNS 원본을 확인한다. 추가 제품 선택이 필요한 부분은 없다.
 
 ## 변경 전후 비교
 
-- **비교 보고서**: [As-Is / To-Be](artifacts/change-report.html)
-- Spec 검토 전에 보고서를 작성하고 함께 제시합니다. 작성 기준은 `npx lee-spec-kit docs get create-feature --json`을 따릅니다.
-- 같은 사용자 시나리오를 기준으로 현재 상태와 변경 후 동작을 비교합니다. 신규 기능이면 현재의 부재 또는 수동 대체 절차를 설명합니다.
+- **비교 보고서**: [배포 전후 비교](artifacts/change-report.html)
 
-| 비교 항목 | As-Is: 현재 상태와 근거 | To-Be: 제안 동작 | 관련 요구사항 / 확인 방법 |
+| 비교 항목 | As-Is | To-Be | 확인 |
 | --- | --- | --- | --- |
-| {핵심 시나리오} | {현재 코드·화면·관찰 근거 또는 미확인} | {변경 후 기대 동작} | {US/FR/AC 및 검증 방법} |
-
----
+| 소스 | 로컬 `main`에 코드가 있고 GitHub 저장소는 비어 있다. | 승인한 운영 파일을 `main`에 통합하고, GitHub `main`을 Coolify의 소스로 사용한다. | AC-01 |
+| 컨테이너 | 로컬 Compose는 DB와 출제 워커를 실행한다. | 별도 운영 Compose가 웹과 워커를 같은 영속 PostgreSQL에 연결한다. | AC-02·03 |
+| 공개 주소 | Cloudflare 경유 HTTPS가 503을 반환한다. | 해당 호스트의 HTTPS 요청을 Foodle 웹 컨테이너의 3000번으로 라우팅한다. | AC-04 |
+| 일일 출제 | 배치 출제와 자정 공개를 격리 환경에서 검증했다. | 운영 환경에서 출제 워커를 한 개 실행하고 첫 문제의 공개와 실제 제출을 확인한다. | AC-05 |
 
 ## 사용자 스토리
 
-### US-1: {스토리 제목}
+### US-1: 공개 사이트에서 Foodle을 플레이한다
 
-**As a** {사용자 유형}
-**I want** {원하는 것}
-**So that** {이유/가치}
+플레이어는 Foodle 주소로 접속해 오늘 문제를 열고, 재료 세 개를 고른 뒤 채점과 사전 생성된 사진을 받을 수 있어야 한다.
 
-**Acceptance Criteria:**
+- **AC-04** Cloudflare 레코드와 Coolify의 웹 서비스 라우팅을 검증한다. 브라우저 주소에 포트를 추가하지 않고 `https://foodle.code-orangutan.site` 접속과 오늘 문제 API가 정상 동작한다. DB와 출제 워커에 공개 도메인을 붙이지 않는다.
+- **AC-05** 운영 DB에 공개 가능한 당일 문제가 없으면 출제 작업을 초기화한다. 출제 페이지나 워커 로그에서 등록을 확인하고, 오늘 문제 조회와 조리 제출에서 준비된 조합 사진을 검증한다. 운영 워커는 KST 일정에 따라 다음 날을 준비한다.
 
-- [ ] (검증 조건)
+### US-2: 같은 소스에서 운영을 배포하고 재배포한다
 
----
+운영자는 GitHub `main`의 운영 정의를 배포하고 같은 PostgreSQL에서 운영 상태를 이어 갈 수 있어야 한다.
+
+- **AC-01** `origin`을 `https://github.com/leey00nsu/foodle.git`으로 설정한다. 운영 설정을 통합한 로컬·원격 `main`의 커밋을 확인하고 Coolify는 동일 저장소와 브랜치를 배포한다.
+- **AC-02** `compose.prod.yaml`이 Next.js 프로덕션 웹, 전용 PostgreSQL 17 및 기존 출제 워커를 구동한다. DB가 준비되고 Drizzle 마이그레이션이 적용되면 웹과 워커가 같은 DB를 사용한다. 기존 로컬 Compose는 개발 환경에 사용한다.
+- **AC-03** 운영 DB의 데이터 디렉터리는 영구 볼륨에 저장한다. 운영 DB 비밀번호와 공급자 키는 Coolify에서 런타임으로 제공하며 Git 추적 파일과 이미지 빌드에 포함하지 않는다. 웹만 프록시에 공개하고 운영 로그에 비밀값을 기록하지 않는다.
 
 ## 기능 요구사항
 
-### FR-1: {요구사항 제목}
+### FR-1: 운영용 Docker Compose
 
-(상세 설명)
+Next.js 웹은 3000번에 리슨한다. 운영 수명 주기는 DB 준비, 마이그레이션, 웹과 워커 준비 순으로 진행한다. 기본 배포에서 독립 KST 출제 워커 한 개를 구동한다. 운영용 마이그레이션과 헬스 체크는 빈 DB에서 출제를 시작하기 전에 검증할 수 있어야 한다.
 
----
+### FR-2: GitHub 원본 및 배포 연결
+
+새 GitHub 저장소에 승인한 `main`을 푸시하고 기존 Coolify 서버의 Foodle 프로젝트에 Git 기반 Compose 앱으로 등록한다. `compose.prod.yaml` 경로와 공개 웹의 내부 3000번을 명시한다. Cloudflare 레코드가 의도한 원본을 가리키며 사이트 인증서와 게임 API가 동작하는지 확인한다.
+
+### FR-3: 출제 워커와 첫 운영 데이터
+
+OpenAI 키, Leesfield 키·Foodle 프로젝트 ID, 일일 모델 키를 워커에서 사용한다. 첫 문제는 기존 실제 출제 경로로 준비한다. 오늘과 다음 날짜의 DB 상태 및 워커 일정을 확인해 중복 출제를 피한다. 생성 완료 후 실제 제출로 채점과 사진 회수를 확인한다.
 
 ## 비기능 요구사항
 
-- **성능**:
-- **보안**:
-
----
+- **운영 안정성**: 재배포에서 운영 DB 볼륨과 게시 이력을 보존한다. 마이그레이션 실패는 웹과 워커가 준비된 것으로 표시되지 않는다.
+- **검증**: 운영 Compose 검증, 자동 테스트, 프로덕션 빌드와 배포 로그를 확인한다. 공개 주소에서 TLS·오늘 문제·조리 제출을 확인하고 DB와 워커는 Coolify 내부에서 확인한다.
+- **접근성 및 비밀값**: 운영 DB와 워커는 내부 네트워크로 연결하고 API 키·DB 비밀번호를 서버 런타임에서 주입한다.
 
 ## 관련 문서
 
-- PRD: `../../prd/`
-- PRD Refs: - (예: `PRD-FR-001`, `PRD-US-002`, `PRD-SCOPE-V1-DESKTOP-EDITOR`)
-  - 이미 원문 요구사항 문서에 정의된 ID만 적으세요. `spec.md`나 `tasks.md`에서 임의로 PRD ID를 만들지 않습니다.
-  - 레거시 요구사항 문서에 아직 PRD ID가 없다면, 먼저 원문에 ID를 backfill한 뒤 이 필드와 `tasks.md` 태스크 태그를 함께 갱신하세요.
-  - 요구사항/스코프 변경 시 PRD 문서 + 이 필드 + `tasks.md` 태스크 태그를 함께 갱신하세요.
-  - 구현 중 더 나은 사용자 동작이 발견되어 최종 요구사항이 바뀌었다면, 이를 영구적인 `[NON-PRD]` 예외로 두지 말고 PRD 업데이트로 취급하세요.
-- Design Refs: - (선택 사항, 명시적인 UI/UX 디자인 작업에만 프로젝트 루트 기준 경로 사용)
-  - Design System: - (예: `docs/designs/design-system.md`)
-  - Visual Brief: - (예: `docs/designs/<feature-visual-brief>.md`)
+- PRD: [Foodle MVP](../../prd/foodle-prd.md)
+- PRD Refs: `PRD-FR-001`, `PRD-FR-008`, `PRD-NFR-002`
+- 운영 계약: [런타임 문서](../../prd/runtime-contract.md)

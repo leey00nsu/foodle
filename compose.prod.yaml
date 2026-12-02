@@ -1,0 +1,113 @@
+# Coolify can append its stack-wide .env to every service. Explicit environment
+# entries override that file, including the empty values for unused secrets.
+x-private-env: &private-env
+  FOODLE_DB_PASSWORD: ""
+  FOODLE_WEB_OPENAI_API_KEY: ""
+  FOODLE_WEB_LEESFIELD_API_KEY: ""
+  FOODLE_AUTHORING_SECRET: ""
+  FOODLE_GENERATION_LIMIT_SECRET: ""
+  OPENAI_API_KEY: ""
+  LEESFIELD_API_KEY: ""
+
+x-app-env: &app-env
+  <<: *private-env
+  DATABASE_URL: postgresql://foodle:${FOODLE_DB_PASSWORD:?Set a URL-safe FOODLE_DB_PASSWORD}@db:5432/foodle
+  NODE_ENV: production
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      <<: *private-env
+      POSTGRES_DB: foodle
+      POSTGRES_USER: foodle
+      POSTGRES_PASSWORD: ${FOODLE_DB_PASSWORD:?Set a URL-safe FOODLE_DB_PASSWORD}
+    volumes:
+      - foodle-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "foodle", "-d", "foodle"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  migrate:
+    build:
+      context: .
+      target: migrate
+    # Coolify v4.7.10 excludes services with this policy from aggregate health.
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment: *app-env
+
+  web:
+    build:
+      context: .
+      target: web
+    init: true
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      <<: *app-env
+      FOODLE_AUTHORING_SECRET: ${FOODLE_AUTHORING_SECRET:-}
+      FOODLE_TRUSTED_IP_HEADER: ${FOODLE_TRUSTED_IP_HEADER:-}
+      FOODLE_GENERATION_LIMIT_SECRET: ${FOODLE_GENERATION_LIMIT_SECRET:-}
+      FOODLE_DAILY_GENERATION_LIMIT: ${FOODLE_DAILY_GENERATION_LIMIT:-}
+      OPENAI_API_KEY: ${FOODLE_WEB_OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-}
+      LEESFIELD_API_KEY: ${FOODLE_WEB_LEESFIELD_API_KEY:-}
+      LEESFIELD_BASE_URL: ${LEESFIELD_BASE_URL:-}
+      LEESFIELD_ASSET_HOST: ${LEESFIELD_ASSET_HOST:-}
+      LEESFIELD_DAILY_MODEL: ${LEESFIELD_DAILY_MODEL:-}
+      LEESFIELD_PROJECT_ID: ${LEESFIELD_PROJECT_ID:-}
+    expose:
+      - "3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/puzzles/today').then(response => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  authoring-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 95s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      <<: *app-env
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-}
+      LEESFIELD_API_KEY: ${LEESFIELD_API_KEY:-}
+      LEESFIELD_BASE_URL: ${LEESFIELD_BASE_URL:-}
+      LEESFIELD_ASSET_HOST: ${LEESFIELD_ASSET_HOST:-}
+      LEESFIELD_DAILY_MODEL: ${LEESFIELD_DAILY_MODEL:-}
+      LEESFIELD_PROJECT_ID: ${LEESFIELD_PROJECT_ID:-}
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - |
+          const { Client } = require('pg');
+          const client = new Client({ connectionString: process.env.DATABASE_URL });
+          client.connect()
+            .then(() => client.query('SELECT 1 FROM daily_puzzle_authoring LIMIT 1'))
+            .then(() => client.end())
+            .catch(() => process.exit(1));
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+volumes:
+  foodle-postgres:

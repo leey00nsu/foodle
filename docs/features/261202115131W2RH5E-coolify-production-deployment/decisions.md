@@ -86,19 +86,38 @@ Status 값은 OPEN | RESOLVED | DELEGATED | DEFERRED입니다. OPEN은 Spec 결�
 
 ---
 
-## D001: coolify-production-deployment 결정 (2026-12-02)
+## D001: 웹과 워커의 운영 배포 단위 (2026-12-02)
 
-- **Context**: 문제 상황 또는 배경
-- **Constraints**: 제약 조건 (시간/기술/운영/호환성)
-- **Options**: 고려한 대안들
-- **Decision**: 최종 선택
-- **Rationale**: 선택 이유
+- **Context**: 개발용 Compose는 데이터베이스와 선택 실행 워커를 구동한다. 공개 웹까지 Git에서 재현할 운영 배포 경로가 필요하다.
+- **Constraints**: 기존 Coolify의 프로젝트와 도메인을 건드리지 않고 웹만 공개한다. 같은 운영 DB와 시크릿을 유지하며, 빌드 단계에서 운영 시크릿을 제공하지 않는다.
+- **Options**: 운영 Compose에서 웹·DB·워커를 관리하거나 각각 별도 리소스로 설정한다.
+- **Decision**: GitHub main의 운영 Compose에 웹, 전용 PostgreSQL, 일회성 마이그레이션과 출제 워커를 연결한다. 사이트 호스트는 웹에만 적용한다.
+- **Rationale**: 각 배포에서 같은 환경과 연결 관계를 재현할 수 있으며 데이터 준비 실패를 시작 단계에서 드러낼 수 있다.
 - **Trace**:
-  - **DOING 시작 시점**: 초기 판단/가설
-  - **DONE 전 확정 시점**: 선택 근거 최종화
-  - **머지 후 확인**: 실제 결과/영향
+  - **DOING 시작 시점**: GitHub와 Coolify 상태, 현재 503 응답, 운영 환경 참조를 조회했다.
+  - **DONE 전 확정 시점**: Compose에서 PostgreSQL 읽기 준비, Drizzle 종료, 웹과 워커의 기동 순서, 재배포 이후 볼륨 보존을 검증했다.
+  - **머지 후 확인**: GitHub SHA, 공개 주소, 출제와 조리 결과를 확인한다.
 - **Evidence**:
-  - **Commit**: 커밋 해시 또는 링크
-  - **PR**: PR 링크
-  - **Test/Log**: 테스트 결과/로그/스크린샷 경로
-- **Consequences**: 결과 및 영향 (선택사항)
+  - **Commit**: 구현 후 기록.
+  - **Test/Log**: 아래 로컬 실행 결과와 tasks.md 실행 기록을 참조한다.
+- **Spec 비교 자료**: [Foodle 운영 배포 전후](artifacts/change-report.html)
+- **Plan 검토**: [독립 검토 1회](artifacts/plan-review.json)의 실패 주입·재배포·비밀 분리·실서비스 확인 조건을 Plan에 반영했다.
+
+### 운영용 이미지 로컬 검증
+
+- 테스트 값과 별도 Compose 프로젝트를 사용해 세 이미지를 캐시 없이 빌드했다. 운영 키를 빌드와 테스트 워커에 전달하지 않았다.
+- 마이그레이션 종료 코드 42를 주입한 실행에서 웹과 워커가 시작되지 않았다. 올바른 명령으로 복구하니 22개의 마이그레이션이 기록됐고 두 컨테이너가 정상으로 올라왔다. 기존 named volume을 유지한 상태에서 재배포해 테스트 표식과 마이그레이션 저널이 보존되는 것을 확인했다.
+- 웹의 내부 3000과 오늘 문제 응답, 인증 없는 출제 요청 거절, 워커 CLI, 호스트 포트 0개를 로컬에서 확인했다. Coolify가 공용 env 파일을 주입하는 조건을 모의해 환경변수 격리도 확인했다. 실제 GitHub·Coolify 배포와 첫 운영 문제는 병합 후 수행한다.
+
+### 독립 검토 보완
+
+- [검토 기록](artifacts/feature-review.json)의 두 항목을 보완했다. Coolify 앱 종료 유예 95초와 PostgreSQL이 실행 중인 상태에서 워커의 종료 로그를 확인하는 절차를 런타임 계약에 기록했다.
+- 임시 헬스 체크가 PostgreSQL 준비를 보류하도록 한 뒤 `docker compose ps -a -q`와 `docker inspect`로 DB starting 상태에서 마이그레이션이 created 상태에 머무는 것을 확인했다. 준비 신호를 열자 DB가 healthy에 도달하고 마이그레이션은 종료 코드 0을 기록했다.
+- `docker compose down` 후 같은 프로젝트로 다시 올린 뒤 PostgreSQL 데이터 마운트의 이름이 전후 모두 `foodle-prod-review-261202_foodle-postgres`인 것을 확인했다. 저장 표식과 Drizzle 저널 22개를 재확인했다. 재검증에 쓴 볼륨은 제거했다.
+- 검토 후 변경은 운영 문서와 검증 증거에 한정한다. 컨테이너 실행 정본은 이전 검토 커밋과 동일하다.
+
+```text
+before readiness: db=starting migrate=created
+after readiness: db=healthy migrate_exit=0
+redeploy: volume_before=foodle-prod-review-261202_foodle-postgres volume_after=foodle-prod-review-261202_foodle-postgres marker=persisted journal=22
+```

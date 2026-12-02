@@ -4,6 +4,7 @@
 !tsconfig.json
 !scripts/
 !scripts/daily-puzzle-worker.ts
+!scripts/daily-puzzle.ts
 !scripts/load-env.ts
 !src/
 !src/server/

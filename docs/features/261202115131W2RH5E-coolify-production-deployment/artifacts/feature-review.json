@@ -1,0 +1,28 @@
+{
+  "executor": "subagent",
+  "reviewer": "01a236a4-d6a1-7212-9403-c5ce98dca5ab",
+  "reviewRound": 1,
+  "decision": "changes_requested",
+  "baseSha": "ea6034d03fa6464361f87837ec2e309c712d0e71",
+  "targetSha": "15616f3734fa99c9ea0ccbec1026c86e6acfa108",
+  "targetTree": "fd208ee00fdcb291162abc5b8d894bc1da7d5e4c",
+  "review": "**Decision `changes_requested` · Feature review round 1**\n\nReviewed `ea6034d03fa6464361f87837ec2e309c712d0e71..15616f3734fa99c9ea0ccbec1026c86e6acfa108` and confirmed target tree `fd208ee00fdcb291162abc5b8d894bc1da7d5e4c`.\n\n1. **P2 — Document the production worker shutdown procedure.** The runbook tells operators to finish in-flight authoring before redeploying. Coolify v4.7.10 passes an explicit application-level stop timeout that defaults to 30 seconds. The Compose value of 95 seconds does not govern that path, and a valid OpenAI request can take 70 seconds before the worker records the result. Document how to stop the production worker first and confirm `authoring_worker_stopped` while PostgreSQL is still running. Include the Coolify timeout setting for redeploys. [Runtime runbook](/Volumes/sn850x/programming-2/foodle/.worktrees/feat-261202115131W2RH5E-coolify-production-deployment/docs/prd/runtime-contract.md:38) · [Compose worker](/Volumes/sn850x/programming-2/foodle/.worktrees/feat-261202115131W2RH5E-coolify-production-deployment/compose.prod.yaml:82) · [Coolify shutdown implementation](https://github.com/coollabsio/coolify/blob/v4.7.10/app/Jobs/ApplicationDeploymentJob.php#L6016-L6031) · [Coolify default timeout](https://github.com/coollabsio/coolify/blob/v4.7.10/bootstrap/helpers/constants.php#L63)\n2. **P2 — Complete the local startup and redeploy evidence.** The records report that migration exit `42` held back web and worker, that both started after recovery, and that the test marker and 22 journal entries survived redeployment. The evidence omits the observation that `migrate` stayed stopped while PostgreSQL was unready and the before/after volume identifier required by the plan. Record those two observations with the commands or redacted output. [Verification contract](/Volumes/sn850x/programming-2/foodle/.worktrees/feat-261202115131W2RH5E-coolify-production-deployment/docs/features/261202115131W2RH5E-coolify-production-deployment/plan.md:115) · [Recorded results](/Volumes/sn850x/programming-2/foodle/.worktrees/feat-261202115131W2RH5E-coolify-production-deployment/docs/features/261202115131W2RH5E-coolify-production-deployment/decisions.md:106)\n\nRetained BuildKit logs corroborate all three image builds. Read-only Compose normalization confirmed the PostgreSQL health dependency, successful-migration gate, named volume, web’s internal port 3000, and zero published host ports. A simulated shared env file confirmed that dummy secrets reached only their intended services and that the build targets received no secret build arguments. Both curated targets are linked from the completed task. The comparison HTML makes no performance improvement claim, and the README review found no discrepancy requiring deferral.\n\nThe worktree remained clean. Container startup and recovery were assessed from existing evidence. GitHub, Coolify, Cloudflare, and first-puzzle acceptance remain scheduled after implementation and local merge approval.",
+  "findings": [
+    {
+      "path": "prd/runtime-contract.md",
+      "severity": "P2",
+      "title": "운영 워커 종료 유예와 종료 확인 절차"
+    },
+    {
+      "path": "features/261202115131W2RH5E-coolify-production-deployment/decisions.md",
+      "severity": "P2",
+      "title": "DB 초기 준비와 재배포 볼륨 식별자 증거"
+    }
+  ],
+  "remediation": {
+    "changedProductCode": false,
+    "remainingFindings": [],
+    "evidence": "../decisions.md#독립-검토-보완",
+    "freshReviewAfterRemediation": false
+  }
+}

@@ -23,22 +23,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: foodle
 - **브랜치**: `feat/261202115131W2RH5E-coolify-production-deployment`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: artifacts/feature-review.json
+- **Feature 리뷰 Decision**: 결정: changes_requested. 운영 종료 유예 설정과 로컬 기동 증거를 보완한다.
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: 15616f3734fa99c9ea0ccbec1026c86e6acfa108
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: fd208ee00fdcb291162abc5b8d894bc1da7d5e4c
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -77,6 +77,23 @@
 
 ---
 
+- [DONE][PRD-NFR-002] T-261202115131W2RH5E-coolify-production-deployment-01 운영 Compose와 Coolify 배포 계약 구성
+  - Date: 2026-12-02
+  - Acceptance:
+    - 영속 PostgreSQL 준비와 Drizzle 마이그레이션 성공 후 웹과 단일 출제 워커를 시작한다.
+    - 웹만 내부 3000번에서 공개 라우팅을 받으며 비밀값은 런타임에 주입된다.
+  - Checklist:
+    - [x] 운영 Compose, 웹 및 마이그레이션 이미지와 기동 순서를 검증한다.
+    - [x] Coolify·GitHub 운영 절차 및 첫 문제 출제 검증 방법을 런타임 계약에 기록한다.
+  - Docs:
+    - docs:prd/architecture-overview.md
+    - docs:prd/runtime-contract.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Repository Knowledge (완료 비차단)
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -89,9 +106,10 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+  - 2026-12-02 사용자 A로 운영 Compose 구현 결과를 승인했다. 로컬 main 병합 승인은 별도 단계에서 받는다.
 
 ### 테스트 실행 기록
 
@@ -100,6 +118,13 @@
 
 | 명령어                   | 마지막 실행(로컬, YYYY-MM-DD) | 결과               |
 | ------------------------ | ----------------------------- | ------------------ |
-| `{실행한 테스트 명령어}` | `-`                           | `{PASS/FAIL 요약}` |
+| `pnpm test` | 2026-12-02 | PASS · 202개 |
+| `pnpm build` | 2026-12-02 | PASS · 등록된 모든 Next.js 라우트 빌드 |
+| `docker compose -f compose.prod.yaml config -q` | 2026-12-02 | PASS · 임시 비밀번호, 런타임 환경 분리 |
+| `docker compose -f compose.prod.yaml build --no-cache` | 2026-12-02 | PASS · 웹·마이그레이션·워커, 실서비스 키 없이 빌드 |
+| 운영 Compose 로컬 기동·실패 복구·재배포 | 2026-12-02 | PASS · 실패 종료 42에 웹·워커 대기, 복구 후 둘 다 healthy, 저널 22개와 표식 보존, 호스트 포트 0 |
+| `git diff --check` | 2026-12-02 | PASS |
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.
+
+<!-- lee-spec-kit:workflow-sync sha256:843369a99ae33abf92f2c5d5687b76876e2b1232831013653b63e7c7531c12f5 -->
