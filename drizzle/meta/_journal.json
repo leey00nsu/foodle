@@ -141,6 +141,20 @@
       "when": 1796035612664,
       "tag": "0019_daily_puzzle_blueprint",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796112611125,
+      "tag": "0020_daily_combination_images",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796201648265,
+      "tag": "0021_native_leesfield_image_batch",
+      "breakpoints": true
     }
   ]
 }

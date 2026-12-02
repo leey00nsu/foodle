@@ -94,7 +94,7 @@ async function legacyState() {
   return (await pool.query(`
     select
       (select jsonb_agg(to_jsonb(p) - 'combination_prompt_version' - 'combination_prompts'
-        - 'blueprint_version' - 'blueprint' order by p.id)
+        - 'blueprint_version' - 'blueprint' - 'image_mode' order by p.id)
         from daily_puzzles p) as puzzles,
       (select jsonb_agg(to_jsonb(s) order by s.id) from game_sessions s) as sessions,
       (select jsonb_agg(to_jsonb(c) - 'submitted_at' order by c.id) from pending_cooks c) as pending,
@@ -165,7 +165,7 @@ beforeAll(async () => {
   const { rows: converted } = await pool.query(`
     select id from daily_puzzles
     where combination_prompt_version is not null or combination_prompts is not null
-      or blueprint_version is not null or blueprint is not null
+      or blueprint_version is not null or blueprint is not null or image_mode is not null
   `);
   expect(converted).toEqual([]);
   const { rows: [legacyTimestamps] } = await pool.query(`

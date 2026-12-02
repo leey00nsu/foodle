@@ -4,6 +4,7 @@ import {
   autoPublishPuzzleAuthoring,
   inspectPuzzleAuthoringStatus,
 } from "@/server/authoring/authoring-service";
+import { nextCombinationBatchDelay } from "@/server/authoring/daily-combination-images";
 import { runDailyPuzzleWorker } from "@/server/authoring/daily-puzzle-worker";
 
 import { loadLocalEnvironment } from "./load-env";
@@ -42,6 +43,7 @@ async function main() {
       inspect: (date) => inspectPuzzleAuthoringStatus(db, date),
       advance: (date, now) => advancePuzzleAuthoring(db, date, now),
       publish: (date, now) => autoPublishPuzzleAuthoring(db, date, now),
+      nextBatchDelay: (dates) => nextCombinationBatchDelay(db, dates),
       log,
     }, shutdown.signal);
   } finally {

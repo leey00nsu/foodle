@@ -1,0 +1,105 @@
+{
+  "verifiedAt": "2026-12-02T09:00:05.488879+00:00",
+  "worktreeBaseCommit": "5c70fd7",
+  "providerApiVersion": "3.2.0",
+  "isolatedMenu": "키츠네 우동",
+  "isolatedKstDate": "2026-12-04",
+  "environment": "local Node.js 22.23.2 with Docker PostgreSQL, public Leesfield HTTPS API",
+  "testBoundary": {
+    "dailyBlueprint": "reserved through Foodle using the previously vetted fixed blueprint",
+    "submission": "validated the Foodle request against the current model catalog and the 220 combinations, then replayed the original manifest and its previously accepted idempotency key at the test fetch boundary",
+    "result": "HTTP 202 returned the existing batch ID, and Foodle admitted the unmodified result from its official status API"
+  },
+  "providerBatchId": "ebdb3962-c2e8-482b-be3e-292ac0742203",
+  "workerRequests": {
+    "bulkSubmit": 1,
+    "bulkStatus": 1,
+    "singleSubmit": 0
+  },
+  "stored": {
+    "images": 220,
+    "distinctUrls": 220,
+    "distinctRequestIds": 220,
+    "width": 256,
+    "height": 256
+  },
+  "isolatedDraftAndPublication": {
+    "registered": true,
+    "hiddenBeforeMidnightKst": true,
+    "availableAtMidnightKst": true,
+    "replayElapsedMs": 9297
+  },
+  "newGenerationJobs": 0,
+  "localPlay": {
+    "samples": 30,
+    "providerRequests": 0,
+    "medianMs": 56.3,
+    "p95Ms": 108.1,
+    "excludes": "CDN transport and client network"
+  },
+  "reproduction": {
+    "foodleDiffBase": "cc774d5",
+    "foodleRuntimeAndTestsDiffSha256": "0e9d00f0f8872e0a97aa3e281abb56d5232b6dd41f910e8ebd136626f73e1c41",
+    "diffCommand": "git diff cc774d5 -- .env.example compose.yaml src scripts drizzle tests",
+    "workerCommand": "LEESFIELD_DAILY_MODEL=modal-z-image-turbo-t2i node --env-file=.env.local --import tsx /tmp/foodle-precompute.NoB6PT/verify-foodle-native-bulk.mjs",
+    "workerScriptSha256": "01707179e83f1c90e06bb90b7b9fef12904cb6ecc5062f759d3d954993fa8947",
+    "playCommand": "node --env-file=.env.local --import tsx /tmp/foodle-precompute.NoB6PT/verify-play.mjs <isolated-db> 2026-12-04",
+    "playScriptSha256": "708cc7935860c98cdfe1c09b9bdaef0574199c0f6f65233965e370f838c2957e",
+    "inputs": "Use the original bulk manifest and receipt from the first run and the same Foodle project. The verifier guards the accepted idempotency key. It cannot create a fresh batch.",
+    "repeatableWithoutCredentials": "pnpm exec vitest run --config vitest.integration.config.ts tests/integration/puzzle-authoring.test.ts"
+  },
+  "rerunAfterReview": {
+    "recordedAt": "2026-12-02T09:08:41.702761+00:00",
+    "workerRequests": {
+      "bulkSubmit": 1,
+      "bulkStatus": 1,
+      "singleSubmit": 0
+    },
+    "replayElapsedMs": 9150,
+    "stored": {
+      "images": 220,
+      "unique": 220,
+      "requests": 220
+    },
+    "newGenerationJobs": 0,
+    "localPlay": {
+      "samples": 30,
+      "externalCalls": 0,
+      "medianMs": 8.4,
+      "p95Ms": 20.9,
+      "samplesMs": [
+        4.941,
+        5.287,
+        5.381,
+        5.39,
+        5.399,
+        5.695,
+        6.173,
+        6.252,
+        6.455,
+        6.523,
+        6.905,
+        6.986,
+        7.491,
+        7.561,
+        8.36,
+        9.073,
+        9.239,
+        9.423,
+        10.04,
+        10.433,
+        11.65,
+        13.058,
+        13.881,
+        14.956,
+        15.674,
+        16.665,
+        17.103,
+        17.135,
+        20.887,
+        33.157
+      ],
+      "type": "in-process API handler, DB and response parsing included, CDN and network excluded"
+    }
+  }
+}

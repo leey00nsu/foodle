@@ -1,5 +1,8 @@
 export const DEFAULT_LEESFIELD_MODEL = "viggle-qwen-image-2.1-viggle-turbo";
-export const DEFAULT_LEESFIELD_PIXEL_MODEL = "modal-mini-pixel-art-m-p1-cpu";
+export const DEFAULT_DAILY_IMAGE_MODEL = "modal-z-image-turbo-t2i";
+export const PRECOMPUTED_IMAGE_MODE = "precomputed-combinations-v1";
+export const DAILY_IMAGE_OUTPUT = { width: 256, height: 256, advanced__steps: 8, advanced__cfg: 1 } as const;
+export type DailyImageOutput = typeof DAILY_IMAGE_OUTPUT;
 export const DEFAULT_LEESFIELD_BASE_URL = "https://leesfield.leey00nsu.com";
 export const DEFAULT_LEESFIELD_ASSET_HOST = "assets.leey00nsu.com";
 

@@ -17,7 +17,7 @@ import {
 } from "../../scripts/seed-data";
 import type { CookResult, CookSelection } from "@/entities/puzzle";
 import { buildIngredientPool } from "@/server/ingredient-pool";
-import { DEFAULT_LEESFIELD_MODEL } from "@/server/generation/image-profile";
+import { DEFAULT_DAILY_IMAGE_MODEL, DEFAULT_LEESFIELD_MODEL } from "@/server/generation/image-profile";
 import { toKstDate } from "@/shared/lib/kst-date";
 import { shareImagePath } from "@/features/share-result/lib/result-share";
 import { hashSessionToken } from "@/server/session";
@@ -232,6 +232,7 @@ beforeAll(async () => {
   }
 
   process.env.DATABASE_URL = testDatabaseUrl;
+  process.env.LEESFIELD_DAILY_MODEL = DEFAULT_DAILY_IMAGE_MODEL;
   process.env.LEESFIELD_MODEL = DEFAULT_LEESFIELD_MODEL;
   const { migrateDatabase } = await import("../../scripts/migrate");
   const { createDatabase } = await import("@/server/db/client");
@@ -1157,7 +1158,7 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
         columns: {
           basePromptEn: false, fixedFoodTagsEn: false, generationModelId: false,
           combinationPromptVersion: false, combinationPrompts: false,
-          blueprintVersion: false, blueprint: false,
+          blueprintVersion: false, blueprint: false, imageMode: false,
         },
         where: (puzzles, { eq }) => eq(puzzles.id, id),
       });
@@ -1222,7 +1223,7 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
       fake.holdNextPoll();
       // Start the generation worker with the puzzle snapshot available before the cutover.
       lateCheck = advanceGeneration(db, { id: legacyCacheId, generationId: legacyGeneration }, {
-        ...beforeCutover, basePromptEn: null, fixedFoodTagsEn: null, generationModelId: null,
+        ...beforeCutover, basePromptEn: null, fixedFoodTagsEn: null, generationModelId: null, imageMode: null,
         combinationPromptVersion: null, combinationPrompts: null,
         blueprintVersion: null, blueprint: null,
       }, wrongSelections);

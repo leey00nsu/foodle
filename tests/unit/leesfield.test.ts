@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  DAILY_IMAGE_OUTPUT,
+  DEFAULT_DAILY_IMAGE_MODEL,
   DEFAULT_LEESFIELD_ASSET_HOST,
   DEFAULT_LEESFIELD_MODEL,
   isLeesfieldAssetUrl,
@@ -64,6 +66,85 @@ describe("Leesfield image adapter", () => {
     expect(new Headers(start[1]?.headers).get("X-API-Key")).toBe("local-unit-key");
     expect(new Headers(start[1]?.headers).get("Idempotency-Key")).toBe("test-retry-key");
     expect(JSON.parse(String(start[1]?.body))).toEqual(input);
+  });
+
+  it("validates both 256px dimensions and the advanced Z-Image settings with one schema lookup", async () => {
+    const model = { id: "z-image-runtime-id", type: "image" };
+    const side = { type: "integer", minimum: 256, maximum: 2048, multipleOf: 16 };
+    const inputSchema = {
+      properties: {
+        prompt: { type: "string" }, seed: { type: "integer" }, width: side, height: side,
+        advanced__steps: { type: "integer", const: 8 }, advanced__cfg: { type: "number", const: 1 },
+      },
+      required: ["prompt"],
+    };
+    const mockModel = () => fetchMock.mockResolvedValueOnce(Response.json({ items: [model] }))
+      .mockResolvedValueOnce(Response.json({ model, inputSchema }));
+    const shared = { ...DAILY_IMAGE_OUTPUT, prompt: "A plated meal.", seed: 42 };
+    const second = { ...shared, prompt: "Another plated meal." };
+    const provider = new Leesfield();
+
+    mockModel();
+    await expect(provider.prepareDailyImages(DEFAULT_DAILY_IMAGE_MODEL, [shared, second], "foodle-id", signal))
+      .resolves.toEqual([shared, second].map((dynamicParams) =>
+        ({ type: "image", model: model.id, dynamicParams, projectIds: ["foodle-id"] })));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    mockModel();
+    await expect(provider.prepareDailyImages(DEFAULT_DAILY_IMAGE_MODEL,
+      [{ ...shared, width: 257 }], "foodle-id", signal)).rejects.toBeInstanceOf(LeesfieldError);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it("uses the batch paths, keeps the submitted bytes, and validates a reordered status", async () => {
+    const batchId = "3a597e50-d8a6-4f67-b2c3-8b01cc59e142";
+    const path = "http://127.0.0.1:9999/api/external/generations/batches";
+    const body = '{"type":"image","model":"test-model","projectIds":["foodle"],"items":[]}';
+    const items = [
+      { comboKey: "b", attempt: 1, status: "reconciliation_required", retryable: false },
+      { comboKey: "a", attempt: 1, status: "failed", retryable: true },
+    ];
+    fetchMock
+      .mockResolvedValueOnce(Response.json({ batchId }, { status: 202 }))
+      .mockResolvedValueOnce(Response.json({ batchId, items, summary: { failed: 1, reconciliation_required: 1 } }))
+      .mockResolvedValueOnce(Response.json({ batchId, results: [{ comboKey: "a", status: "accepted" }] }, { status: 202 }));
+
+    const provider = new Leesfield();
+    await expect(provider.startBatch(body, "submit-key", signal)).resolves.toBe(batchId);
+    await expect(provider.inspectBatch(batchId, new Set(["a", "b"]), signal)).resolves.toEqual(items);
+    await provider.retryBatch(batchId, ["a"], "retry-key", signal);
+
+    const [submit, poll, retry] = fetchMock.mock.calls;
+    expect(String(submit[0])).toBe(path);
+    expect(submit[1]).toMatchObject({ method: "POST", body });
+    expect(new Headers(submit[1]?.headers).get("Idempotency-Key")).toBe("submit-key");
+    expect(String(poll[0])).toBe(`${path}/${batchId}`);
+    expect(poll[1]?.method).toBeUndefined();
+    expect(String(retry[0])).toBe(`${path}/${batchId}/retry`);
+    expect(retry[1]).toMatchObject({ method: "POST", body: '{"comboKeys":["a"]}' });
+    expect(new Headers(retry[1]?.headers).get("Idempotency-Key")).toBe("retry-key");
+  });
+
+  it("treats a malformed native POST receipt as ambiguous and rejects mismatched status data", async () => {
+    const batchId = "3a597e50-d8a6-4f67-b2c3-8b01cc59e142";
+    fetchMock
+      .mockResolvedValueOnce(Response.json({ batchId: "not-a-uuid" }, { status: 202 }))
+      .mockResolvedValueOnce(Response.json({ batchId, results: [{ comboKey: "b", status: "accepted" }] }, { status: 202 }))
+      .mockResolvedValueOnce(Response.json({
+        batchId, items: [{ comboKey: "a", attempt: 1, status: "waiting", retryable: false }], summary: { completed: 1 },
+      }))
+      .mockResolvedValueOnce(Response.json({
+        batchId: "7cf6682c-949c-436c-8e93-a7ad60e5d5e7",
+        items: [{ comboKey: "a", attempt: 1, status: "waiting", retryable: false }], summary: { waiting: 1 },
+      }));
+    const provider = new Leesfield();
+    await expect(provider.startBatch("{}", "submit-key", signal)).rejects.toMatchObject({ retryAt: expect.any(Date) });
+    await expect(provider.retryBatch(batchId, ["a"], "retry-key", signal))
+      .rejects.toMatchObject({ retryAt: expect.any(Date) });
+    for (let call = 0; call < 2; call++) {
+      await expect(provider.inspectBatch(batchId, new Set(["a"]), signal))
+        .rejects.toMatchObject({ name: "LeesfieldError", retryAt: undefined });
+    }
   });
 
   it.each([

@@ -5,12 +5,18 @@ import {
   DEFAULT_LEESFIELD_BASE_URL,
   isLeesfieldAssetUrl,
   isLeesfieldPixelAssetUrl,
+  type DailyImageOutput,
   type LeesfieldImageInput,
   type LeesfieldPixelParams,
 } from "./image-profile";
 
 const generationPath = "/api/external/generations";
+const batchPath = `${generationPath}/batches`;
 const modelsPath = "/api/external/models";
+const projectsPath = "/api/external/assets/projects";
+const foodleProjects = z.object({
+  projects: z.array(z.object({ id: z.string().min(1), name: z.string() })),
+});
 
 const imageModel = z.object({ id: z.string().min(1), type: z.literal("image") });
 const modelList = z.object({ items: z.tuple([imageModel]) });
@@ -31,8 +37,30 @@ const imageStatus = imageGeneration.extend({
 });
 const image = z.object({ url: z.unknown() });
 
+const batchReceipt = z.object({ batchId: z.uuid() });
+const batchItemStatus = z.enum(["waiting", "queued", "running", "completed", "failed", "reconciliation_required"]);
+const batchItem = z.object({
+  comboKey: z.string().min(1).max(200),
+  status: batchItemStatus,
+  attempt: z.number().int().positive(),
+  requestId: z.string().optional(),
+  images: z.array(z.object({ url: z.string() })).optional(),
+  retryable: z.boolean(),
+});
+const batchStatus = batchReceipt.extend({
+  summary: z.partialRecord(batchItemStatus, z.number().int().nonnegative()),
+  items: z.array(batchItem),
+});
+const batchRetryReceipt = batchReceipt.extend({
+  results: z.array(z.object({
+    comboKey: z.string().min(1).max(200),
+    status: z.enum(["accepted", "rejected"]),
+  })),
+});
+
 type PhotoParams = LeesfieldImageInput["dynamicParams"];
-type ParameterValue = PhotoParams[keyof PhotoParams];
+export type DailyParams = Record<keyof DailyImageOutput, number> & LeesfieldPixelParams;
+type ParameterValue = string | number | boolean;
 
 type ImageInspection =
   | { status: "pending" }
@@ -40,7 +68,7 @@ type ImageInspection =
   | { status: "failed"; reason: "provider_failed" | "invalid_result" | "invalid_status" };
 
 export class LeesfieldError extends Error {
-  constructor(readonly retryAt?: Date) {
+  constructor(readonly retryAt?: Date, readonly httpStatus?: number) {
     super("Leesfield image generation request failed.");
     this.name = "LeesfieldError";
   }
@@ -84,12 +112,17 @@ function acceptsValue(raw: unknown, value: ParameterValue): boolean {
   if (Array.isArray(field.enum) && !field.enum.includes(value)) return false;
   if (field.const !== undefined && field.const !== value) return false;
 
+  if (typeof value === "string") {
+    if (typeof field.minLength === "number" && value.length < field.minLength) return false;
+    if (typeof field.maxLength === "number" && value.length > field.maxLength) return false;
+  }
+
   if (typeof value === "number") {
     if (typeof field.minimum === "number" && value < field.minimum) return false;
     if (typeof field.maximum === "number" && value > field.maximum) return false;
-    const step = field["x-step"];
+    const step = field["x-step"] ?? field.multipleOf;
     if (typeof step === "number" && step > 0) {
-      const base = field["x-step-base"] ?? field.minimum;
+      const base = field["x-step"] === undefined ? 0 : field["x-step-base"] ?? field.minimum;
       const offset = (value - (typeof base === "number" ? base : 0)) / step;
       if (Math.abs(offset - Math.round(offset)) > 1e-8) return false;
     }
@@ -97,6 +130,11 @@ function acceptsValue(raw: unknown, value: ParameterValue): boolean {
 
   return field.type !== undefined || Array.isArray(field.allOf) ||
     Array.isArray(field.anyOf) || Array.isArray(field.enum) || field.const !== undefined;
+}
+
+function hasExactComboKeys(items: { comboKey: string }[], expected: ReadonlySet<string>) {
+  const keys = new Set(items.map(({ comboKey }) => comboKey));
+  return items.length === keys.size && keys.size === expected.size && [...keys].every((key) => expected.has(key));
 }
 
 export class Leesfield {
@@ -130,7 +168,7 @@ export class Leesfield {
       const retryAt = retryTime(response.headers.get("Retry-After"));
       const transient = [408, 425, 429, 499, 500, 502, 503, 504].includes(response.status);
       throw new LeesfieldError(
-        retryAt ?? (transient ? new Date(Date.now() + LEESFIELD_POLL_INTERVAL_MS) : undefined),
+        retryAt ?? (transient ? new Date(Date.now() + LEESFIELD_POLL_INTERVAL_MS) : undefined), response.status,
       );
     }
 
@@ -158,6 +196,16 @@ export class Leesfield {
     return input;
   }
 
+  async hasFoodleProject(projectId: string, signal: AbortSignal) {
+    const list = foodleProjects.safeParse(await this.request(projectsPath, signal));
+    return list.success && list.data.projects.some(({ id, name }) => id === projectId && name === "Foodle");
+  }
+
+  async prepareDailyImages(modelKey: string, params: DailyParams[], projectId: string, signal: AbortSignal) {
+    const inputs = await this.prepareInputs(await this.resolveModel(modelKey, signal), params, signal);
+    return inputs.map((input) => ({ ...input, projectIds: [projectId] }));
+  }
+
   async preparePixelIcons(modelKey: string, params: LeesfieldPixelParams[], signal: AbortSignal) {
     return this.prepareInputs(await this.resolveModel(modelKey, signal), params, signal);
   }
@@ -179,12 +227,46 @@ export class Leesfield {
     });
   }
 
-  async start(body: string, generationId: string, signal: AbortSignal) {
-    const started = imageGeneration.safeParse(await this.request(generationPath, signal, {
+  async startBatch(body: string, key: string, signal: AbortSignal) {
+    const result = batchReceipt.safeParse(await this.postGeneration(batchPath, body, key, signal));
+    if (!result.success) throw new LeesfieldError(new Date(Date.now() + LEESFIELD_POLL_INTERVAL_MS));
+    return result.data.batchId;
+  }
+
+  async inspectBatch(batchId: string, expected: ReadonlySet<string>, signal: AbortSignal) {
+    const result = batchStatus.safeParse(await this.request(`${batchPath}/${encodeURIComponent(batchId)}`, signal));
+    if (!result.success || result.data.batchId !== batchId || !hasExactComboKeys(result.data.items, expected)) {
+      throw new LeesfieldError();
+    }
+    const { items, summary } = result.data;
+    const counts = new Map<string, number>();
+    for (const { status } of items) counts.set(status, (counts.get(status) ?? 0) + 1);
+    if (batchItemStatus.options.some((status) => (summary[status] ?? 0) !== (counts.get(status) ?? 0))) {
+      throw new LeesfieldError();
+    }
+    return items;
+  }
+
+  async retryBatch(batchId: string, comboKeys: string[], key: string, signal: AbortSignal) {
+    const path = `${batchPath}/${encodeURIComponent(batchId)}/retry`;
+    const result = batchRetryReceipt.safeParse(await this.postGeneration(path, JSON.stringify({ comboKeys }), key, signal));
+    if (!result.success || result.data.batchId !== batchId ||
+        !hasExactComboKeys(result.data.results, new Set(comboKeys))) {
+      throw new LeesfieldError(new Date(Date.now() + LEESFIELD_POLL_INTERVAL_MS));
+    }
+    return result.data.results;
+  }
+
+  private postGeneration(path: string, body: string, key: string, signal: AbortSignal) {
+    return this.request(path, signal, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "Idempotency-Key": generationId },
+      headers: { "Content-Type": "application/json", "Idempotency-Key": key },
       body,
-    }));
+    });
+  }
+
+  async start(body: string, generationId: string, signal: AbortSignal) {
+    const started = imageGeneration.safeParse(await this.postGeneration(generationPath, body, generationId, signal));
     if (!started.success) {
       throw new LeesfieldError(new Date(Date.now() + LEESFIELD_POLL_INTERVAL_MS));
     }

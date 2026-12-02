@@ -7,7 +7,7 @@ import { blueprintOptionKeys, DAILY_PUZZLE_BLUEPRINT_VERSION } from "@/server/au
 import { hasStaticIngredientIconPaths } from "@/server/authoring/static-ingredient-catalog";
 import type { FoodleDatabase } from "@/server/db/client";
 import { imageCache, pendingCooks, type DailyPuzzle, type ImageCache } from "@/server/db/schema";
-import { assembleBlueprintPrompt } from "@/server/generation/blueprint-prompt";
+import { assembleBlueprintPrompt, blueprintImageComboKey } from "@/server/generation/blueprint-prompt";
 import {
   buildCombinationPromptPlan,
   combinationPromptKey,
@@ -115,7 +115,7 @@ export function resolvePuzzleImagePrompt(puzzle: DailyPuzzle, selections: CookSe
     const keys = ingredients.map(({ optionId }) => optionKeys.get(optionId)).filter((key) => key !== undefined);
     const assembled = assembleBlueprintPrompt(blueprint, keys);
     if (!assembled) return undefined;
-    const comboKey = createHash("sha256").update(JSON.stringify([blueprintVersion, assembled.key])).digest("hex");
+    const comboKey = blueprintImageComboKey(assembled.key);
     return { prompt: assembled.prompt, comboKey };
   }
   if (combinationPromptVersion === null && combinationPrompts === null) {
@@ -213,7 +213,7 @@ async function checkProvider(
   if (body === null) {
     const prompt = resolvePuzzleImagePrompt(puzzle, selections)?.prompt;
     const model = puzzle.generationModelId ?? puzzle.generationModel;
-    if (!model || !puzzle.generationOutput || !prompt) {
+    if (!model || !puzzle.generationOutput || !("size_label" in puzzle.generationOutput) || !prompt) {
       throw new LeesfieldError();
     }
 

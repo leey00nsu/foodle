@@ -12,19 +12,19 @@
 - **기능 ID**: 261201075806U4RDJA
 - **대상 레포**: foodle
 - **작성일**: 2026-12-01
-- **상태**: -
+- **상태**: Approved
   - 값: Draft | Review | Approved
-- **Plan 검수**: Pending
+- **Plan 검수**: Done
   - 값: Pending | Running | Done
-- **Plan 검수 Evidence**: -
+- **Plan 검수 Evidence**: docs/features/261201075806U4RDJA-daily-combination-image-precompute/artifacts/plan-review.json
   - 예: `docs/features/F001-foo/decisions.md` 또는 docs 루트 아래의 실제 리뷰 산출물
-- **Plan 검수 Decision**: -
+- **Plan 검수 Decision**: 결정: changes_requested
   - 형식: `결정: approve|changes_requested|blocked ...` 또는 `decision: ...`
-- **Plan 검수 Round**: -
+- **Plan 검수 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Plan 검수 Spec Hash**: -
+- **Plan 검수 Spec Hash**: 006f569cfadda5478ad798ff59d5020076b8f98e0266adc0605ab35775455877
   - `workflow-stage --json`이 반환한 정확한 `specHash`
-- **Plan 검수 Plan Hash**: -
+- **Plan 검수 Plan Hash**: 90c5a330b35b004634a3ff5de9e5d566b073527651c16ad159595b47cdc1e93a
   - `workflow-stage --json`이 반환한 정확한 `planHash`
 
 ---
@@ -32,31 +32,31 @@
 ## 기술 스택
 
 | 구분 | 선택 | 이유 |
-| ---- | ---- | ---- |
-
----
+| --- | --- | --- |
+| 워커·저장 | 기존 TypeScript 출제 워커, PostgreSQL, Drizzle | 날짜·조합 복구와 게시 트랜잭션 재사용 |
+| 이미지 | Leesfield 외부 API, Z-Image Turbo 256×256 | 시드와 푸들 프로젝트에 귀속된 공개 URL |
+| 플레이 | 기존 /api/cook과 image_cache | 공개 계약과 시도 트랜잭션 재사용 |
 
 ## 아키텍처
 
-(컴포넌트 구조, 데이터 흐름)
-
----
+1. 설계도를 저장하면 220개 키를 열거하고 한 번 검증한 Z-Image Turbo 모델 ID, 256×256 입력, 시드 및 환경의 Foodle 프로젝트 ID를 확정한다. 배치 요청 최상위의 `projectIds`에 ID 한 개를 사용한다. 최초 환경 구성 시 API 프로젝트 목록에서 기존 Foodle을 찾거나 한 번 생성해 ID를 기록한다. 자산 귀속에 `assets:update` 권한이 필요하다.
+2. 날짜 행의 기존 lease 아래에서 직렬화된 220개 항목의 배치 요청과 멱등 키를 저장한다. Leesfield의 공개 배치 API로 한 번에 접수하고, 반환된 배치 ID로 항목별 상태를 조회한다. 응답을 잃은 제출은 저장된 본문과 키로 재전송한다. 공급자가 재시도 가능으로 확정한 실패 항목만 기존 배치의 재시도 경로로 보낸다. Retry-After 지연을 보존하고 재시작 시 기존 상태에서 이어간다.
+3. 220개의 정확한 키, 유효한 URL 및 요청 ID를 확인하면 기존 초안과 같은 트랜잭션으로 준비된 행들을 `image_cache`에 저장한다. 정답 조합의 본문과 요청 ID를 저장하고 그 이미지가 목표가 된다. 게시 전에 작업 집합, 정답, 저장된 이미지 및 기존 설계도·아이콘·촬영 설정을 다시 대조한다.
+4. 새 퍼즐은 명시적 배치 모드로 보존한다. 플레이는 공유 조합 키로 준비된 행만 읽고 누락 오류에서 시도를 생성하지 않는다. 이전 모드의 완료·진행 및 캐시 미스는 기존 계약을 따른다. 레거시 픽셀 생성 전용 환경 기본값을 제거하고 이미 저장된 구형 작업의 모델 및 아이콘 읽기와 재개에 필요한 기능만 유지한다.
 
 ## 파일 구조
 
-```
-src/
-├── ...
-```
-
----
+- `src/server/authoring/`: 출제 진입점, 배치 진행과 초안·게시 검증.
+- `src/server/generation/`: 공용 키·프롬프트, Z-Image 전송 규격과 프로젝트 귀속.
+- `src/server/db/schema.ts`, `drizzle/`: 배치 진행 상태 및 puzzle 모드 마이그레이션.
+- `src/server/play/`: 배치 이미지 조회와 기존 제출 흐름.
+- `.env.example`, `compose.yaml`: 모델·프로젝트 변수 및 레거시 픽셀 변수 정리.
+- `tests/`: 모의 공급자와 격리 PostgreSQL에서 계약 회귀 검증.
 
 ## Technical Decisions
 
-아키텍처, 인터페이스, 데이터, 의존성, 보안, 성능, 운영 동작에서 중요한 기술 선택이 있으면 ADR Status를 Required로 설정합니다. System architecture를 UPDATE 또는 ADD로 평가한 경우 ADR이 필요합니다. 중요한 기술 선택이 없을 때는 None으로 설정합니다. 선택 내용 또는 기술 선택이 없었던 이유를 ADR Rationale에 기록합니다. Plan 검수 전에는 이를 [결정 기록](decisions.md)의 D001에 작성합니다. 구현 중 새로운 기술 선택을 하면 이 평가도 갱신합니다.
-
-- **ADR Status**: Pending
-- **ADR Rationale**: -
+- **ADR Status**: Required
+- **ADR Rationale**: 생성 상태를 기존 출제 lease가 관리하고 정확한 220개 세트를 원자적으로 캐시에 옮긴다. D001에 유효성·재시도·실측 근거를 기록한다.
 
 ---
 
@@ -69,80 +69,69 @@ README 보호와 보조 산출물 위치는 `agents` 문서의 해당 규칙을 
 > 모든 결정이 `NONE`이어도 영향 판정을 완료합니다. `NONE`은 사람이 관리하는 상위 문서를 검토했지만 변경할 필요가 없다는 뜻입니다. 생성형 OpenWiki 동기화는 별도로 판정합니다.
 
 - **Schema**: 2
-- **Assessment**: Pending
-  - 값: Pending | Complete
-- **Product requirements**: -
-  - 값: NONE | UPDATE | ADD
-- **System architecture**: -
-  - 값: NONE | UPDATE | ADD
-- **Onboarding entrypoint**: -
-  - 값: NONE | UPDATE | ADD
-- **Operational/runtime contract**: -
-  - 값: NONE | UPDATE | ADD
-- **Reason**: -
-- **Targets**: -
-  - UPDATE 또는 ADD가 하나라도 있으면 쉼표로 구분한 `docs:<path>`와 `project:<path>` 대상을 기록합니다.
-  - `docs:<path>`는 설정된 docs 디렉터리 기준이고 `project:<path>`는 프로젝트 저장소 루트 기준입니다. 루트 이름을 반복하지 마세요(예: `docs:docs/agents/constitution.md`가 아니라 `docs:agents/constitution.md`).
-  - 모든 대상은 task `Docs` 목록에 연결하고 Feature 리뷰 전에 활성 Feature scope로 커밋합니다.
+- **Assessment**: Complete
+- **Product requirements**: UPDATE
+- **System architecture**: UPDATE
+- **Onboarding entrypoint**: NONE
+- **Operational/runtime contract**: UPDATE
+- **Reason**: 일일 이미지 출제, 게시 기준, 신규 문제 조리 계약과 모델·프로젝트 환경 설정을 동기화한다. 플레이 온보딩의 기존 선택·제출 규칙을 그대로 사용한다. Foodle 프로젝트의 최초 설정 절차는 운영자가 보는 런타임 계약에 추가한다.
+- **Targets**: docs:prd/foodle-prd.md, docs:prd/architecture-overview.md, docs:prd/runtime-contract.md
 
 ---
 
 ## Additional Curated Impacts
 
-> constitution/custom, 디자인 시스템, API·데이터, 보안, 배포, 관측성처럼 조건부로 존재하는 상위 문서를 판정합니다. 해당 영향이 없으면 `Decision: NONE`을 명시하고 표는 비워 둡니다.
-
-- **Assessment**: Pending
-- **Decision**: -
-  - 값: NONE | DECLARED
+- **Assessment**: Complete
+- **Decision**: NONE
 
 | Kind | Decision | Target | Reason |
 | ---- | -------- | ------ | ------ |
-| -    | -        | -      | -      |
-
-허용 Kind: `engineering-agent-policy`, `design-system-ux`, `api-data-contract`, `security-privacy`, `release-deployment`, `observability`, `other-curated`
-
-`DECLARED` 행의 Decision은 `UPDATE` 또는 `ADD`이고, Target은 `docs:<path>` 또는 `project:<path>`여야 합니다. 모든 Target은 task `Docs` 목록에 연결합니다.
-`docs:<path>`는 설정된 docs 디렉터리에서, `project:<path>`는 프로젝트 저장소 루트에서 해석합니다.
 
 ---
 
 ## Verification Contract
 
-Feature 완료 전 검사는 실제 `workflow.featureChecks`(컴포넌트 override 포함)를 기준으로 작성합니다. 추가 자동 검사는 실행 설정에도 등록하세요. build 포함 여부와 중복 생략 근거, 수동 검증 증거를 명시하세요.
-
-
 ### 변경 분류
 
-- **유형**: COPY | REFACTOR | BUG_FIX | NEW_BEHAVIOR | HIGH_RISK
-- **위험도**: LOW | MEDIUM | HIGH
+- **유형**: NEW_BEHAVIOR
+- **위험도**: HIGH
 
 ### 관찰 가능한 계약
 
-- **지원해야 하는 동작**:
-- **전제조건**:
-- **성공 후 보장**:
-- **중요한 실패 후 보장**:
-- **의도적으로 지원하지 않는 사례**:
+- **지원해야 하는 동작**: 공개 12개 중 3개가 같은 사진으로 매핑되고 조합 220장이 정답을 포함한 한 번의 배치에 접수된다.
+- **전제조건**: 검증된 설계도, Foodle 프로젝트를 설정할 권한, 공급자 스키마, PostgreSQL 마이그레이션.
+- **성공 후 보장**: 전체 조합이 준비된 초안만 게시할 수 있고 KST 공개 게이트를 유지한다. 새 제출은 이미지 공급자 호출 없이 커밋된다.
+- **중요한 실패 후 보장**: 공급자 오류·재시작에서 완료된 조합을 재사용한다. 누락 이미지 조리는 시도를 차감하지 않으며 게시 검증에서도 누락을 거절한다.
+- **의도적으로 지원하지 않는 사례**: 이미 공개된 레거시 문제의 조합 일괄 재생성과 과거 자산의 프로젝트 이관.
 
 ### 테스트 결정
 
-| 계약 / 요구사항 | 결정                  | 테스트 수준                     | 보호할 현실적인 회귀 | 독립적인 Oracle            |
-| --------------- | --------------------- | ------------------------------- | -------------------- | -------------------------- |
-| (AC/FR 참조)    | NONE \| UPDATE \| ADD | 단위 \| 통합 \| E2E \| 비테스트 | (방지할 실패)        | (스펙/출시 동작/외부 기준) |
+| 계약 / 요구사항 | 결정 | 테스트 수준 | 보호할 현실적인 회귀 | 독립적인 Oracle |
+| --- | --- | --- | --- | --- |
+| AC-01, AC-02 | ADD | 단위·통합 | 221번째 정답 생성, 클릭 순서 키 불일치, 잘못된 프로젝트와 크기 | 12C3 독립 열거와 모의 공급자 요청 로그, 실제 공급자 모델 스키마 |
+| AC-03, AC-04 | ADD | 통합 | 219개 게시, 누락에서 신규 생성, 시도 차감과 완료 작업 중복 | 삽입된 DB 상태, HTTP 결과, 공급자 호출 로그 |
+| AC-05 | UPDATE | 단위·통합 | 구형 작업 및 게시 문제의 데이터 손상 | 기존 픽스처와 응답 |
+| AC-06 | ADD | 비테스트 | 운영 소요 시간 누락, 프로젝트 오귀속 | 실제 출제 시각, 결과 파일 헤더와 Leesfield 프로젝트 자산 목록 |
+
+### 실패와 재개 검증 사례
+
+- 모의 공급자는 응답 유실 전에 접수한 본문 및 멱등 키를 기록한다. 지연 응답·lease 또는 프로세스 경계 후 같은 키·같은 본문으로 재접수해 하나의 공급자 배치만 확인한다. Retry-After 이전에는 작업을 미루고 확정 실패는 제한된 횟수로 같은 배치에서만 재시도한다.
+- 219개, 키가 바뀐 220개, 잘못된 URL 또는 요청 ID 누락을 각각 게시에서 거절한다. 초안 생성 중 DB 쓰기 실패는 이미지 행과 초안을 함께 되돌린다. 10시 준비·22시 확인·자정 공개의 기존 워커 및 공개 시각 계약을 확인한다.
+- 정오답 제출에 클릭 순서를 바꾸고 응답의 재료·정답·다른 조합 URL 비노출을 확인한다. 세 번째 기회에서 이미지 누락 또는 잘못된 주소는 시도와 이력을 유지하고 공급자 호출을 만들지 않는다.
+- 공급자 상태 조회에서 각 조합의 URL과 요청 ID를 저장된 행과 대조한다. 220개 항목을 담은 배치의 모델·크기·시드·프로젝트 ID를 확인한다. 프로젝트 설정이 없거나 조회에 없는 경우에는 이미지 생성 전에 실패한다. 실제 출제에서 접수·준비 단계의 시간과 Foodle 자산 목록의 귀속을 대조한다.
+- 기존 마이그레이션 픽스처의 게시 문제·플레이·미확정 작업 설정을 회귀 검증한다. 상세 PRD·아키텍처·런타임 계약 대상은 태스크의 Docs 목록과 대조했다.
 
 ### 의도적으로 제외하는 테스트
 
-- (중복, 구현 세부사항, 비지원 합성 입력, 프레임워크 자체 동작 등)
+- 공급자 이미지 품질의 장기 통계와 과금 계약은 하루 실측 범위를 넘어선다.
 
 ### 검증 실행
 
-성능 개선이 목적이거나 주장되는 변경은 `decisions.md`의 **성능 개선 근거 기록**에 맞춰 기준선 revision, 지표·단위·개선 방향·목표·부작용 한계, 재현 명령·환경·데이터·부하·캐시·워밍업·반복/표본·통계·원본 근거 저장 방식을 여기서 정합니다. 구현 전후 같은 절차를 사용하고 ADR의 `Performance Evidence`로 결과를 연결합니다. 측정이 불가능한 조건과 대체 근거의 한계를 명시하며 승인되지 않은 영구 테스트·벤치마크를 추가하지 않습니다.
-
-- **구현 중**:
-- **태스크 완료 전**:
-- **Feature 완료 전**:
-- **수동/UI 검증**:
-- **전체 테스트 필요 여부**: Yes | No — (이유)
+- **구현 중**: 계약별 단위 확인, 모의 Leesfield 및 일회용 DB에서 배치 재개·게시·정오답·누락·구형 제출 확인.
+- **태스크 완료 전**: `pnpm test`, `pnpm test:integration`, `pnpm build` 실행.
+- **Feature 완료 전**: workflow에 설정된 `pnpm test`, `pnpm build` 및 실제 출제 근거 검토.
+- **수동/UI 검증**: 기존 PostgreSQL 컨테이너에 충돌 없는 별도 DB를 만들고 마이그레이션한다. 실 API로 미래 날짜 한 건을 빈 DB에서 구동한다. 실행 시작, 설계도 저장, 이미지 접수 시작, 220개 준비, 자동 게시 등록 시점의 경과 시간을 기록한다. 세어야 하는 값은 유효한 URL, distinct 키, 요청 ID, 재시도, 프로젝트 귀속 수다. 제공자 이미지 헤더로 출력 크기를 확인한다. 기존 기준선 `cc774d5`는 정답 한 장과 조리 시점 캐시 미스 경로이며 220장 사전 출제 기준선은 정의되지 않는다. 성능 비교는 조리 외부 호출 수(구형 미스 1건 접수 및 폴링에서 신형 0건)로 검증한다. 출제 시간은 준비 단계의 1회 실측으로 기록한다.
+- **전체 테스트 필요 여부**: Yes — 공통 이미지 생성과 DB 게시 및 세션 조리 경로를 변경한다.
 
 ---
 

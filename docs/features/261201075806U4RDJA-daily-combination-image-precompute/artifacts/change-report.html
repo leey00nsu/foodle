@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>푸들 일일 문제 이미지 사전 생성</title>
+  <style>
+    :root { color-scheme: light; font: 16px/1.65 system-ui, sans-serif; background: #faf7f0; color: #302118; }
+    * { box-sizing: border-box; }
+    body { max-width: 970px; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
+    h1 { line-height: 1.2; margin: 0 0 0.75rem; font-size: clamp(1.9rem, 5vw, 3.2rem); }
+    h2 { font-size: 1.35rem; margin: 0 0 .65rem; }
+    p { margin: .55rem 0; }
+    .comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin: 1.5rem 0; }
+    article { border-radius: 1rem; border: 1px solid #ddcbbc; background: #fffdf9; padding: 1.2rem; }
+    .proposed { background: #fff4df; border-color: #e3bf84; }
+    ol { margin: .3rem 0 .8rem; padding-inline-start: 1.4rem; }
+    li + li { margin-top: .45rem; }
+    table { width: 100%; border-collapse: collapse; text-align: left; }
+    th, td { padding: .7rem; vertical-align: top; border-bottom: 1px solid #ddcbbc; }
+    th { width: 26%; }
+    code { overflow-wrap: anywhere; }
+    footer { margin-top: 1.15rem; }
+    @media (max-width: 680px) { .comparison { grid-template-columns: 1fr; } th, td { padding: .55rem .3rem; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>요리 사진 220장을 출제할 때 준비</h1>
+    <p>출제 워커가 정답과 오답 사진을 모두 준비하면, 플레이어는 세 재료를 제출할 때 바로 채점 결과와 조리 사진을 받습니다.</p>
+  </header>
+  <section class="comparison" aria-label="변경 전후 비교">
+    <article>
+      <h2>현재 동작</h2>
+      <ol>
+        <li>출제 워커가 하루치 설계도와 정답 사진 1장을 준비합니다.</li>
+        <li>플레이어가 오답 조합을 처음 제출하면 앱이 Leesfield에 이미지 생성을 요청합니다.</li>
+        <li>공급자 작업이 끝나야 조리 사진과 채점을 표시합니다.</li>
+      </ol>
+      <p>기본 이미지 모델은 Viggle Qwen이며, 생성 요청에는 프로젝트 지정이 없습니다.</p>
+    </article>
+    <article class="proposed">
+      <h2>제안 동작</h2>
+      <ol>
+        <li>출제 워커가 하루치 설계도에서 순서 없는 조합 220개를 계산합니다.</li>
+        <li>Leesfield 배치 한 건에 220개 조합을 담고 같은 시드로 생성한 Z-Image Turbo 256×256 이미지를 Foodle 프로젝트에 모읍니다.</li>
+        <li>220장이 모두 준비되면 자정 공개 대상으로 등록합니다. 제출하면 저장된 이미지와 채점을 반환합니다.</li>
+      </ol>
+      <p>정답 조합의 이미지가 목표 사진으로도 쓰입니다.</p>
+    </article>
+  </section>
+  <section aria-label="확인할 동작">
+    <h2>떡볶이 문제로 확인할 동작</h2>
+    <table>
+      <tbody>
+        <tr><th scope="row">입력</th><td>후보 12개 중 어묵·대파·달걀을 고릅니다. 세 재료를 누른 순서가 달라도 같은 조합입니다.</td></tr>
+        <tr><th scope="row">응답</th><td>해당 조합의 사진 URL과 세 재료의 채점을 돌려줍니다. 새 문제의 조리 요청은 Leesfield 호출 0회가 검증 기준입니다.</td></tr>
+        <tr><th scope="row">재시작</th><td>예를 들어 219장이 저장된 시점에 워커가 재시작하면 남은 조합을 이어 처리합니다. 220장을 확인한 뒤 게시를 등록합니다.</td></tr>
+        <tr><th scope="row">프로젝트</th><td>모든 생성 요청의 <code>projectIds</code>에 같은 Foodle 프로젝트 ID를 넣습니다. 프로젝트는 최초에 한 번 준비합니다.</td></tr>
+      </tbody>
+    </table>
+  </section>
+  <footer>
+    <h2>검증 결과</h2>
+    <p>키츠네 우동 220장을 실 생성했습니다. 한 배치 접수는 2.356초였고 전체는 1시간 5분 49.5초였습니다. 전체 시간에는 이전 작업이 생성 슬롯을 점유한 시간이 포함됩니다. 슬롯 복구 후 배치가 완료되기까지 45분 57.8초가 걸렸습니다.</p>
+    <p>Foodle 워커는 기존 완료 배치를 재사용해 배치 전송 1회, 단건 전송 0회, 저장된 사진 220장 및 KST 자정 공개를 확인했습니다. 기존 배치 재사용 검증에는 신규 이미지 생성 시간이 포함되지 않습니다.</p>
+    <p>최종 Foodle 워커로 새 떡볶이 문제를 출제했습니다. 설계도 생성부터 220장 생성과 게시 등록까지 9분 51.446초, bulk 전송부터 마지막 사진 저장까지 7분 4.642초였습니다. Modal L40S 앱은 $0.198, 공용 프록시까지 포함한 사용액은 $0.305였습니다.</p>
+    <p><a href="performance/foodle-native-batch-live.json">최종 워커 신규 출제 시간과 비용 원본</a> · <a href="../decisions.md#performance-evidence">계측 기준과 제약</a> · <a href="performance/leesfield-batch-udon.json">첫 실측</a> · <a href="performance/foodle-native-batch-replay.json">Foodle 워커 재사용 검증</a></p>
+  </footer>
+</body>
+</html>

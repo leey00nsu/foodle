@@ -23,22 +23,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: foodle
 - **브랜치**: `feat/261201075806U4RDJA-daily-combination-image-precompute`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: artifacts/feature-review.json
+- **Feature 리뷰 Decision**: 결정: changes_requested. 재시도 실패 처리, 모델 설정, 검증 범위와 PRD를 보완한다.
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: 05e50bdfa5b12ab8fdc30bb038c3b43049dd6a51
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: e25c9ffb364975f9e38c2d6271d6171970f4ab61
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -77,6 +77,25 @@
 
 ---
 
+- [DONE][PRD-FR-005] T-261201075806U4RDJA-daily-combination-image-precompute-01 Leesfield Foodle 프로젝트에서 일일 조합 사진 사전 생성과 제출 재사용
+  - Date: 2026-12-01
+  - Acceptance:
+    - 정답을 포함한 220개 조합이 Leesfield의 공개 배치 API에 한 건으로 접수되고 같은 256×256 프로필·시드·Foodle 프로젝트에 귀속된다.
+    - 저장된 조합으로 채점하고 누락 시 횟수를 보존하며, 구형 문제의 조리와 자정 공개를 유지한다.
+    - 최종 Foodle 워커의 새 설계도 생성부터 220장 생성과 격리 게시 등록까지 591.446초를 실측했다. Modal 앱 사용액 합계는 $0.30469530이며 공용 프록시가 포함된다. (AC-06)
+  - Checklist:
+    - [x] 조합 키, Leesfield 요청 설정, 워커와 DB 작업 상태, 조리 조회를 연결한다.
+    - [x] 레거시 환경변수 및 미사용 기본 로직을 정리하고 계약과 검증 결과를 기록한다.
+  - Docs:
+    - docs:prd/foodle-prd.md
+    - docs:prd/architecture-overview.md
+    - docs:prd/runtime-contract.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Repository Knowledge (완료 비차단)
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -89,9 +108,10 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+  - 2026-12-02 사용자 A로 구현 결과를 승인했다. 로컬 main 병합 승인은 별도 단계에서 받는다.
 
 ### 테스트 실행 기록
 
@@ -100,6 +120,15 @@
 
 | 명령어                   | 마지막 실행(로컬, YYYY-MM-DD) | 결과               |
 | ------------------------ | ----------------------------- | ------------------ |
-| `{실행한 테스트 명령어}` | `-`                           | `{PASS/FAIL 요약}` |
+| `pnpm test` | 2026-12-02 | PASS · 202개 |
+| `pnpm test:integration` | 2026-12-02 | PASS · 104개, 격리 PostgreSQL과 모의 API |
+| `pnpm build` | 2026-12-02 | PASS · 프로덕션 번들과 TypeScript |
+| `pnpm exec drizzle-kit check` | 2026-12-02 | PASS · 마이그레이션 정합성 |
+| `npx lee-spec-kit docs-audit --json --enforce` | 2026-12-02 | PASS · 위반 0건 |
+| 실제 Leesfield 격리 출제 | 2026-12-01 | PASS · 우동 220장 생성, Foodle 귀속 및 자정 공개 확인. [실측 결과](artifacts/performance/leesfield-batch-udon.json) |
+| Foodle 워커의 Leesfield 배치 재사용 | 2026-12-02 | PASS · 배치 접수 1회·조회 1회·단건 접수 0회, 220장 저장과 자정 공개, 조리 30회 외부 호출 0회. [검증 결과](artifacts/performance/foodle-native-batch-replay.json) |
+| Foodle 최종 워커 신규 떡볶이 출제와 Modal 계량 | 2026-12-02 | PASS · 9분 51.446초, 신규 220장, bulk 접수 1회·단건 접수 0회, L40S $0.19796855 및 공용 프록시 $0.10672675. [실측 원본](artifacts/performance/foodle-native-batch-live.json) |
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.
+
+<!-- lee-spec-kit:workflow-sync sha256:8887eda2d50c1099b0848dbdab7d6264de0c49d72627683dc8fd7593aba5fa68 -->

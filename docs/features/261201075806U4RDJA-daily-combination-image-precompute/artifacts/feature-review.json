@@ -1,0 +1,60 @@
+{
+  "reviewRound": 1,
+  "maxReviewRounds": 1,
+  "reviewer": {
+    "agent_id": "01a235fd-6425-7f30-866f-b20a288e2b65",
+    "nickname": "Ptolemy",
+    "role": "feature_reviewer",
+    "model": "inherit",
+    "reasoningEffort": "high",
+    "onUnavailable": "inherit"
+  },
+  "baseSha": "5c70fd7c4cc619c76bb3c398549e6828adfa34fd",
+  "targetSha": "05e50bdfa5b12ab8fdc30bb038c3b43049dd6a51",
+  "targetTree": "e25c9ffb364975f9e38c2d6271d6171970f4ab61",
+  "decision": "changes_requested",
+  "findings": [
+    {
+      "severity": "high",
+      "path": "src/server/authoring/daily-combination-images.ts",
+      "finding": "A rejected item in a mixed retry receipt must not consume a provider attempt."
+    },
+    {
+      "severity": "high",
+      "path": "src/server/authoring/authoring-service.ts",
+      "finding": "New daily settings and existing seed settings require separate model keys and an unsubmitted reservation must be recoverable after fixing configuration."
+    },
+    {
+      "severity": "medium",
+      "path": "docs/features/261201075806U4RDJA-daily-combination-image-precompute/decisions.md",
+      "finding": "The live runner and existing-batch replay verify different boundaries. Fresh submission with the current Foodle worker and a new blueprint has not been timed."
+    },
+    {
+      "severity": "medium",
+      "path": "docs/prd/foodle-prd.md",
+      "finding": "PRD-NFR-002 still describes old model variables and omits project configuration."
+    }
+  ],
+  "reviewEvidence": [
+    "Read-only exact commit and tree review including required authoritative documents and tests",
+    "git diff --check passed",
+    "Reviewed test and performance results from retained artifacts. No test rerun or remote calls."
+  ],
+  "remediation": {
+    "scope": "Retry receipt reconciliation, pinned model settings, regression tests and evidence",
+    "changedProductCode": true,
+    "remainingFindings": [
+      "The earlier independent reviewer did not verify migration 0020 in-flight per-combination upgrade with a dedicated fixture."
+    ],
+    "freshReviewAfterRemediation": false,
+    "verification": {
+      "unit": 202,
+      "integration": 104,
+      "build": "passed",
+      "drizzleCheck": "passed",
+      "docsAudit": "passed",
+      "finalWorkerReplay": "performance/foodle-native-batch-replay.json",
+      "newLiveRun": "performance/foodle-native-batch-live.json"
+    }
+  }
+}

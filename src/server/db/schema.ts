@@ -22,7 +22,7 @@ import type {
   RecipeAnswer,
 } from "@/entities/puzzle";
 
-import type { ImageOutputProfile, OptionPrompts } from "@/server/generation/image-profile";
+import type { DailyImageOutput, ImageOutputProfile, OptionPrompts, PRECOMPUTED_IMAGE_MODE } from "@/server/generation/image-profile";
 import type { COMBINATION_PROMPT_VERSION, CombinationPromptMap } from "@/server/generation/combination-prompts";
 import type { AuthoredRecipe, ReviewEvidence } from "@/server/authoring/recipe-contract";
 import type { DAILY_PUZZLE_BLUEPRINT_VERSION, DailyPuzzleBlueprint } from "@/server/authoring/daily-puzzle-blueprint";
@@ -51,7 +51,8 @@ export const dailyPuzzles = pgTable(
     generationSeed: integer("generation_seed").notNull(),
     generationModel: text("generation_model"),
     generationModelId: text("generation_model_id"),
-    generationOutput: jsonb("generation_output").$type<ImageOutputProfile>(),
+    imageMode: text("image_mode").$type<typeof PRECOMPUTED_IMAGE_MODE>(),
+    generationOutput: jsonb("generation_output").$type<ImageOutputProfile | DailyImageOutput>(),
     optionPrompts: jsonb("option_prompts").$type<OptionPrompts>(),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
       .notNull()
@@ -229,6 +230,7 @@ export type AuthoringFailure =
   | "openai_incomplete"
   | "openai_request"
   | "combination_prompts_invalid"
+  | "leesfield_project"
   | "leesfield_request"
   | "leesfield_status"
   | "leesfield_failed"
@@ -249,6 +251,9 @@ type RejectedAuthoringDraft = {
   rejectedAt: string;
 };
 
+export type ImageBatchRetryItem = { comboKey: string; attempt: number };
+export type ImageBatchRetry = { key: string; items: ImageBatchRetryItem[] };
+
 export const dailyPuzzleAuthoring = pgTable(
   "daily_puzzle_authoring",
   {
@@ -267,8 +272,19 @@ export const dailyPuzzleAuthoring = pgTable(
     generationId: uuid("generation_id").notNull().defaultRandom(),
     generationModel: text("generation_model").notNull(),
     pixelModel: text("pixel_model"),
+    imageProjectId: text("image_project_id"),
+    imageBatchModelId: text("image_batch_model_id"),
+    imageBatchSubmitBody: text("image_batch_submit_body"),
+    imageBatchSubmitKey: text("image_batch_submit_key"),
+    imageBatchProviderId: uuid("image_batch_provider_id"),
+    imageBatchRetry: jsonb("image_batch_retry").$type<ImageBatchRetry>(),
+    imageNextSubmitAt: timestamp("image_next_submit_at", { withTimezone: true }),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    blueprintSavedAt: timestamp("blueprint_saved_at", { withTimezone: true }),
+    imageBatchReadyAt: timestamp("image_batch_ready_at", { withTimezone: true }),
     generationSeed: integer("generation_seed").notNull(),
-    generationOutput: jsonb("generation_output").$type<ImageOutputProfile>().notNull(),
+    imageMode: text("image_mode").$type<typeof PRECOMPUTED_IMAGE_MODE>(),
+    generationOutput: jsonb("generation_output").$type<ImageOutputProfile | DailyImageOutput>().notNull(),
     startBody: text("start_body"),
     providerRequestId: text("provider_request_id"),
     targetImageUrl: text("target_image_url"),
@@ -293,6 +309,9 @@ export const dailyPuzzleAuthoring = pgTable(
     check("daily_puzzle_authoring_image_check", sql`(${table.providerRequestId} is null or ${table.startBody} is not null)
       and (${table.startBody} is null or ${table.recipe} is not null)
       and (${table.status} not in ('draft', 'published') or ${table.providerRequestId} is not null)`),
+    check("daily_puzzle_authoring_batch_transport_check", sql`(${table.imageBatchSubmitBody} is null) = (${table.imageBatchSubmitKey} is null)
+      and (${table.imageBatchProviderId} is null or ${table.imageBatchSubmitBody} is not null)
+      and (${table.imageBatchRetry} is null or ${table.imageBatchProviderId} is not null)`),
     check("daily_puzzle_authoring_review_check", sql`(${table.status} = 'published') =
       (${table.reviewEvidence} is not null or ${table.autoPublishedAt} is not null)
       and (${table.reviewEvidence} is null) = (${table.reviewedAt} is null)
@@ -307,6 +326,35 @@ export const dailyPuzzleAuthoring = pgTable(
 );
 
 export type DailyPuzzleAuthoring = typeof dailyPuzzleAuthoring.$inferSelect;
+
+export const dailyPuzzleCombinationImages = pgTable(
+  "daily_puzzle_combination_images",
+  {
+    puzzleDate: date("puzzle_date", { mode: "string" }).notNull()
+      .references(() => dailyPuzzleAuthoring.puzzleDate, { onDelete: "cascade" }),
+    comboKey: varchar("combo_key", { length: 64 }).notNull(),
+    startBody: text("start_body").notNull(),
+    generationId: uuid("generation_id").notNull(),
+    generation: integer("generation").notNull().default(1),
+    batchRetryAttempt: integer("batch_retry_attempt"),
+    submitAttempts: integer("submit_attempts").notNull().default(0),
+    firstSubmittedAt: timestamp("first_submitted_at", { withTimezone: true }),
+    lastSubmittedAt: timestamp("last_submitted_at", { withTimezone: true }),
+    providerRequestId: text("provider_request_id"),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+    imageUrl: text("image_url"),
+    readyAt: timestamp("ready_at", { withTimezone: true }),
+    nextCheckAt: timestamp("next_check_at", { withTimezone: true }).notNull().defaultNow(),
+    failure: text("failure").$type<"leesfield_failed" | "leesfield_url">(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.puzzleDate, table.comboKey] }),
+    check("daily_puzzle_combination_images_ready_check", sql`(${table.imageUrl} is null) = (${table.readyAt} is null)
+      and (${table.imageUrl} is null or (${table.providerRequestId} is not null and ${table.failure} is null))`),
+  ],
+);
+
+export type DailyPuzzleCombinationImage = typeof dailyPuzzleCombinationImages.$inferSelect;
 
 export const ingredientIconCache = pgTable(
   "ingredient_icon_cache",

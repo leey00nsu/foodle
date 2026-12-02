@@ -1,0 +1,134 @@
+{
+  "measuredOn": "2026-12-01",
+  "timezone": "Asia/Seoul",
+  "targetDate": "2026-12-04",
+  "menu": "키츠네 우동",
+  "environment": "local isolated PostgreSQL with live Leesfield and Modal",
+  "input": {
+    "items": 220,
+    "width": 256,
+    "height": 256,
+    "seed": 1624201495,
+    "modelKey": "modal-z-image-turbo-t2i",
+    "reusedBlueprint": true,
+    "requestSha256": "0f816681887cd4f08e49c6a6191ba920250087dcabe4bbb16a8339db8a3a18fa"
+  },
+  "providerCommit": "d287103ea6be53ae86e3b3886ba254f4b4a762ad",
+  "pollSeconds": 5,
+  "runs": 1,
+  "events": [
+    {
+      "event": "first_batch_post",
+      "timestamp": "2026-12-01T11:58:41.364Z",
+      "runnerMs": 0,
+      "plannedCount": 220,
+      "menu": "키츠네 우동",
+      "date": "2026-12-04"
+    },
+    {
+      "event": "first_batch_post",
+      "timestamp": "2026-12-01T11:58:41.909Z",
+      "runnerMs": 0,
+      "plannedCount": 220,
+      "menu": "키츠네 우동",
+      "date": "2026-12-04"
+    },
+    {
+      "event": "batch_accepted",
+      "timestamp": "2026-12-01T11:58:43.723Z",
+      "runnerMs": 2359,
+      "batchId": "ebdb3962-c2e8-482b-be3e-292ac0742203",
+      "firstSubmittedAt": 1796126321364,
+      "acceptedAt": 1796126323720,
+      "model": "cmx46oy2t008x5ak6y8it4rbf",
+      "menu": "키츠네 우동",
+      "date": "2026-12-04",
+      "count": 220,
+      "requestCount": 1,
+      "submitMs": 2356
+    },
+    {
+      "event": "first_image_observed",
+      "timestamp": "2026-12-01T12:27:21.695Z",
+      "runnerMs": 1720331,
+      "afterReceiptMs": 1717975
+    },
+    {
+      "event": "all_images_ready",
+      "timestamp": "2026-12-01T13:04:30.878Z",
+      "runnerMs": 3949514,
+      "batchId": "ebdb3962-c2e8-482b-be3e-292ac0742203",
+      "count": 220,
+      "afterReceiptMs": 3947158,
+      "statusCalls": 688,
+      "submitCalls": 1,
+      "retryCalls": 0,
+      "failedGenerationAttempts": 0
+    },
+    {
+      "event": "registered_for_publication",
+      "timestamp": "2026-12-01T13:04:31.059Z",
+      "runnerMs": 3949695,
+      "batchId": "ebdb3962-c2e8-482b-be3e-292ac0742203",
+      "puzzleId": "c29795a6-afb7-4395-b2a6-4842049ca562",
+      "menu": "키츠네 우동",
+      "date": "2026-12-04",
+      "timings": {
+        "blueprint_ms": "14.128000",
+        "db_prepare_ms": "3952632.057000",
+        "db_publish_ms": "3952648.802000",
+        "image_count": 220
+      },
+      "blueprintMs": 23,
+      "elapsedFromBlueprintStartMs": 3952663,
+      "preSubmitElapsedMs": 2968,
+      "submittedThroughRegistrationMs": 3949695
+    },
+    {
+      "event": "verified_foodle_project",
+      "timestamp": "2026-12-01T13:04:32.640Z",
+      "runnerMs": 3951276,
+      "batchId": "ebdb3962-c2e8-482b-be3e-292ac0742203",
+      "count": 220,
+      "sizes": {
+        "256x256": 220
+      },
+      "pages": 5
+    }
+  ],
+  "replay": {
+    "replayed": "same_batch",
+    "batchId": "ebdb3962-c2e8-482b-be3e-292ac0742203",
+    "elapsedMs": 1134,
+    "items": 220,
+    "timestamp": "2026-12-01T12:18:33.102Z"
+  },
+  "localPlay": {
+    "samples": 30,
+    "externalCalls": 0,
+    "medianMs": 4.6,
+    "p95Ms": 9.8,
+    "type": "in-process API handler, DB and response parsing included, CDN and network excluded"
+  },
+  "billingUsd": {
+    "gpuAppHourlyTotals": [
+      "1.56731188",
+      "0.20396827"
+    ],
+    "sharedProxyHourlyTotals": [
+      "0.38720853",
+      "0.04303660"
+    ],
+    "estimatedBatchWorker": "1.6212",
+    "scope": "Hourly Modal app costs before credits. The GPU window includes 20 earlier external jobs. Estimate allocates the GPU window by worker time. Proxy cost is shared."
+  },
+  "reproduction": {
+    "foodleWorktreeBase": "5c70fd7c4cc619c76bb3c398549e6828adfa34fd",
+    "foodleWorkingTree": "Uncommitted earlier precompute branch. The exact source diff from this first live run was not retained.",
+    "tool": "Node with tsx, isolated PostgreSQL and Foodle project",
+    "command": "node --env-file=.env.local --import tsx /tmp/foodle-precompute.NoB6PT/run-new-batch.mjs /tmp/foodle-precompute.NoB6PT/batch-new-plan.json",
+    "prepareScriptSha256": "05f6252de9bf3842ba4aea186060348436a347d6a80f60e3e9971d043127c604",
+    "runnerScriptSha256": "26bf05249e0d5a1f30bcff31a009e46548e8ebefc888d82bc7f2e4ca9c59d11c",
+    "limitation": "First- and last-completion observations and poll totals are available. The exact per-item generation durations and raw first-run play samples were not retained."
+  }
+}

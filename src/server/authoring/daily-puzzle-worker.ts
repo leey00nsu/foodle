@@ -23,12 +23,14 @@ type WorkerDependencies = {
   advance: (date: string, now: Date) => ReturnType<typeof advancePuzzleAuthoring>;
   publish: (date: string, now: Date) => ReturnType<typeof autoPublishPuzzleAuthoring>;
   log: (entry: WorkerLog) => void;
+  nextBatchDelay?: (dates: string[]) => Promise<number>;
   now?: () => Date;
 };
 
-function waitForNextTick(signal: AbortSignal) {
+function waitForNextTick(signal: AbortSignal, delay: number) {
+  if (signal.aborted) return Promise.resolve();
   return new Promise<void>((resolve) => {
-    const timer = setTimeout(finish, pollMs);
+    const timer = setTimeout(finish, delay);
     signal.addEventListener("abort", finish, { once: true });
 
     function finish() {
@@ -40,7 +42,7 @@ function waitForNextTick(signal: AbortSignal) {
 }
 
 export async function runDailyPuzzleWorker(
-  { inspect, advance, publish, log, now = () => new Date() }: WorkerDependencies,
+  { inspect, advance, publish, log, nextBatchDelay, now = () => new Date() }: WorkerDependencies,
   signal: AbortSignal,
 ) {
   const checkedDates = new Set<string>();
@@ -89,11 +91,21 @@ export async function runDailyPuzzleWorker(
   while (!signal.aborted) {
     const tickAt = now();
     const sinceMidnight = tickAt.getTime() - startOfKstDay(tickAt);
-    await processDate(toKstDate(tickAt), false, false);
+    const today = toKstDate(tickAt);
+    const dates = [today];
+    await processDate(today, false, false);
     if (!signal.aborted && sinceMidnight >= 10 * hourMs) {
       const tomorrow = defaultAuthoringDate(tickAt);
+      dates.push(tomorrow);
       await processDate(tomorrow, true, sinceMidnight >= 22 * hourMs && !checkedDates.has(tomorrow));
     }
-    if (!signal.aborted) await waitForNextTick(signal);
+    if (signal.aborted) break;
+    const delay = nextBatchDelay
+      ? await nextBatchDelay(dates).catch(() => {
+        log({ event: "authoring_progress_error", date: today, operation: "inspect", reason: "unexpected_error" });
+        return pollMs;
+      })
+      : pollMs;
+    await waitForNextTick(signal, delay);
   }
 }

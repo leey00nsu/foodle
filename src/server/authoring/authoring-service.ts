@@ -7,6 +7,7 @@ import type { FoodleDatabase } from "@/server/db/client";
 import {
   dailyPuzzleAuthoring as jobs,
   dailyPuzzles,
+  imageCache,
   type AuthoringFailure,
   type DailyPuzzle,
   type DailyPuzzleAuthoring,
@@ -20,10 +21,10 @@ import {
   isCompleteCombinationPromptMap,
 } from "@/server/generation/combination-prompts";
 import {
-  DEFAULT_IMAGE_OUTPUT,
+  DAILY_IMAGE_OUTPUT,
+  DEFAULT_DAILY_IMAGE_MODEL,
   DEFAULT_LEESFIELD_ASSET_HOST,
-  DEFAULT_LEESFIELD_MODEL,
-  DEFAULT_LEESFIELD_PIXEL_MODEL,
+  PRECOMPUTED_IMAGE_MODE,
   isLeesfieldAssetUrl,
   photoDynamicParams,
   type LeesfieldImageInput,
@@ -32,6 +33,15 @@ import { LEESFIELD_POLL_INTERVAL_MS, Leesfield, LeesfieldError } from "@/server/
 import { publicPuzzleOptions, publicPuzzleRecipe } from "@/server/public-puzzle-slots";
 import { toKstDate } from "@/shared/lib/kst-date";
 
+import { activeAuthoringLease as activeLease, dbAfter, type AuthoringLease as Lease } from "./authoring-lease";
+import {
+  combinationCacheMatches,
+  deleteCombinationImages,
+  initializeCombinationImages,
+  loadCombinationImages,
+  progressCombinationImages,
+  sealedCombinationImages,
+} from "./daily-combination-images";
 import { blueprintRecipeSources, type BlueprintCuisine, type BlueprintRecipeSource } from "./blueprint-recipe-sources";
 import {
   buildBlueprintRecipe,
@@ -74,12 +84,13 @@ const transientRetryMs = 10_000;
 const invalidRecipeRetryMs = 60_000;
 const clearLease = { leaseToken: null, leaseUntil: null };
 
-type Lease = DailyPuzzleAuthoring & { leaseToken: string };
 type JobUpdate = Partial<Pick<DailyPuzzleAuthoring,
   "recipe" | "startBody" | "providerRequestId" | "failure" | "status" | "nextCheckAt"
   | "targetImageUrl" | "ingredientIconJobs" | "combinationPrompts"
 >>;
-type StageResult = { update: JobUpdate } | { imageUrl: string; ingredientIcons?: Record<string, string> };
+type CompletedBatch = NonNullable<ReturnType<typeof sealedCombinationImages>>;
+type StageResult = { update: JobUpdate } |
+  { imageUrl: string; ingredientIcons?: Record<string, string>; batch?: CompletedBatch };
 type AuthoringStatus =
   | { date: string; status: "pending" }
   | { date: string; status: "failed"; reason: AuthoringFailure }
@@ -120,41 +131,26 @@ function puzzleFilter(date: string) {
   return eq(dailyPuzzles.puzzleDate, date);
 }
 
-function dbAfter(ms: number) {
-  return sql`clock_timestamp() + ${ms} * interval '1 millisecond'`;
-}
-
 function newDeadline(ingredientCatalogVersion: DailyPuzzleAuthoring["ingredientCatalogVersion"]) {
   return dbAfter(ingredientCatalogVersion === STATIC_INGREDIENT_CATALOG_VERSION ? staticDeadlineMs : deadlineMs);
 }
 
-function newGenerationSettings(
-  ingredientCatalogVersion: DailyPuzzleAuthoring["ingredientCatalogVersion"],
-  blueprintVersion: DailyPuzzleAuthoring["blueprintVersion"],
-) {
-  return {
-    openaiModel: process.env.OPENAI_MODEL?.trim() || DEFAULT_OPENAI_MODEL,
-    generationModel: process.env.LEESFIELD_MODEL?.trim() || DEFAULT_LEESFIELD_MODEL,
-    ingredientCatalogVersion,
-    pixelModel: ingredientCatalogVersion === null
-      ? process.env.LEESFIELD_PIXEL_MODEL?.trim() || DEFAULT_LEESFIELD_PIXEL_MODEL
-      : null,
-    combinationPromptVersion: blueprintVersion === null ? COMBINATION_PROMPT_VERSION : null,
-    blueprintVersion,
-    generationSeed: randomInt(0, 2_147_483_648),
-    generationOutput: DEFAULT_IMAGE_OUTPUT,
-    deadlineAt: newDeadline(ingredientCatalogVersion),
-  } as const;
+function dailyImageModel() {
+  return process.env.LEESFIELD_DAILY_MODEL?.trim() || DEFAULT_DAILY_IMAGE_MODEL;
 }
 
-function activeLease(lease: Lease) {
-  return and(
-    jobFilter(lease.puzzleDate),
-    eq(jobs.status, "pending"),
-    eq(jobs.generationId, lease.generationId),
-    eq(jobs.leaseToken, lease.leaseToken),
-    sql`${jobs.leaseUntil} > clock_timestamp()`,
-  );
+function newGenerationSettings() {
+  return {
+    openaiModel: process.env.OPENAI_MODEL?.trim() || DEFAULT_OPENAI_MODEL,
+    generationModel: dailyImageModel(),
+    ingredientCatalogVersion: STATIC_INGREDIENT_CATALOG_VERSION,
+    blueprintVersion: DAILY_PUZZLE_BLUEPRINT_VERSION,
+    imageMode: PRECOMPUTED_IMAGE_MODE,
+    generationSeed: randomInt(0, 2_147_483_648),
+    generationOutput: DAILY_IMAGE_OUTPUT,
+    startedAt: dbAfter(0),
+    deadlineAt: newDeadline(STATIC_INGREDIENT_CATALOG_VERSION),
+  } as const;
 }
 
 function summarize(job: DailyPuzzleAuthoring): AuthoringStatus {
@@ -236,7 +232,7 @@ async function claimStage(
     if (date >= today) {
       await tx.insert(jobs).values({
         puzzleDate: date,
-        ...newGenerationSettings(STATIC_INGREDIENT_CATALOG_VERSION, DAILY_PUZZLE_BLUEPRINT_VERSION),
+        ...newGenerationSettings(),
       }).onConflictDoNothing({ target: jobs.puzzleDate });
     }
 
@@ -313,7 +309,7 @@ function pixelModelFor(job: DailyPuzzleAuthoring) {
 }
 
 function sealedPhotoModel(job: DailyPuzzleAuthoring, prompt: string): string | undefined {
-  if (!job.startBody) return undefined;
+  if (!job.startBody || !("size_label" in job.generationOutput)) return undefined;
   try {
     const body = JSON.parse(job.startBody) as Partial<LeesfieldImageInput> | null;
     const params = body?.dynamicParams;
@@ -328,7 +324,7 @@ function sealedPhotoModel(job: DailyPuzzleAuthoring, prompt: string): string | u
   }
 }
 
-function blueprintTargetPrompt(job: DailyPuzzleAuthoring): string | undefined {
+function sealedBlueprint(job: DailyPuzzleAuthoring): DailyPuzzleBlueprint | undefined {
   if (job.blueprintVersion !== DAILY_PUZZLE_BLUEPRINT_VERSION ||
       job.ingredientCatalogVersion !== STATIC_INGREDIENT_CATALOG_VERSION ||
       job.combinationPromptVersion !== null || job.combinationPrompts !== null ||
@@ -343,7 +339,12 @@ function blueprintTargetPrompt(job: DailyPuzzleAuthoring): string | undefined {
       !isDeepStrictEqual(recipe.ingredientKeys, job.recipe.ingredientKeys)) {
     return undefined;
   }
-  return assembleBlueprintPrompt(blueprint, blueprint.correctKeys)?.prompt;
+  return blueprint;
+}
+
+function blueprintTargetPrompt(job: DailyPuzzleAuthoring): string | undefined {
+  const blueprint = sealedBlueprint(job);
+  return blueprint && assembleBlueprintPrompt(blueprint, blueprint.correctKeys)?.prompt;
 }
 
 function openAIErrorUpdate(error: OpenAIRecipeError, creatingRecipe: boolean): JobUpdate {
@@ -426,6 +427,7 @@ async function runStage(
     }
 
     if (!job.startBody) {
+      if (!("size_label" in job.generationOutput)) return failed("leesfield_request");
       const input = await provider.prepare(
         job.generationModel, photoDynamicParams(job.generationOutput, job.generationSeed, prompt), signal,
       );
@@ -474,11 +476,13 @@ async function saveStage(database: FoodleDatabase, lease: Lease, result: StageRe
     if (updated) return summarize(updated);
   } else {
     const { recipe } = lease;
-    if (!recipe || !lease.startBody) throw new Error("Missing stored authoring recipe or photo request.");
+    const { batch } = result;
+    const startBody = batch?.answer.startBody ?? lease.startBody;
+    if (!recipe || !startBody) throw new Error("Missing stored authoring recipe or photo request.");
     // The saved request pins the model used to generate the photo, independent of the pixel model.
     const usesSealedPrompt = lease.blueprintVersion !== null || lease.combinationPromptVersion === COMBINATION_PROMPT_VERSION;
     const photo = usesSealedPrompt || recipe.basePromptEn != null
-      ? JSON.parse(lease.startBody) as LeesfieldImageInput
+      ? JSON.parse(startBody) as LeesfieldImageInput
       : null;
 
     const completed = await database.transaction(async (tx) => {
@@ -495,6 +499,7 @@ async function saveStage(database: FoodleDatabase, lease: Lease, result: StageRe
         combinationPrompts: lease.combinationPrompts,
         blueprintVersion: lease.blueprintVersion,
         blueprint: lease.blueprint,
+        imageMode: lease.imageMode,
         basePromptEn: recipe.basePromptEn,
         fixedFoodTagsEn: recipe.fixedFoodTagsEn,
         publicData: result.ingredientIcons
@@ -512,9 +517,27 @@ async function saveStage(database: FoodleDatabase, lease: Lease, result: StageRe
         ? { ...draft, status: "draft", puzzleDate: lease.puzzleDate }
         : await findPuzzle(tx, lease.puzzleDate);
       if (!puzzle) throw new Error("Missing puzzle after date conflict.");
+      if (draft && batch) {
+        await tx.insert(imageCache).values([...batch.assets.values()].map((asset) => ({
+          puzzleId: draft.id,
+          comboKey: asset.comboKey,
+          generationId: asset.generationId,
+          status: "ready" as const,
+          imageUrl: asset.imageUrl,
+          providerRequestId: asset.providerRequestId,
+          deadlineAt: lease.deadlineAt,
+          nextCheckAt: asset.nextCheckAt,
+        })));
+      }
       await tx.update(jobs).set({
         status: draft ? "draft" : "occupied",
         puzzleId: puzzle.id,
+        ...(draft && batch ? {
+          startBody,
+          generationId: batch.answer.generationId,
+          providerRequestId: batch.answer.providerRequestId,
+          imageBatchReadyAt: dbAfter(0),
+        } : {}),
         ...(draft && lease.ingredientCatalogVersion === STATIC_INGREDIENT_CATALOG_VERSION
           ? { targetImageUrl: result.imageUrl }
           : {}),
@@ -542,8 +565,31 @@ export async function advancePuzzleAuthoring(
     const result = await runBlueprintReservation(database, claim, blueprintRecipeSources, openai);
     return result.status === "reserved" ? { date: targetDate, status: "pending" } : result;
   }
-  const result = await runStage(database, claim.lease, openai, AbortSignal.timeout(claim.timeoutMs));
+  const signal = AbortSignal.timeout(claim.timeoutMs);
+  if (claim.lease.imageMode === PRECOMPUTED_IMAGE_MODE) {
+    return advanceCombinationBatch(database, claim.lease, signal);
+  }
+  const result = await runStage(database, claim.lease, openai, signal);
   return saveStage(database, claim.lease, result);
+}
+
+async function advanceCombinationBatch(database: FoodleDatabase, lease: Lease, signal: AbortSignal): Promise<AuthoringStatus> {
+  const blueprint = sealedBlueprint(lease);
+  if (!blueprint) return saveStage(database, lease, failed("combination_prompts_invalid"));
+
+  if (!lease.imageBatchModelId) {
+    const update = await initializeCombinationImages(database, lease, blueprint, signal);
+    if (update) return saveStage(database, lease, { update });
+  } else {
+    const rows = await loadCombinationImages(database, lease.puzzleDate);
+    if (rows.length !== COMBINATION_PROMPT_COUNT || rows.every((row) => row.imageUrl !== null)) {
+      const batch = sealedCombinationImages(lease, blueprint, rows);
+      return saveStage(database, lease, batch ? { imageUrl: batch.answer.imageUrl, batch } : failed("combination_prompts_invalid"));
+    }
+    await progressCombinationImages(database, lease, rows, signal);
+  }
+  const current = await database.query.dailyPuzzleAuthoring.findFirst({ where: jobFilter(lease.puzzleDate) });
+  return current ? summarize(current) : summarize(lease);
 }
 
 function savedBlueprintReservation(job: DailyPuzzleAuthoring): BlueprintReservation {
@@ -570,7 +616,8 @@ async function saveBlueprintReservation(
     const [row] = await tx.update(jobs).set({
       ...clearLease,
       ...(puzzle ? { status: "occupied", puzzleId: puzzle.id }
-        : recipeSource ? { blueprint, recipe, recipeSource }
+        : recipeSource ? { blueprint, recipe, recipeSource,
+          ...(lease.imageMode === PRECOMPUTED_IMAGE_MODE ? { blueprintSavedAt: dbAfter(0) } : {}) }
         : available.length ? { nextCheckAt: dbAfter(0) }
         : { status: "failed", failure: "menu_unavailable" }),
     }).where(activeLease(lease)).returning();
@@ -629,8 +676,10 @@ export async function retryPuzzleAuthoring(database: FoodleDatabase, input: stri
     if (existing) return summarizePuzzle(existing, job?.status === "draft" && job.puzzleId === existing.id);
     if (!job) throw new AuthoringInputError("draft_unavailable");
     if (job.status !== "failed") return summarize(job);
+    if (job.imageMode === PRECOMPUTED_IMAGE_MODE &&
+        (await loadCombinationImages(tx, date)).some((image) => image.failure)) return summarize(job);
 
-    const confirmedPhotoFailure = !job.targetImageUrl
+    const confirmedPhotoFailure = job.imageMode === null && !job.targetImageUrl
       && (job.failure === "leesfield_failed" || job.failure === "leesfield_url");
     const pixelModel = job.ingredientCatalogVersion === null ? job.pixelModel : null;
     const ingredientIconJobs = pixelModel && job.ingredientIconJobs
@@ -640,7 +689,9 @@ export async function retryPuzzleAuthoring(database: FoodleDatabase, input: stri
       failure: null,
       status: "pending",
       deadlineAt: newDeadline(job.ingredientCatalogVersion),
-      nextCheckAt: dbAfter(0),
+      nextCheckAt: job.imageBatchSubmitBody ? sql`greatest(${jobs.nextCheckAt}, clock_timestamp())` : dbAfter(0),
+      ...(job.imageMode === PRECOMPUTED_IMAGE_MODE && !job.imageBatchModelId
+        ? { generationModel: dailyImageModel() } : {}),
       // A lost/ambiguous response keeps its exact key, body and any known provider ID.
       ...(confirmedPhotoFailure ? { generationId: randomUUID(), providerRequestId: null } : {}),
       ingredientIconJobs,
@@ -677,6 +728,7 @@ export async function rejectPuzzleAuthoring(
       .where(and(ownedPuzzleFilter(date, job), eq(dailyPuzzles.status, "draft"))).for("update");
     if (!draft) throw new AuthoringInputError("draft_unavailable");
 
+    if (job.imageMode === PRECOMPUTED_IMAGE_MODE) await deleteCombinationImages(tx, date);
     await tx.update(jobs).set({
       status: "pending",
       puzzleId: null,
@@ -689,9 +741,19 @@ export async function rejectPuzzleAuthoring(
       targetImageUrl: null,
       ingredientIconJobs: null,
       generationId: randomUUID(),
-      ...newGenerationSettings(job.ingredientCatalogVersion, job.blueprintVersion),
-      combinationPromptVersion: job.combinationPromptVersion,
-      pixelModel: job.pixelModel,
+      generationSeed: randomInt(0, 2_147_483_648),
+      deadlineAt: newDeadline(job.ingredientCatalogVersion),
+      ...(job.imageMode === PRECOMPUTED_IMAGE_MODE ? {
+        ...newGenerationSettings(),
+        imageProjectId: null,
+        imageBatchModelId: null,
+        imageBatchSubmitBody: null,
+        imageBatchSubmitKey: null,
+        imageBatchProviderId: null,
+        imageBatchRetry: null,
+        blueprintSavedAt: null,
+        imageBatchReadyAt: null,
+      } : {}),
       nextCheckAt: dbAfter(0),
       rejectedDrafts: [...job.rejectedDrafts, {
         puzzleId: draft.id,
@@ -777,7 +839,9 @@ async function publishOwnedPuzzle(
     const assetHost = process.env.LEESFIELD_ASSET_HOST || DEFAULT_LEESFIELD_ASSET_HOST;
     const usesBlueprint = job.blueprintVersion !== null || job.blueprint !== null ||
       puzzle.blueprintVersion !== null || puzzle.blueprint !== null;
-    const sealed = usesBlueprint ? hasSealedBlueprint(job, puzzle)
+    const sealed = job.imageMode !== puzzle.imageMode ? false
+      : job.imageMode === PRECOMPUTED_IMAGE_MODE ? await hasSealedBatch(tx, job, puzzle)
+      : usesBlueprint ? hasSealedBlueprint(job, puzzle)
       : hasSealedCombinationPrompts(job, puzzle) &&
         (!(automatic || job.ingredientCatalogVersion !== null || pixelModelFor(job)) ||
           hasSealedIngredientIcons(job, puzzle));
@@ -794,14 +858,30 @@ async function publishOwnedPuzzle(
   });
 }
 
-function hasSealedBlueprint(job: DailyPuzzleAuthoring, puzzle: DailyPuzzle) {
-  const prompt = blueprintTargetPrompt(job);
-  return !!prompt && !!job.recipe && job.targetImageUrl === puzzle.targetImageUrl &&
+function matchesBlueprintDraft(job: DailyPuzzleAuthoring, puzzle: DailyPuzzle) {
+  return !!job.recipe && job.targetImageUrl === puzzle.targetImageUrl &&
     puzzle.blueprintVersion === job.blueprintVersion && isDeepStrictEqual(puzzle.blueprint, job.blueprint) &&
     puzzle.combinationPromptVersion === null && puzzle.combinationPrompts === null &&
     isDeepStrictEqual(puzzle.publicData, job.recipe.publicData) &&
-    isDeepStrictEqual(puzzle.answerRecipe, job.recipe.answerRecipe) &&
-    matchesSealedPhoto(job, puzzle, prompt);
+    isDeepStrictEqual(puzzle.answerRecipe, job.recipe.answerRecipe);
+}
+
+function hasSealedBlueprint(job: DailyPuzzleAuthoring, puzzle: DailyPuzzle) {
+  const prompt = blueprintTargetPrompt(job);
+  return !!prompt && matchesBlueprintDraft(job, puzzle) && matchesSealedPhoto(job, puzzle, prompt);
+}
+
+async function hasSealedBatch(database: FoodleDatabase, job: DailyPuzzleAuthoring, puzzle: DailyPuzzle) {
+  const blueprint = sealedBlueprint(job);
+  if (!blueprint || !job.imageBatchReadyAt || !matchesBlueprintDraft(job, puzzle)) return false;
+  const batch = sealedCombinationImages(job, blueprint, await loadCombinationImages(database, job.puzzleDate));
+  const prompt = blueprintTargetPrompt(job);
+  return !!batch && !!prompt && batch.answer.imageUrl === puzzle.targetImageUrl &&
+    batch.answer.providerRequestId === job.providerRequestId && batch.answer.startBody === job.startBody &&
+    batch.answer.generationId === job.generationId && puzzle.generationModelId === job.imageBatchModelId &&
+    puzzle.generationPrompt === prompt && puzzle.generationModel === job.generationModel &&
+    puzzle.generationSeed === job.generationSeed && isDeepStrictEqual(puzzle.generationOutput, job.generationOutput) &&
+    await combinationCacheMatches(database, puzzle.id, batch.assets);
 }
 
 function matchesSealedPhoto(job: DailyPuzzleAuthoring, puzzle: DailyPuzzle, prompt: string) {

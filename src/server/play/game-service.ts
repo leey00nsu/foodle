@@ -19,6 +19,9 @@ import {
   type DailyPuzzle,
   type GameSession,
 } from "@/server/db/schema";
+import {
+  DEFAULT_LEESFIELD_ASSET_HOST, isLeesfieldAssetUrl, PRECOMPUTED_IMAGE_MODE,
+} from "@/server/generation/image-profile";
 import { resolveIngredientSelections } from "@/server/ingredient-pool";
 import { completedPuzzleRecipe, ingredientLabels, publicPuzzleOptions, publicPuzzleRecipe } from "@/server/public-puzzle-slots";
 import { hashSessionToken } from "@/server/session";
@@ -350,6 +353,22 @@ export async function submitCook(
 
     const submission = { puzzle, session, submissionId: input.submissionId };
     const slots = scoreSelections(orderedSelections, publicPuzzleRecipe(puzzle.publicData, puzzle.answerRecipe));
+    if (puzzle.imageMode === PRECOMPUTED_IMAGE_MODE) {
+      const imagePrompt = resolvePuzzleImagePrompt(puzzle, orderedSelections);
+      if (!imagePrompt) throw imageGenerationFailed();
+      const [cache] = await tx.select().from(imageCache)
+        .where(and(eq(imageCache.puzzleId, puzzle.id), eq(imageCache.comboKey, imagePrompt.comboKey))).for("update");
+      const assetHost = process.env.LEESFIELD_ASSET_HOST || DEFAULT_LEESFIELD_ASSET_HOST;
+      if (cache?.status !== "ready" || !cache.providerRequestId?.trim() ||
+          !isLeesfieldAssetUrl(cache.imageUrl, assetHost) ||
+          (slots.every(({ correct }) => correct) && cache.imageUrl !== puzzle.targetImageUrl)) {
+        throw imageGenerationFailed();
+      }
+      const result = await recordAttempt(tx, submission, orderedSelections, slots, cache.imageUrl, now);
+      await countImageUse(tx, cache.id);
+      return result;
+    }
+
     if (slots.every(({ correct }) => correct)) {
       if (puzzle.blueprintVersion !== null || puzzle.blueprint !== null ||
           puzzle.combinationPromptVersion !== null || puzzle.combinationPrompts !== null) {
@@ -404,6 +423,7 @@ export async function getCookStatus(
   const { puzzle, cook } = await inspect();
   if (!("cacheId" in cook)) return cook;
 
+  if (puzzle.imageMode === PRECOMPUTED_IMAGE_MODE) throw imageGenerationFailed();
   await advanceGeneration(database, { id: cook.cacheId, generationId: cook.generationId }, puzzle, cook.selections);
   const latest = await inspect();
   return "cacheId" in latest.cook ? pendingResponse(puzzleId, submissionId) : latest.cook;
