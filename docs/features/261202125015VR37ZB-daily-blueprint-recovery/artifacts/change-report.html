@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Foodle 출제 설계도 실패와 복구</title>
+<style>
+  :root { color-scheme: light; font: 16px/1.55 system-ui,sans-serif; color:#162623; background:#eef2ef }
+  * { box-sizing:border-box }
+  body { margin:0 }
+  main { max-width:1040px; margin:auto; padding:clamp(1.2rem,5vw,3.5rem) }
+  h1,h2,p { margin:0 }
+  h1 { font-size:clamp(1.7rem,4vw,2.6rem); line-height:1.25; margin-bottom:.65rem }
+  h2 { font-size:1.22rem; margin-bottom:.65rem }
+  .comparison { margin-top:1.5rem; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem }
+  section { min-width:0; border:1px solid #c4d1cc; border-radius:18px; padding:clamp(1rem,3vw,1.5rem); background:#fff }
+  section.proposed { background:#f6fcf7; border-color:#9abbb0 }
+  ol { display:grid; gap:.7rem; padding-left:1.5rem; margin:.85rem 0 0 }
+  li { padding-left:.25rem }
+  samp,code { overflow-wrap:anywhere }
+  samp { display:block; margin-top:.8rem; padding:.75rem; border-radius:10px; background:#e7f2ec }
+  footer { padding-top:1.3rem; color:#344743 }
+  footer p + p { margin-top:.6rem }
+  @media (max-width:640px) { .comparison { grid-template-columns:1fr } }
+</style>
+<main>
+  <header>
+    <h1>Foodle 출제 설계도 실패와 복구</h1>
+    <p>출제 중 메뉴 A의 재료 묘사가 규칙을 두 번 어기는 가상 시나리오로 비교한다.</p>
+  </header>
+  <div class="comparison">
+    <section>
+      <h2>현재 동작</h2>
+      <ol>
+        <li>출제 작업이 메뉴 후보와 120개 카탈로그를 받아 설계도를 요청한다.</li>
+        <li>잘못된 응답은 <code>openai_invalid</code>로 처리된다. 대기 중인 작업에는 다음 시도 시각이 저장된다.</li>
+        <li>60초 후 현재 후보 목록에서 다시 요청한다. 기한까지 설계도를 저장하지 못하면 출제가 멈춘다.</li>
+      </ol>
+    </section>
+    <section class="proposed">
+      <h2>제안 동작</h2>
+      <ol>
+        <li>메뉴 A의 설계도 검증이 실패하면 필드와 규칙을 기록한다.</li>
+        <li>해당 규칙을 전달해 메뉴 A를 한 번 교정한다.</li>
+        <li>교정도 실패하면 메뉴 A를 제외하고 다음 적격 메뉴 B로 출제한다.</li>
+        <li>검증된 설계도를 저장하고 해당 설계도의 220장 배치를 시작한다.</li>
+      </ol>
+      <samp>로그에 남길 예시<br>설계도 내용 검증 · 선택 재료 외 재료 포함<br>ingredients[7].dishPromptEn · 메뉴 A, 교정 시도</samp>
+    </section>
+  </div>
+  <footer>
+    <p><strong>현재 동작의 근거</strong> <code>openai-recipe.ts</code>의 응답 파싱, <code>daily-puzzle-blueprint.ts</code>의 검증, <code>authoring-service.ts</code>의 60초 재시도. 운영에서 거절된 규칙의 상세 내용은 기록되지 않았다.</p>
+    <p><strong>구현 검증 결과</strong> 모의 공급자와 PostgreSQL에서 메뉴 A 검증 실패 → A 교정 실패 → B 요청 순서, 실패 로그와 DB 기록 일치, 작업 인계 후 교정 단계 유지, 유효한 설계도 저장 뒤 배치 접수를 확인했다. 단위 테스트 221개와 통합 테스트 114개가 통과했다.</p>
+  </footer>
+</main>
+</html>

@@ -4,6 +4,7 @@ import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { FoodleDatabase } from "@/server/db/client";
 import { dailyPuzzleAuthoring as jobs, dailyPuzzles, type DailyPuzzleAuthoring } from "@/server/db/schema";
 
+import type { BlueprintRecipeSource } from "./blueprint-recipe-sources";
 import { normalizedMenuName, sourceNames } from "./recipe-source-names";
 import { groundedRecipeSources, type GroundedRecipeSource } from "./recipe-sources";
 import { hasStaticRecipeIngredients } from "./static-ingredient-catalog";
@@ -67,6 +68,13 @@ export async function findAvailableRecipeSources<T extends MenuSource>(
 
   return sources.filter((source) => !usedIds.has(source.id) &&
     !sourceNames(source).some((name) => usedNames.has(normalizedMenuName(name))));
+}
+
+export async function findAvailableBlueprintSources(
+  tx: FoodleDatabase, job: DailyPuzzleAuthoring, sources: readonly BlueprintRecipeSource[],
+) {
+  const excluded = new Set(job.blueprintRecovery?.excludedMenuIds);
+  return findAvailableRecipeSources(tx, job, sources.filter(({ id }) => !excluded.has(id)));
 }
 
 export async function findAvailableRecipeSource(tx: FoodleDatabase, job: DailyPuzzleAuthoring) {

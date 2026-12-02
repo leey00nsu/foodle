@@ -22,7 +22,9 @@ import type { RecipeCatalogIngredient } from "./ingredient-catalog";
 import type { GroundedRecipeSource } from "./recipe-sources";
 import {
   dailyPuzzleBlueprintSchema,
-  validateDailyPuzzleBlueprint,
+  diagnoseDailyPuzzleBlueprint,
+  type BlueprintDecodeCode,
+  type DailyBlueprintDiagnostic,
   type DailyPuzzleBlueprint,
 } from "./daily-puzzle-blueprint";
 import type { BlueprintRecipeSource } from "./blueprint-recipe-sources";
@@ -149,6 +151,10 @@ Prefer the catalog's exact English ingredient name or its ordinary plural, with 
 Describe that ingredient alone. Keep other ingredients, tableware, lighting, camera instructions and the menu name out of it.
 Write ordinary English phrases or sentences. The server will combine the base, scene and any three descriptions.`;
 
+const blueprintCorrectionInstructions = `The single supplied menu is fixed. Return a complete replacement blueprint for it.
+The correction object gives the failed validation stage, rule code, and fieldPath when available.
+Array indices in fieldPath are zero-based. Address the reported rule and satisfy all the same blueprint requirements.`;
+
 const responseEnvelope = z.object({
   status: z.string(),
   output: z.array(z.object({
@@ -169,9 +175,26 @@ export class OpenAIRecipeError extends Error {
   }
 }
 
-function readStructuredResponse(response: unknown, retryIncomplete = false): unknown {
+export class OpenAIBlueprintValidationError extends OpenAIRecipeError {
+  constructor(readonly diagnostic: DailyBlueprintDiagnostic) {
+    super("openai_invalid", true);
+  }
+}
+
+function invalidStructuredResponse() {
+  return new OpenAIRecipeError("openai_invalid");
+}
+
+function invalidBlueprintResponse(code: BlueprintDecodeCode) {
+  return new OpenAIBlueprintValidationError({ stage: "decode", code });
+}
+
+function readStructuredResponse(
+  response: unknown, retryIncomplete = false,
+  invalidResponse: (code: BlueprintDecodeCode) => OpenAIRecipeError = invalidStructuredResponse,
+): unknown {
   const envelope = responseEnvelope.safeParse(response);
-  if (!envelope.success) throw new OpenAIRecipeError("openai_invalid");
+  if (!envelope.success) throw invalidResponse("response_envelope");
   if (envelope.data.status !== "completed") {
     throw new OpenAIRecipeError("openai_incomplete", retryIncomplete && envelope.data.status === "incomplete");
   }
@@ -183,18 +206,20 @@ function readStructuredResponse(response: unknown, retryIncomplete = false): unk
       throw new OpenAIRecipeError("openai_incomplete", retryIncomplete && item.status === "incomplete");
     }
     const content = messageContent.safeParse(item.content);
-    if (!content.success) throw new OpenAIRecipeError("openai_invalid");
+    if (!content.success) throw invalidResponse("message_content");
     for (const part of content.data) {
       if (part.type === "refusal") throw new OpenAIRecipeError("openai_refused");
       texts.push(part.text);
     }
   }
 
-  if (texts.length !== 1) throw new OpenAIRecipeError("openai_invalid");
+  if (!texts.length) throw invalidResponse("missing_output_text");
+  if (texts.length !== 1) throw invalidResponse("multiple_output_texts");
+  if (!texts[0].trim()) throw invalidResponse("empty_output_text");
   try {
     return JSON.parse(texts[0]);
   } catch {
-    throw new OpenAIRecipeError("openai_invalid");
+    throw invalidResponse("output_json");
   }
 }
 
@@ -260,35 +285,50 @@ Never choose the soft-boiled egg key for a hard-boiled egg.`
     }
   }
 
-  async createDailyBlueprint(
+  createDailyBlueprint(
     model: string, puzzleDate: string, sources: readonly BlueprintRecipeSource[], signal: AbortSignal,
+  ): Promise<DailyPuzzleBlueprint> {
+    return this.requestBlueprint(model, puzzleDate, sources, signal);
+  }
+
+  correctDailyBlueprint(
+    model: string, puzzleDate: string, source: BlueprintRecipeSource, diagnostic: DailyBlueprintDiagnostic, signal: AbortSignal,
+  ): Promise<DailyPuzzleBlueprint> {
+    return this.requestBlueprint(model, puzzleDate, [source], signal, diagnostic);
+  }
+
+  private async requestBlueprint(
+    model: string, puzzleDate: string, sources: readonly BlueprintRecipeSource[], signal: AbortSignal,
+    correction?: DailyBlueprintDiagnostic,
   ): Promise<DailyPuzzleBlueprint> {
     if (sources.length === 0) throw new OpenAIRecipeError("openai_invalid");
     const schema = dailyPuzzleBlueprintSchema(puzzleDate, sources.map(({ id }) => id));
-    try {
-      const response = await this.requestStructuredResponse(this.apiKey(), model, {
-        instructions: blueprintInstructions,
-        input: {
-          puzzleDate,
-          menuCandidates: sources.map(({ id, menuName, sourceUrl, baseDetailsEn, ingredientEvidence }) => ({
-            sourceId: id, dishNameKo: menuName, sourceUrl, baseDetailsEn, ingredientEvidence,
-          })),
-          ingredientCatalog: staticIngredientCatalog.map(({ id, key, label, nameEn }) => ({
-            id, canonicalKey: key, label, nameEn,
-          })),
-        },
-        name: "daily_food_puzzle_blueprint",
-        schema: responseSchema(schema),
-      }, signal);
-      const blueprint = validateDailyPuzzleBlueprint(readStructuredResponse(response, true), puzzleDate, sources);
-      if (!blueprint) throw new OpenAIRecipeError("openai_invalid");
-      return blueprint;
-    } catch (error) {
-      if (error instanceof OpenAIRecipeError && error.reason === "openai_invalid") {
-        throw new OpenAIRecipeError(error.reason, true);
-      }
-      throw error;
-    }
+    const response = await this.requestStructuredResponse(this.apiKey(), model, {
+      instructions: correction ? `${blueprintInstructions}\n\n${blueprintCorrectionInstructions}` : blueprintInstructions,
+      input: {
+        puzzleDate,
+        menuCandidates: sources.map(({ id, menuName, sourceUrl, baseDetailsEn, ingredientEvidence }) => ({
+          sourceId: id, dishNameKo: menuName, sourceUrl, baseDetailsEn, ingredientEvidence,
+        })),
+        ingredientCatalog: staticIngredientCatalog.map(({ id, key, label, nameEn }) => ({
+          id, canonicalKey: key, label, nameEn,
+        })),
+        ...(correction && {
+          correction: {
+            stage: correction.stage,
+            code: correction.code,
+            fieldPath: correction.fieldPath,
+          },
+        }),
+      },
+      name: "daily_food_puzzle_blueprint",
+      schema: responseSchema(schema),
+    }, signal, invalidBlueprintResponse);
+    const result = diagnoseDailyPuzzleBlueprint(
+      readStructuredResponse(response, true, invalidBlueprintResponse), puzzleDate, sources,
+    );
+    if (!result.success) throw new OpenAIBlueprintValidationError(result.diagnostic);
+    return result.blueprint;
   }
 
   async createCombinationPrompts(
@@ -350,7 +390,7 @@ Never choose the soft-boiled egg key for a hard-boiled egg.`
 
   private async requestStructuredResponse(
     apiKey: string, model: string, format: { instructions: string; input: unknown; name: string; schema: object },
-    signal: AbortSignal,
+    signal: AbortSignal, invalidResponse: (code: BlueprintDecodeCode) => OpenAIRecipeError = invalidStructuredResponse,
   ): Promise<unknown> {
     let response: Response;
     try {
@@ -390,7 +430,7 @@ Never choose the soft-boiled egg key for a hard-boiled egg.`
     try {
       return JSON.parse(body);
     } catch {
-      throw new OpenAIRecipeError("openai_invalid");
+      throw invalidResponse("response_json");
     }
   }
 }

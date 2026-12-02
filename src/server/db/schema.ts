@@ -25,7 +25,7 @@ import type {
 import type { DailyImageOutput, ImageOutputProfile, OptionPrompts, PRECOMPUTED_IMAGE_MODE } from "@/server/generation/image-profile";
 import type { COMBINATION_PROMPT_VERSION, CombinationPromptMap } from "@/server/generation/combination-prompts";
 import type { AuthoredRecipe, ReviewEvidence } from "@/server/authoring/recipe-contract";
-import type { DAILY_PUZZLE_BLUEPRINT_VERSION, DailyPuzzleBlueprint } from "@/server/authoring/daily-puzzle-blueprint";
+import type { DAILY_PUZZLE_BLUEPRINT_VERSION, DailyBlueprintDiagnostic, DailyPuzzleBlueprint } from "@/server/authoring/daily-puzzle-blueprint";
 import type { BlueprintRecipeSource } from "@/server/authoring/blueprint-recipe-sources";
 import type { STATIC_INGREDIENT_CATALOG_VERSION } from "@/server/authoring/static-ingredient-catalog";
 import type { GroundedRecipeSource } from "@/server/authoring/recipe-sources";
@@ -251,6 +251,19 @@ type RejectedAuthoringDraft = {
   rejectedAt: string;
 };
 
+export type BlueprintRecoveryFailure = {
+  menuId: string;
+  attempt: number;
+  diagnostic: DailyBlueprintDiagnostic;
+};
+
+export type BlueprintRecoveryState = {
+  current: { menuId: string; phase: "initial" | "correction" } | null;
+  attempt: number;
+  excludedMenuIds: string[];
+  lastFailure: BlueprintRecoveryFailure | null;
+};
+
 export type ImageBatchRetryItem = { comboKey: string; attempt: number };
 export type ImageBatchRetry = { key: string; items: ImageBatchRetryItem[] };
 
@@ -269,6 +282,7 @@ export const dailyPuzzleAuthoring = pgTable(
     combinationPrompts: jsonb("combination_prompts").$type<CombinationPromptMap>(),
     blueprintVersion: text("blueprint_version").$type<typeof DAILY_PUZZLE_BLUEPRINT_VERSION>(),
     blueprint: jsonb("blueprint").$type<DailyPuzzleBlueprint>(),
+    blueprintRecovery: jsonb("blueprint_recovery").$type<BlueprintRecoveryState>(),
     generationId: uuid("generation_id").notNull().defaultRandom(),
     generationModel: text("generation_model").notNull(),
     pixelModel: text("pixel_model"),

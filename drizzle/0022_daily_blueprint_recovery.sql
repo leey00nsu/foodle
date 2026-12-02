@@ -1,0 +1,1 @@
+ALTER TABLE "daily_puzzle_authoring" ADD COLUMN "blueprint_recovery" jsonb;

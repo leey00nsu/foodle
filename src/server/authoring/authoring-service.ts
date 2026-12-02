@@ -9,6 +9,7 @@ import {
   dailyPuzzles,
   imageCache,
   type AuthoringFailure,
+  type BlueprintRecoveryFailure,
   type DailyPuzzle,
   type DailyPuzzleAuthoring,
 } from "@/server/db/schema";
@@ -46,6 +47,7 @@ import { blueprintRecipeSources, type BlueprintCuisine, type BlueprintRecipeSour
 import {
   buildBlueprintRecipe,
   DAILY_PUZZLE_BLUEPRINT_VERSION,
+  diagnoseDailyPuzzleBlueprint,
   validateDailyPuzzleBlueprint,
   type DailyPuzzleBlueprint,
 } from "./daily-puzzle-blueprint";
@@ -56,8 +58,10 @@ import {
   prepareIngredientIconJobs,
   retryIngredientIconJobs,
 } from "./ingredient-icon-jobs";
-import { findAvailableRecipeSource, findAvailableRecipeSources, lockMenuReservations } from "./menu-reservation";
-import { DEFAULT_OPENAI_MODEL, OpenAIRecipeClient, OpenAIRecipeError } from "./openai-recipe";
+import { findAvailableBlueprintSources, findAvailableRecipeSource, lockMenuReservations } from "./menu-reservation";
+import {
+  DEFAULT_OPENAI_MODEL, OpenAIBlueprintValidationError, OpenAIRecipeClient, OpenAIRecipeError,
+} from "./openai-recipe";
 import {
   authoringDateSchema,
   defaultAuthoringDate,
@@ -86,10 +90,10 @@ const clearLease = { leaseToken: null, leaseUntil: null };
 
 type JobUpdate = Partial<Pick<DailyPuzzleAuthoring,
   "recipe" | "startBody" | "providerRequestId" | "failure" | "status" | "nextCheckAt"
-  | "targetImageUrl" | "ingredientIconJobs" | "combinationPrompts"
+  | "targetImageUrl" | "ingredientIconJobs" | "combinationPrompts" | "blueprintRecovery"
 >>;
 type CompletedBatch = NonNullable<ReturnType<typeof sealedCombinationImages>>;
-type StageResult = { update: JobUpdate } |
+type StageResult = { update: JobUpdate; blueprintFailure?: BlueprintRecoveryFailure } |
   { imageUrl: string; ingredientIcons?: Record<string, string>; batch?: CompletedBatch };
 type AuthoringStatus =
   | { date: string; status: "pending" }
@@ -102,6 +106,7 @@ type Claim =
   | { summary: AuthoringStatus; job?: DailyPuzzleAuthoring }
   | { lease: Lease; timeoutMs: number; blueprintCandidates?: readonly BlueprintRecipeSource[] };
 
+type BlueprintClient = Pick<OpenAIRecipeClient, "createDailyBlueprint" | "correctDailyBlueprint">;
 type BlueprintReservationOptions = { date?: string; previewCategory?: BlueprintCuisine };
 type BlueprintReservation = AuthoringStatus | {
   date: string;
@@ -268,12 +273,28 @@ async function claimStage(
       return { summary: summarize(job) };
     }
 
-    const blueprintCandidates = needsBlueprint ? await findAvailableRecipeSources(tx, job, blueprintSources) : undefined;
+    const available = needsBlueprint ? await findAvailableBlueprintSources(tx, job, blueprintSources) : undefined;
     const recipeSource = needsSource ? await findAvailableRecipeSource(tx, job) : job.recipeSource;
-    if ((needsSource && !recipeSource) || blueprintCandidates?.length === 0) {
+    if ((needsSource && !recipeSource) || available?.length === 0) {
       await tx.update(jobs).set({ status: "failed", failure: "menu_unavailable", ...clearLease })
         .where(jobFilter(date));
       return { summary: { date, status: "failed", reason: "menu_unavailable" } };
+    }
+
+    let blueprintRecovery = job.blueprintRecovery;
+    let blueprintCandidates = available;
+    if (job.imageMode === PRECOMPUTED_IMAGE_MODE && available?.length) {
+      const selected = available.find(({ id }) => id === blueprintRecovery?.current?.menuId);
+      const source = selected ?? available[job.generationSeed % available.length];
+      blueprintCandidates = [source];
+      if (!selected) {
+        blueprintRecovery = {
+          current: { menuId: source.id, phase: "initial" },
+          attempt: (blueprintRecovery?.attempt ?? 0) + 1,
+          excludedMenuIds: blueprintRecovery?.excludedMenuIds ?? [],
+          lastFailure: blueprintRecovery?.lastFailure ?? null,
+        };
+      }
     }
 
     // The count is used only for timing. runStage validates the actual keys and prompts.
@@ -284,11 +305,12 @@ async function claimStage(
     const leaseToken = randomUUID();
     await tx.update(jobs).set({
       ...(needsSource ? { recipeSource } : {}),
+      ...(blueprintRecovery !== job.blueprintRecovery ? { blueprintRecovery } : {}),
       leaseToken,
       leaseUntil: sql`least(${jobs.deadlineAt}, ${dbAfter(needsLongRequest ? staticCombinationLeaseMs : leaseMs)})`,
     }).where(jobFilter(date));
     return {
-      lease: { ...job, recipeSource: recipeSource ?? null, leaseToken },
+      lease: { ...job, recipeSource: recipeSource ?? null, blueprintRecovery, leaseToken },
       blueprintCandidates,
       timeoutMs: Math.min(needsLongRequest ? staticCombinationRequestTimeoutMs : requestTimeoutMs,
         Math.ceil(remainingMs)),
@@ -473,7 +495,22 @@ async function saveStage(database: FoodleDatabase, lease: Lease, result: StageRe
   if ("update" in result) {
     const [updated] = await database.update(jobs)
       .set({ ...result.update, ...clearLease }).where(activeLease(lease)).returning();
-    if (updated) return summarize(updated);
+    if (updated) {
+      if (result.blueprintFailure) {
+        const { menuId, attempt, diagnostic } = result.blueprintFailure;
+        console.error(JSON.stringify({
+          timestamp: new Date().toISOString(),
+          event: "authoring_blueprint_validation_failed",
+          date: lease.puzzleDate,
+          menuId,
+          attempt,
+          stage: diagnostic.stage,
+          code: diagnostic.code,
+          fieldPath: diagnostic.fieldPath,
+        }));
+      }
+      return summarize(updated);
+    }
   } else {
     const { recipe } = lease;
     const { batch } = result;
@@ -611,10 +648,12 @@ async function saveBlueprintReservation(
     await lockMenuReservations(tx);
 
     const puzzle = await findPuzzle(tx, lease.puzzleDate);
-    const available = puzzle ? [] : await findAvailableRecipeSources(tx, job, sources);
+    const available = puzzle ? [] : await findAvailableBlueprintSources(tx, job, sources);
     const recipeSource = available.find(({ id }) => id === blueprint.sourceId);
+    const recovery = job.blueprintRecovery;
     const [row] = await tx.update(jobs).set({
       ...clearLease,
+      ...(recovery ? { blueprintRecovery: { ...recovery, current: null } } : {}),
       ...(puzzle ? { status: "occupied", puzzleId: puzzle.id }
         : recipeSource ? { blueprint, recipe, recipeSource,
           ...(lease.imageMode === PRECOMPUTED_IMAGE_MODE ? { blueprintSavedAt: dbAfter(0) } : {}) }
@@ -634,7 +673,7 @@ export async function reserveDailyPuzzleBlueprint(
   database: FoodleDatabase,
   { date, previewCategory }: BlueprintReservationOptions = {},
   now = new Date(),
-  openai: Pick<OpenAIRecipeClient, "createDailyBlueprint"> = new OpenAIRecipeClient(),
+  openai: BlueprintClient = new OpenAIRecipeClient(),
 ): Promise<BlueprintReservation> {
   const targetDate = requiredDate(date ?? defaultAuthoringDate(now));
   const sources = previewCategory
@@ -647,24 +686,42 @@ export async function reserveDailyPuzzleBlueprint(
 
 async function runBlueprintReservation(
   database: FoodleDatabase, claim: Extract<Claim, { lease: Lease }>,
-  sources: readonly BlueprintRecipeSource[], openai: Pick<OpenAIRecipeClient, "createDailyBlueprint">,
+  sources: readonly BlueprintRecipeSource[], openai: BlueprintClient,
 ): Promise<BlueprintReservation> {
   const { lease, timeoutMs, blueprintCandidates } = claim;
   const targetDate = lease.puzzleDate;
   if (!blueprintCandidates?.length) throw new Error("Missing blueprint menu candidates.");
 
+  const recovery = lease.imageMode === PRECOMPUTED_IMAGE_MODE ? lease.blueprintRecovery : null;
+  const signal = AbortSignal.timeout(timeoutMs);
   try {
-    const result = await openai.createDailyBlueprint(
-      lease.openaiModel, targetDate, blueprintCandidates, AbortSignal.timeout(timeoutMs),
-    );
-    const blueprint = validateDailyPuzzleBlueprint(result, targetDate, blueprintCandidates);
-    if (!blueprint) throw new OpenAIRecipeError("openai_invalid", true);
+    const result = recovery?.current?.phase === "correction" && recovery.lastFailure
+      ? await openai.correctDailyBlueprint(
+        lease.openaiModel, targetDate, blueprintCandidates[0], recovery.lastFailure.diagnostic, signal,
+      )
+      : await openai.createDailyBlueprint(lease.openaiModel, targetDate, blueprintCandidates, signal);
+    const validation = diagnoseDailyPuzzleBlueprint(result, targetDate, blueprintCandidates);
+    if (!validation.success) throw new OpenAIBlueprintValidationError(validation.diagnostic);
+    const { blueprint } = validation;
     const recipe = buildBlueprintRecipe(blueprint);
     if (!recipe) return saveStage(database, lease, failed("ingredient_icons_invalid"));
     return saveBlueprintReservation(database, lease, blueprint, recipe, sources);
   } catch (error) {
     if (!(error instanceof OpenAIRecipeError)) throw error;
-    return saveStage(database, lease, { update: openAIErrorUpdate(error, true) });
+    const update = openAIErrorUpdate(error, true);
+    if (!(error instanceof OpenAIBlueprintValidationError) || !recovery?.current) {
+      return saveStage(database, lease, { update });
+    }
+
+    const { menuId, phase } = recovery.current;
+    const blueprintFailure = { menuId, attempt: recovery.attempt, diagnostic: error.diagnostic };
+    const blueprintRecovery = phase === "initial"
+      ? { ...recovery, current: { menuId, phase: "correction" as const }, attempt: recovery.attempt + 1 }
+      : { ...recovery, current: null, excludedMenuIds: [...recovery.excludedMenuIds, menuId] };
+    return saveStage(database, lease, {
+      update: { ...update, blueprintRecovery: { ...blueprintRecovery, lastFailure: blueprintFailure } },
+      blueprintFailure,
+    });
   }
 }
 
@@ -692,6 +749,8 @@ export async function retryPuzzleAuthoring(database: FoodleDatabase, input: stri
       nextCheckAt: job.imageBatchSubmitBody ? sql`greatest(${jobs.nextCheckAt}, clock_timestamp())` : dbAfter(0),
       ...(job.imageMode === PRECOMPUTED_IMAGE_MODE && !job.imageBatchModelId
         ? { generationModel: dailyImageModel() } : {}),
+      ...(job.failure === "deadline" && job.imageMode === PRECOMPUTED_IMAGE_MODE && !job.blueprint && job.blueprintRecovery
+        ? { blueprintRecovery: { ...job.blueprintRecovery, excludedMenuIds: [] } } : {}),
       // A lost/ambiguous response keeps its exact key, body and any known provider ID.
       ...(confirmedPhotoFailure ? { generationId: randomUUID(), providerRequestId: null } : {}),
       ingredientIconJobs,

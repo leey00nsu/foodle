@@ -31,6 +31,56 @@ export function dailyPuzzleBlueprintSchema(date: string, sourceIds: readonly str
 
 export type DailyPuzzleBlueprint = z.infer<ReturnType<typeof dailyPuzzleBlueprintSchema>>;
 
+type BlueprintField = keyof DailyPuzzleBlueprint;
+export type DailyBlueprintFieldPath =
+  | readonly [BlueprintField]
+  | readonly ["baseIngredientKeys" | "correctKeys" | "ingredients", number]
+  | readonly ["ingredients", number, keyof DailyPuzzleBlueprint["ingredients"][number]];
+
+type BlueprintSchemaCode = "invalid_date" | "no_menu_candidates" | "invalid_type" | "invalid_value" |
+  "too_small" | "too_big" | "unrecognized_keys" | "invalid_shape";
+type BlueprintContentCode = "menu_name_mismatch" | "duplicate_ingredient" | "duplicate_correct_key" |
+  "duplicate_base_key" | "correct_key_not_candidate" | "correct_key_not_grounded" | "base_key_is_candidate" |
+  "non_english_text" | "scene_in_food_prompt" | "scene_missing" | "food_in_scene" | "candidate_in_base" |
+  "base_keys_mismatch" | "ingredient_not_named" | "other_ingredient_in_prompt";
+export type BlueprintDecodeCode = "response_json" | "response_envelope" | "message_content" |
+  "missing_output_text" | "multiple_output_texts" | "empty_output_text" | "output_json";
+
+export type DailyBlueprintDiagnostic =
+  | { stage: "decode"; code: BlueprintDecodeCode; fieldPath?: never }
+  | { stage: "schema"; code: BlueprintSchemaCode; fieldPath?: DailyBlueprintFieldPath }
+  | { stage: "content"; code: BlueprintContentCode; fieldPath: DailyBlueprintFieldPath };
+
+type BlueprintValidation =
+  | { success: true; blueprint: DailyPuzzleBlueprint }
+  | { success: false; diagnostic: Exclude<DailyBlueprintDiagnostic, { stage: "decode" }> };
+
+const blueprintFields = {
+  puzzleDate: true, sourceId: true, dishNameKo: true, basePromptEn: true, baseIngredientKeys: true,
+  scenePromptEn: true, correctKeys: true, ingredients: true,
+} satisfies Record<BlueprintField, true>;
+
+function schemaFieldPath(path: readonly PropertyKey[]): DailyBlueprintFieldPath | undefined {
+  const [field, index, property] = path;
+  if (typeof field !== "string" || !Object.hasOwn(blueprintFields, field)) return undefined;
+  if (path.length === 1) return [field as BlueprintField];
+  if (typeof index !== "number") return undefined;
+  if (path.length === 2 && (field === "baseIngredientKeys" || field === "correctKeys" || field === "ingredients")) {
+    return [field, index];
+  }
+  if (path.length === 3 && field === "ingredients" && (property === "canonicalKey" || property === "dishPromptEn")) {
+    return [field, index, property];
+  }
+}
+
+function schemaFailure(code: BlueprintSchemaCode, fieldPath?: DailyBlueprintFieldPath): BlueprintValidation {
+  return { success: false, diagnostic: { stage: "schema", code, ...(fieldPath && { fieldPath }) } };
+}
+
+function contentFailure(code: BlueprintContentCode, fieldPath: DailyBlueprintFieldPath): BlueprintValidation {
+  return { success: false, diagnostic: { stage: "content", code, fieldPath } };
+}
+
 const englishText = /^[a-z0-9 \t.,!?:;()'"–—’“”°%+&/-]+$/i;
 const sceneTerms = [
   /\b(?:cameras?|shots?|photos?|photograph(?:y|ic)?|lenses?|close up|overhead|top down|flat lay|bokeh|depth of field|(?:soft|sharp|selective) focus)\b/i,
@@ -49,43 +99,95 @@ function containsScene(value: string) {
   return sceneTerms.some((pattern) => pattern.test(text));
 }
 
+function duplicateIndex(keys: readonly string[]) {
+  const seen = new Set<string>();
+  for (const [index, key] of keys.entries()) {
+    if (seen.has(key)) return index;
+    seen.add(key);
+  }
+  return -1;
+}
+
+export function diagnoseDailyPuzzleBlueprint(
+  payload: unknown, date: string, sources: readonly BlueprintRecipeSource[],
+): BlueprintValidation {
+  if (!sources.length) return schemaFailure("no_menu_candidates", ["sourceId"]);
+  if (!authoringDateSchema.safeParse(date).success) return schemaFailure("invalid_date", ["puzzleDate"]);
+  const parsed = dailyPuzzleBlueprintSchema(date, sources.map(({ id }) => id)).safeParse(payload);
+  if (!parsed.success) {
+    const { code, path } = parsed.error.issues[0];
+    const fieldPath = schemaFieldPath(path);
+    switch (code) {
+      case "invalid_type":
+      case "invalid_value":
+      case "too_small":
+      case "too_big":
+      case "unrecognized_keys":
+        return schemaFailure(code, fieldPath);
+      default:
+        return schemaFailure("invalid_shape", fieldPath);
+    }
+  }
+  const blueprint = parsed.data;
+  const source = sources.find(({ id }) => id === blueprint.sourceId)!;
+  if (blueprint.dishNameKo !== source.menuName) return contentFailure("menu_name_mismatch", ["dishNameKo"]);
+
+  const { ingredients, correctKeys, baseIngredientKeys, basePromptEn, scenePromptEn } = blueprint;
+  const ingredientKeys = ingredients.map(({ canonicalKey }) => canonicalKey);
+  const duplicateIngredient = duplicateIndex(ingredientKeys);
+  if (duplicateIngredient >= 0) return contentFailure("duplicate_ingredient", ["ingredients", duplicateIngredient, "canonicalKey"]);
+  const duplicateCorrect = duplicateIndex(correctKeys);
+  if (duplicateCorrect >= 0) return contentFailure("duplicate_correct_key", ["correctKeys", duplicateCorrect]);
+  const duplicateBase = duplicateIndex(baseIngredientKeys);
+  if (duplicateBase >= 0) return contentFailure("duplicate_base_key", ["baseIngredientKeys", duplicateBase]);
+
+  const candidates = new Set(ingredientKeys);
+  const groundedKeys = new Set(source.ingredientEvidence.map(({ canonicalKey }) => canonicalKey));
+  for (const [index, key] of correctKeys.entries()) {
+    if (!candidates.has(key)) return contentFailure("correct_key_not_candidate", ["correctKeys", index]);
+    if (!groundedKeys.has(key)) return contentFailure("correct_key_not_grounded", ["correctKeys", index]);
+  }
+  const baseCandidate = baseIngredientKeys.findIndex((key) => candidates.has(key));
+  if (baseCandidate >= 0) return contentFailure("base_key_is_candidate", ["baseIngredientKeys", baseCandidate]);
+
+  if (!isEnglishText(basePromptEn)) return contentFailure("non_english_text", ["basePromptEn"]);
+  if (containsScene(basePromptEn)) return contentFailure("scene_in_food_prompt", ["basePromptEn"]);
+  if (!isEnglishText(scenePromptEn)) return contentFailure("non_english_text", ["scenePromptEn"]);
+  if (!containsScene(scenePromptEn)) return contentFailure("scene_missing", ["scenePromptEn"]);
+  if (sceneFoodTerms.test(scenePromptEn) || blueprintIngredientMentions(scenePromptEn).length > 0) {
+    return contentFailure("food_in_scene", ["scenePromptEn"]);
+  }
+
+  const baseMentions = blueprintIngredientMentions(basePromptEn);
+  if (baseMentions.some(({ keys }) => keys.some((key) => candidates.has(key)))) {
+    return contentFailure("candidate_in_base", ["basePromptEn"]);
+  }
+  const namedBaseKeys = new Set(baseMentions.flatMap(({ kind, keys }) => kind === "catalog" ? keys : []));
+  const unnamedBase = baseIngredientKeys.findIndex((key) => !namedBaseKeys.has(key));
+  if (unnamedBase >= 0) return contentFailure("base_keys_mismatch", ["baseIngredientKeys", unnamedBase]);
+  if (namedBaseKeys.size !== baseIngredientKeys.length) return contentFailure("base_keys_mismatch", ["baseIngredientKeys"]);
+
+  for (const [index, { canonicalKey, dishPromptEn }] of ingredients.entries()) {
+    const fieldPath = ["ingredients", index, "dishPromptEn"] as const;
+    if (!isEnglishText(dishPromptEn)) return contentFailure("non_english_text", fieldPath);
+    if (containsScene(dishPromptEn)) return contentFailure("scene_in_food_prompt", fieldPath);
+    const mentions = blueprintIngredientMentions(dishPromptEn);
+    if (mentions.some(({ kind, keys }) => kind === "outside" ||
+        (kind === "catalog" ? keys[0] !== canonicalKey : !keys.includes(canonicalKey)))) {
+      return contentFailure("other_ingredient_in_prompt", fieldPath);
+    }
+    if (!mentions.some(({ kind, keys }) => kind === "catalog" && keys.includes(canonicalKey))) {
+      return contentFailure("ingredient_not_named", fieldPath);
+    }
+  }
+  return { success: true, blueprint };
+}
+
 export function validateDailyPuzzleBlueprint(
   payload: unknown, date: string, sources: readonly BlueprintRecipeSource[],
 ): DailyPuzzleBlueprint | undefined {
-  if (!sources.length || !authoringDateSchema.safeParse(date).success) return undefined;
-  const parsed = dailyPuzzleBlueprintSchema(date, sources.map(({ id }) => id)).safeParse(payload);
-  if (!parsed.success) return undefined;
-  const blueprint = parsed.data;
-  const source = sources.find(({ id }) => id === blueprint.sourceId);
-  if (!source || blueprint.dishNameKo !== source.menuName) return undefined;
-
-  const { ingredients, correctKeys, baseIngredientKeys, basePromptEn, scenePromptEn } = blueprint;
-  const candidates = new Set(ingredients.map(({ canonicalKey }) => canonicalKey));
-  const correct = new Set(correctKeys);
-  const baseKeys = new Set(baseIngredientKeys);
-  const groundedKeys = new Set(source.ingredientEvidence.map(({ canonicalKey }) => canonicalKey));
-  if (candidates.size !== INGREDIENT_ICON_COUNT || correct.size !== answerCount ||
-      baseKeys.size !== baseIngredientKeys.length ||
-      correctKeys.some((key) => !candidates.has(key) || !groundedKeys.has(key)) ||
-      baseIngredientKeys.some((key) => candidates.has(key))) return undefined;
-
-  if (!isEnglishText(basePromptEn) || containsScene(basePromptEn) ||
-      !isEnglishText(scenePromptEn) || !containsScene(scenePromptEn) || sceneFoodTerms.test(scenePromptEn) ||
-      blueprintIngredientMentions(scenePromptEn).length > 0) return undefined;
-
-  const baseMentions = blueprintIngredientMentions(basePromptEn);
-  const namedBaseKeys = new Set(baseMentions.flatMap(({ kind, keys }) => kind === "catalog" ? keys : []));
-  if (namedBaseKeys.size !== baseKeys.size || baseIngredientKeys.some((key) => !namedBaseKeys.has(key)) ||
-      baseMentions.some(({ keys }) => keys.some((key) => candidates.has(key)))) return undefined;
-
-  for (const { canonicalKey, dishPromptEn } of ingredients) {
-    if (!isEnglishText(dishPromptEn) || containsScene(dishPromptEn)) return undefined;
-    const mentions = blueprintIngredientMentions(dishPromptEn);
-    if (!mentions.some(({ kind, keys }) => kind === "catalog" && keys.includes(canonicalKey)) ||
-        mentions.some(({ kind, keys }) => kind === "outside" ||
-          (kind === "catalog" ? keys[0] !== canonicalKey : !keys.includes(canonicalKey)))) return undefined;
-  }
-  return blueprint;
+  const result = diagnoseDailyPuzzleBlueprint(payload, date, sources);
+  return result.success ? result.blueprint : undefined;
 }
 
 export function blueprintOptionKeys(blueprint: DailyPuzzleBlueprint, { slots }: PuzzlePublicData) {

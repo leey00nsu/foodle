@@ -23,22 +23,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: foodle
 - **브랜치**: `feat/261202125015VR37ZB-daily-blueprint-recovery`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: docs/features/261202125015VR37ZB-daily-blueprint-recovery/artifacts/feature-review.json
+- **Feature 리뷰 Decision**: 결정: changes_requested. 주입 클라이언트의 교정 계약, 표준 오류 로그의 보장 범위, 네트워크 타임아웃 검증을 보완한다.
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: 50fa81c71c6260fd3f533007d20ebf50113e9da0
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: c800a9c24d3eeea0055e26a4f96140365156eaee
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -77,6 +77,38 @@
 
 ---
 
+- [DONE][PRD-NFR-001] T-261202125015VR37ZB-daily-blueprint-recovery-01 설계도 실패 진단과 동일 메뉴 교정 요청
+  - Date: 2026-12-02
+  - Acceptance:
+    - 응답 디코딩·스키마·내용 검증의 단계와 실패 규칙 및 가능한 필드 경로가 정해진 타입으로 구분된다.
+    - 교정 정보는 지정 메뉴와 검증 규칙을 포함하며 기존 공급자 오류 계약과 설계도 유효성 규칙을 유지한다.
+  - Checklist:
+    - [x] OpenAI 응답과 설계도 진단을 연결하고 원문 없이 교정 요청을 구성한다.
+    - [x] 기존 단위 테스트에 구분된 진단과 교정 요청을 검증한다.
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-FR-008] T-261202125015VR37ZB-daily-blueprint-recovery-02 날짜별 교정을 저장하고 실패 메뉴를 자동 전환
+  - Date: 2026-12-02
+  - Acceptance:
+    - A 실패 → A 교정 실패 → B 요청 순서와 일시 오류 후 재개가 통합 테스트에서 확인된다.
+    - lease 경합과 재시작이 동일 날짜의 교정 상태를 지키고 유효한 설계도 저장 뒤에만 이미지가 준비된다.
+  - Checklist:
+    - [x] Drizzle 마이그레이션, 날짜 상태 전이, 운영 진단 로그를 구현한다.
+    - [x] 출제 통합 테스트와 PRD·아키텍처·운영 계약을 갱신한다.
+  - Docs:
+    - docs:prd/foodle-prd.md
+    - docs:prd/architecture-overview.md
+    - docs:prd/runtime-contract.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Repository Knowledge (완료 비차단)
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -89,9 +121,10 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+  - 2026-12-02 사용자 A로 일일 출제 설계도 복구 구현 결과를 승인했다. 로컬 main 병합 승인은 별도 단계에서 받는다.
 
 ### 테스트 실행 기록
 
@@ -100,6 +133,14 @@
 
 | 명령어                   | 마지막 실행(로컬, YYYY-MM-DD) | 결과               |
 | ------------------------ | ----------------------------- | ------------------ |
-| `{실행한 테스트 명령어}` | `-`                           | `{PASS/FAIL 요약}` |
+| `pnpm test tests/unit/puzzle-authoring.test.ts tests/unit/combination-prompts.test.ts` | 2026-12-02 | PASS, 144개 |
+| `pnpm test:integration tests/integration/puzzle-authoring.test.ts` | 2026-12-02 | PASS, 64개 |
+| `pnpm test` | 2026-12-02 | PASS, 221개 |
+| `pnpm test:integration` | 2026-12-02 | PASS, 114개 |
+| OpenAI 일시 오류 및 클라이언트 타임아웃 교정 재개 검사 | 2026-12-02 | PASS, 4개 |
+| `pnpm build` | 2026-12-02 | PASS, TypeScript와 프로덕션 번들 |
+| 이전 코드에 마이그레이션 0022를 적용한 출제 통합 검사 | 2026-12-02 | PASS, 대기 상태 조회 및 배치 재접수·게시 3개 |
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.
+
+<!-- lee-spec-kit:workflow-sync sha256:02e76134fec45997179d7d6d34092ba473afa0d7c37c41b243ac89aa3622655b -->
