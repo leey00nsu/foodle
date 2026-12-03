@@ -57,7 +57,7 @@ type BatchItem = {
 };
 type Batch = { batchId: string; items: BatchItem[] };
 type BatchStatus = Batch & { summary: Record<string, number> };
-type BatchOutcome = StartOutcome | "invalid";
+type BatchOutcome = StartOutcome | "bad_request_retry_after" | "invalid";
 
 async function serializedBody(request: IncomingMessage) {
   const chunks: Buffer[] = [];
@@ -130,6 +130,9 @@ export async function startFakeLeesfield() {
       const outcome = nextBatchStart;
       nextBatchStart = undefined;
       if (outcome === "forbidden") return json(response, { message: "forbidden" }, 403);
+      if (outcome === "bad_request_retry_after") {
+        return json(response, { message: "bad request" }, 400, { "Retry-After": "10" });
+      }
       if (outcome === "retry") return json(response, { message: "try again" }, 429, { "Retry-After": "10" });
       if (original && original.serialized !== serialized) {
         return json(response, { message: "idempotency conflict" }, 409);

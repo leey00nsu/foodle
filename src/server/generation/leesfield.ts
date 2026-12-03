@@ -5,7 +5,6 @@ import {
   DEFAULT_LEESFIELD_BASE_URL,
   isLeesfieldAssetUrl,
   isLeesfieldPixelAssetUrl,
-  type DailyImageOutput,
   type LeesfieldImageInput,
   type LeesfieldPixelParams,
 } from "./image-profile";
@@ -59,7 +58,17 @@ const batchRetryReceipt = batchReceipt.extend({
 });
 
 type PhotoParams = LeesfieldImageInput["dynamicParams"];
-export type DailyParams = Record<keyof DailyImageOutput, number> & LeesfieldPixelParams;
+// The daily profile is validated against the exact persisted variants before it
+// reaches this adapter.  This wire shape deliberately stays scalar so the
+// single-image schema can validate the common fields while native batch input
+// carries its optional, batch-only quality setting unchanged.
+export type DailyParams = LeesfieldPixelParams & {
+  width: number;
+  height: number;
+  advanced__steps: number;
+  advanced__cfg: number;
+  advanced__quality?: number;
+};
 type ParameterValue = string | number | boolean;
 
 type ImageInspection =
@@ -202,8 +211,15 @@ export class Leesfield {
   }
 
   async prepareDailyImages(modelKey: string, params: DailyParams[], projectId: string, signal: AbortSignal) {
-    const inputs = await this.prepareInputs(await this.resolveModel(modelKey, signal), params, signal);
-    return inputs.map((input) => ({ ...input, projectIds: [projectId] }));
+    const commonParams = params.map(({ advanced__quality, ...common }) => {
+      if (advanced__quality !== undefined &&
+          (!Number.isInteger(advanced__quality) || advanced__quality < 0 || advanced__quality > 100)) {
+        throw new LeesfieldError();
+      }
+      return common;
+    });
+    const inputs = await this.prepareInputs(await this.resolveModel(modelKey, signal), commonParams, signal);
+    return inputs.map((input, index) => ({ ...input, dynamicParams: params[index], projectIds: [projectId] }));
   }
 
   async preparePixelIcons(modelKey: string, params: LeesfieldPixelParams[], signal: AbortSignal) {

@@ -68,7 +68,7 @@ describe("Leesfield image adapter", () => {
     expect(JSON.parse(String(start[1]?.body))).toEqual(input);
   });
 
-  it("validates both 256px dimensions and the advanced Z-Image settings with one schema lookup", async () => {
+  it("validates common 512px Z-Image parameters while preserving batch-only quality", async () => {
     const model = { id: "z-image-runtime-id", type: "image" };
     const side = { type: "integer", minimum: 256, maximum: 2048, multipleOf: 16 };
     const inputSchema = {
@@ -89,10 +89,15 @@ describe("Leesfield image adapter", () => {
       .resolves.toEqual([shared, second].map((dynamicParams) =>
         ({ type: "image", model: model.id, dynamicParams, projectIds: ["foodle-id"] })));
     expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(String(fetchMock.mock.calls[1][0])).toBe(`http://127.0.0.1:9999/api/external/models/${model.id}/schema`);
 
     mockModel();
     await expect(provider.prepareDailyImages(DEFAULT_DAILY_IMAGE_MODEL,
       [{ ...shared, width: 257 }], "foodle-id", signal)).rejects.toBeInstanceOf(LeesfieldError);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+
+    await expect(provider.prepareDailyImages(DEFAULT_DAILY_IMAGE_MODEL,
+      [{ ...shared, advanced__quality: 101 }], "foodle-id", signal)).rejects.toBeInstanceOf(LeesfieldError);
     expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 

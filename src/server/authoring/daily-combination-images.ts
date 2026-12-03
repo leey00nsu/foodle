@@ -19,7 +19,9 @@ import {
   DAILY_IMAGE_OUTPUT,
   DEFAULT_LEESFIELD_ASSET_HOST,
   isLeesfieldAssetUrl,
+  LEGACY_DAILY_IMAGE_OUTPUT,
   PRECOMPUTED_IMAGE_MODE,
+  type DailyImageOutput,
 } from "@/server/generation/image-profile";
 import { LEESFIELD_POLL_INTERVAL_MS, Leesfield, LeesfieldError, type DailyParams } from "@/server/generation/leesfield";
 
@@ -56,9 +58,18 @@ function planImages(blueprint: DailyPuzzleBlueprint) {
   return { prompts, answerKey };
 }
 
-function dailyParams(seed: number, prompt: string): DailyParams {
-  const { width, height, advanced__cfg, advanced__steps } = DAILY_IMAGE_OUTPUT;
-  return { seed, width, height, prompt, advanced__cfg, advanced__steps };
+function supportedOutput(output: DailyPuzzleAuthoring["generationOutput"]): DailyImageOutput | undefined {
+  if (isDeepStrictEqual(output, LEGACY_DAILY_IMAGE_OUTPUT)) return LEGACY_DAILY_IMAGE_OUTPUT;
+  if (isDeepStrictEqual(output, DAILY_IMAGE_OUTPUT)) return DAILY_IMAGE_OUTPUT;
+  return undefined;
+}
+
+function dailyParams(output: DailyImageOutput, seed: number, prompt: string): DailyParams {
+  const { width, height, advanced__cfg, advanced__steps } = output;
+  const common = { seed, width, height, prompt, advanced__cfg, advanced__steps };
+  return "advanced__quality" in output
+    ? { ...common, advanced__quality: output.advanced__quality }
+    : common;
 }
 
 function batchBody(model: string, projectId: string, items: { comboKey: string; dynamicParams: DailyParams }[]) {
@@ -90,7 +101,8 @@ export async function initializeCombinationImages(
   database: FoodleDatabase, lease: AuthoringLease, blueprint: DailyPuzzleBlueprint, signal: AbortSignal,
 ) {
   const plan = planImages(blueprint);
-  if (!plan || !isDeepStrictEqual(lease.generationOutput, DAILY_IMAGE_OUTPUT)) {
+  const output = supportedOutput(lease.generationOutput);
+  if (!plan || !output) {
     return failure("combination_prompts_invalid");
   }
 
@@ -106,7 +118,7 @@ export async function initializeCombinationImages(
   }
 
   const entries = orderedPrompts(plan.prompts);
-  const params = entries.map(([, prompt]) => dailyParams(lease.generationSeed, prompt));
+  const params = entries.map(([, prompt]) => dailyParams(output, lease.generationSeed, prompt));
   try {
     const bodies = await provider.prepareDailyImages(lease.generationModel, params, projectId, signal);
     const model = bodies[0].model;
@@ -145,13 +157,14 @@ function isReady(image: ImageWork): image is ReadyImage {
 export function sealedCombinationImages(job: DailyPuzzleAuthoring, blueprint: DailyPuzzleBlueprint, rows: ImageWork[]) {
   const plan = planImages(blueprint);
   const { imageProjectId, imageBatchModelId, generationOutput, generationSeed } = job;
+  const output = supportedOutput(generationOutput);
   if (!plan || rows.length !== plan.prompts.size || !imageProjectId?.trim() || !imageBatchModelId?.trim() ||
-      !isDeepStrictEqual(generationOutput, DAILY_IMAGE_OUTPUT)) return undefined;
+      !output) return undefined;
 
   if (job.imageBatchSubmitBody !== null) {
     if (!job.imageBatchSubmitKey || !job.imageBatchProviderId || job.imageBatchRetry) return undefined;
     const items = orderedPrompts(plan.prompts).map(([comboKey, prompt]) => ({
-      comboKey, dynamicParams: dailyParams(generationSeed, prompt),
+      comboKey, dynamicParams: dailyParams(output, generationSeed, prompt),
     }));
     try {
       if (!isDeepStrictEqual(JSON.parse(job.imageBatchSubmitBody), batchBody(imageBatchModelId, imageProjectId, items))) {
@@ -172,7 +185,7 @@ export function sealedCombinationImages(job: DailyPuzzleAuthoring, blueprint: Da
     const expected = {
       type: "image",
       model: imageBatchModelId,
-      dynamicParams: dailyParams(generationSeed, prompt),
+      dynamicParams: dailyParams(output, generationSeed, prompt),
       projectIds: [imageProjectId],
     };
     try {
@@ -478,8 +491,9 @@ export async function progressCombinationImages(
     if (!(error instanceof LeesfieldError)) throw error;
     const reason = error.httpStatus === 403 && (!batchId || imageBatchRetry) ? "leesfield_project"
       : batchId ? "leesfield_status" : "leesfield_request";
+    const retryAt = !batchId && error.httpStatus === 400 ? undefined : error.retryAt;
     await database.update(jobs).set({
-      ...(error.retryAt ? { nextCheckAt: error.retryAt } : failure(reason)),
+      ...(retryAt ? { nextCheckAt: retryAt } : failure(reason)),
       ...clearLease,
     }).where(activeAuthoringLease(lease));
   }

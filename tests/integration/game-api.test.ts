@@ -817,9 +817,14 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
   });
 
   it("is idempotent and preserves replay priority across KST midnight", async () => {
+    const savedWebpUrl = `https://${fakeAssetHost}/generated/saved-correct.webp`;
+    const { rows: [{ target_image_url: originalTargetImageUrl }] } = await databasePool.query<{ target_image_url: string }>(
+      "select target_image_url from daily_puzzles where id = $1", [puzzleId],
+    );
+    await databasePool.query("update daily_puzzles set target_image_url = $1 where id = $2", [savedWebpUrl, puzzleId]);
     const session = await startSession();
     const submissionId = randomUUID();
-    const providerBefore = [provider.catalogQueries.length, provider.starts.length, provider.polls.length];
+    const providerBefore = providerCalls();
     const [first, replay] = await Promise.all([
       submit(session.cookie, correctSelections, submissionId),
       submit(session.cookie, [...correctSelections].reverse(), submissionId),
@@ -827,10 +832,14 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
     expect(first.response.status).toBe(200);
     expect(replay.response.status).toBe(200);
     expect(first.body.stars).toBe(3);
+    expect(first.body.imageUrl).toBe(savedWebpUrl);
     expect(first.body.imageUrl).toBe(session.body.puzzle.targetImageUrl);
-    expect([provider.catalogQueries.length, provider.starts.length, provider.polls.length]).toEqual(providerBefore);
     expect(first.body.recipe.title).toBe(fixtureRecipe.title);
     expect(replay.body).toEqual(first.body);
+    const status = await cookStatus(session.cookie, submissionId);
+    expect(status.response.status).toBe(200);
+    expect(status.body).toEqual(first.body);
+    expect(providerCalls()).toBe(providerBefore);
 
     const { createDatabase } = await import("@/server/db/client");
     const { handleCookRequest } = await import("@/server/play");
@@ -877,6 +886,7 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
       [sessionId],
     );
     expect(count.rows[0].count).toBe("1");
+    await databasePool.query("update daily_puzzles set target_image_url = $1 where id = $2", [originalTargetImageUrl, puzzleId]);
   });
 
   it("awards 2, 1, and 0 stars at the remaining boundaries", async () => {

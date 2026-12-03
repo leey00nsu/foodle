@@ -23,22 +23,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: foodle
 - **브랜치**: `feat/261203110306U9E9D7-daily-webp-quality`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: artifacts/feature-review.json
+- **Feature 리뷰 Decision**: 결정: changes_requested. 구형 저장 데이터와 실측 근거, 모델 요구사항을 보완한다.
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: 97e65c0c1ac961e14376e68154924eee29693f4d
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: dcdb74ede974879282502da166657f1654de5cb4
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -77,6 +77,22 @@
 
 ---
 
+- [DONE][PRD-FR-005] T-261203110306U9E9D7-daily-webp-quality-01 신규 512×512 품질 80 배치와 기존 예약 호환
+  - Date: 2026-12-03
+  - Acceptance:
+    - 신규의 220개 요청에 품질 80을 넣고, 저장된 256과 512 출력 프로필 모두 원래 제출·재시도·게시와 조리가 가능하다.
+  - Checklist:
+    - [x] 배치 전용 품질, 고정 해상도, 이전과 신규 배치의 재개·실패 및 KST 공개를 단위와 PostgreSQL 통합에서 검증했다.
+  - Docs:
+    - docs:prd/foodle-prd.md
+    - docs:prd/architecture-overview.md
+    - docs:prd/runtime-contract.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Repository Knowledge (완료 비차단)
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -89,9 +105,10 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+  - 2026-12-03 KST에 사용자가 구현 결과에 대한 A/B 선택에서 `A`를 답했다. 대상 Feature 커밋은 `5235877`이다.
 
 ### 테스트 실행 기록
 
@@ -100,6 +117,12 @@
 
 | 명령어                   | 마지막 실행(로컬, YYYY-MM-DD) | 결과               |
 | ------------------------ | ----------------------------- | ------------------ |
-| `{실행한 테스트 명령어}` | `-`                           | `{PASS/FAIL 요약}` |
+| `pnpm test` | 2026-12-03 | PASS, 228건 |
+| `pnpm test:integration` | 2026-12-03 | PASS, 격리 PostgreSQL 109건 및 실제 Next HTTP 포함. 신규 220장 품질, 256 배치·별도로 입력한 구형 개별 요청 스냅샷 재개, 400 이후 동일 데이터로 수동 재시도, KST 공개 검증 |
+| `pnpm build`, `pnpm exec tsc --noEmit` | 2026-12-03 | PASS |
+| `npx lee-spec-kit docs-audit --json --enforce`, `git diff --check` | 2026-12-03 | PASS |
+| 12월 5일 예약·롤백 확인 | 2026-12-03 | 운영 공개 전 404, 이전 웹 버전과 분리된 실측 데이터의 자정 404→200, 목표 URL과 출제 인증 차단 확인. [실측·변경 보고서](artifacts/change-report.html) |
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.
+
+<!-- lee-spec-kit:workflow-sync sha256:6b2631ba96ba6e34c1c4a643335908030e485da77d785d0f4429dfaa7aab708a -->

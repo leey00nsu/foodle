@@ -1,0 +1,34 @@
+{
+  "reviewRound": 1,
+  "maxReviewRounds": 1,
+  "reviewer": {
+    "agent_id": "01a23bdf-c59a-79c3-adbb-aea14160404a",
+    "nickname": "Raman",
+    "model": "inherit",
+    "reasoningEffort": "high",
+    "onUnavailable": "inherit"
+  },
+  "baseSha": "3aab3695b1720f538724775a931dda8e1b4f386e",
+  "targetSha": "97e65c0c1ac961e14376e68154924eee29693f4d",
+  "targetTree": "dcdb74ede974879282502da166657f1654de5cb4",
+  "decision": "changes_requested",
+  "findings": [
+    "P2: Seed legacy 256x256 persisted requests independently of the new initializer.",
+    "P2: Retain source evidence for WebP identity, quality, duration and metering.",
+    "P2: Document the operator's provider capability check before overriding LEESFIELD_DAILY_MODEL."
+  ],
+  "reviewEvidence": [
+    "Read-only source and test review of the pinned tree and feature-specific range 343ae2a..97e65c0.",
+    "git diff --check passed. Reviewer did not run live requests or tests."
+  ],
+  "remediation": {
+    "scope": "Use a pre-upgrade legacy individual snapshot independent of the new batch initializer, retain a redacted 220-image evidence manifest and billing rows, and document the provider capability requirement.",
+    "changedProductCode": false,
+    "freshReviewAfterRemediation": false,
+    "remainingFindings": [],
+    "residualMeasurementLimitations": [
+      "Live run preceded the automatic profile change and the exact Leesfield deployment commit was unavailable. The original Modal runtime and ComfyUI revision and tool checksums are retained."
+    ],
+    "evidence": "performance/dec05-webp-quality-80.json"
+  }
+}
