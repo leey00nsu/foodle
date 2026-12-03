@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { cookbookCards } from "@/_pages/cookbook/cookbook-cards";
+import type { CookbookSnapshot } from "@/entities/puzzle";
 import { collectedDishes, completedPuzzleRecord, parseCompletedRecord, recordStats, type CompletedRecord } from "@/features/chef-history/model/history";
 import { readChefHistory, saveCompletedRecord } from "@/features/chef-history/model/history-storage";
 import { findCookbookMenu, getCookbookCatalog, getCookbookTotals } from "@/server/cookbook-catalog";
@@ -12,6 +14,11 @@ const record: CompletedRecord = {
   puzzleId: "puzzle-1", date: today, success: true, attempts: 1, stars: 3,
   title: "비빔밥", imageUrl: "/fixture-target.svg", menu,
 };
+const pastDish = {
+  puzzleId: "puzzle-past", date: "2026-11-28", title: "지난 요리", imageUrl: "/past.webp", category: "dessert" as const,
+};
+const cookbookSnapshot: CookbookSnapshot = { date: today, currentPuzzleId: record.puzzleId, dishes: [pastDish] };
+const failure: CompletedRecord = { ...record, success: false, attempts: 3, stars: 0, menu: undefined };
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -52,11 +59,30 @@ describe("chef history", () => {
     const stats = recordStats([...wins, failure], legacy, today);
 
     expect(stats).toMatchObject({ current: 2, best: 4, total: 4, wins: 3, averageAttempts: 2, successRate: .75, distribution: [1, 1, 1] });
-    expect(stats.dates.get("2026-11-23")).toBe("success");
-    expect(stats.dates.get("2026-11-27")).toBe("failure");
-    expect(stats.dates.has("2026-11-30")).toBe(false);
+    expect(stats.dates).toEqual(new Map([
+      ["2026-11-23", { outcome: "success", stars: null }],
+      ["2026-11-24", { outcome: "success", stars: null }],
+      ["2026-11-25", { outcome: "success", stars: 2 }],
+      ["2026-11-26", { outcome: "success", stars: null }],
+      ["2026-11-27", { outcome: "failure" }],
+      ["2026-11-28", { outcome: "success", stars: 1 }],
+      ["2026-11-29", { outcome: "success", stars: 3 }],
+    ]));
     expect(recordStats(wins.slice(0, 2), legacy, today).current).toBe(1);
     expect(recordStats([...wins.slice(0, 2), { ...failure, date: today }], legacy, today).current).toBe(0);
+  });
+
+  it("keeps the highest saved stars for a date regardless of record order", () => {
+    const oneStar = { ...record, puzzleId: "one-star", attempts: 3, stars: 1 };
+    const failed = { ...failure, puzzleId: "failed" };
+    const future = { ...record, puzzleId: "future", date: "2026-11-30" };
+
+    for (const results of [[failed, oneStar, record, future], [record, oneStar, failed, future]]) {
+      expect(recordStats(results, [], today).dates).toEqual(new Map([
+        [today, { outcome: "success", stars: 3 }],
+      ]));
+    }
+    expect(recordStats([failed], [today], today).dates.get(today)).toEqual({ outcome: "success", stars: null });
   });
 
   it("keeps one card per catalog menu and keeps the best stars", () => {
@@ -110,5 +136,52 @@ describe("chef history", () => {
     });
     saveCompletedRecord(localRecord);
     expect(readChefHistory(today)).toEqual({ today, records: [localRecord], legacyClears: [] });
+  });
+});
+
+describe("cookbook completion cards", () => {
+  it.each([record, failure])("shows a matching completion with $stars stars before the past dishes", (completed) => {
+    expect(cookbookCards(cookbookSnapshot, { today, records: [completed] })).toEqual([
+      {
+        puzzleId: record.puzzleId, date: today, title: record.title, imageUrl: record.imageUrl,
+        category: completed.menu?.category, stars: completed.stars, isToday: true,
+      },
+      { ...pastDish, stars: null, isToday: false },
+    ]);
+  });
+
+  it("keeps the past list when the current ID, completion or date does not match", () => {
+    const pastOnly = [{ ...pastDish, stars: null, isToday: false }];
+    expect(cookbookCards(cookbookSnapshot)).toEqual(pastOnly);
+    expect(cookbookCards(cookbookSnapshot, { today, records: [] })).toEqual(pastOnly);
+    expect(cookbookCards({ ...cookbookSnapshot, currentPuzzleId: null }, { today, records: [record] }))
+      .toEqual(pastOnly);
+    expect(cookbookCards(cookbookSnapshot, { today, records: [{ ...record, puzzleId: "wrong" }] }))
+      .toEqual(pastOnly);
+    expect(cookbookCards(cookbookSnapshot, { today, records: [{ ...record, date: pastDish.date }] }))
+      .toEqual(pastOnly);
+    expect(cookbookCards(cookbookSnapshot, { today: pastDish.date, records: [record] })).toEqual(pastOnly);
+    expect(cookbookCards(cookbookSnapshot, { today, records: [{ ...record, puzzleId: pastDish.puzzleId }] }))
+      .toEqual(pastOnly);
+  });
+
+  it.each([record, failure])("keeps one rollover card with $stars stars during and after refresh", (completed) => {
+    const nextDate = "2026-11-30";
+    const nextDayHistory = { today: nextDate, records: [completed] };
+    const nextDayArchiveDish = {
+      puzzleId: record.puzzleId, date: today, title: "공개된 비빔밥", imageUrl: "/published-bibimbap.webp", category: "korean" as const,
+    };
+    const expectedResults = [
+      [record.puzzleId, completed.stars, false],
+      [pastDish.puzzleId, null, false],
+    ];
+    const results = (snapshot: CookbookSnapshot) => cookbookCards(snapshot, nextDayHistory)
+      .map(({ puzzleId, stars, isToday }) => [puzzleId, stars, isToday]);
+    const refreshed = { date: nextDate, currentPuzzleId: "new-puzzle", dishes: [nextDayArchiveDish, pastDish] };
+
+    expect(results(cookbookSnapshot)).toEqual(expectedResults);
+    expect(results(refreshed)).toEqual(expectedResults);
+    expect(cookbookCards(refreshed, nextDayHistory)[0]).toMatchObject(nextDayArchiveDish);
+    expect(results({ ...cookbookSnapshot, dishes: refreshed.dishes })).toEqual(expectedResults);
   });
 });

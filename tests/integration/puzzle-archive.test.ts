@@ -10,7 +10,7 @@ import { parseAuthoredRecipe } from "@/server/authoring/recipe-contract";
 import { createDatabase } from "@/server/db/client";
 import { dailyPuzzles, gameSessions, leaderboardEntries } from "@/server/db/schema";
 import { handleGetArchiveDetail } from "@/server/puzzle-archive/archive-http";
-import { getCookbookDishes, getPublishedDates } from "@/server/puzzle-archive/archive-service";
+import { getCookbookSnapshot, getPublishedDates } from "@/server/puzzle-archive/archive-service";
 import { hashSessionToken, SESSION_COOKIE_NAME } from "@/server/session";
 
 import { fixtureRecipe, seedDailyPuzzle } from "../../scripts/seed-data";
@@ -37,6 +37,7 @@ let databaseCreated = false;
 let rankedPuzzleId: string;
 let emptyPuzzleId: string;
 let uncategorizedPuzzleId: string;
+let todayPuzzleId: string;
 let oldCookie: string;
 let todayCookie: string;
 let failedCookie: string;
@@ -95,7 +96,7 @@ beforeAll(async () => {
   ({ id: emptyPuzzleId } = await seedDailyPuzzle(db, emptyDate));
   ({ id: uncategorizedPuzzleId } = await seedDailyPuzzle(db, uncategorizedDate));
   const { id: draftId } = await seedDailyPuzzle(db, draftDate);
-  const { id: todayId } = await seedDailyPuzzle(db, today);
+  ({ id: todayPuzzleId } = await seedDailyPuzzle(db, today));
   const { id: futureId } = await seedDailyPuzzle(db, future);
   const poolRecipe = parseAuthoredRecipe(threeSlotPayload, { ...threeSlotSource, mode: "ingredient-pool" });
   if (!poolRecipe?.publicData.ingredientPool) throw new Error("Expected an ingredient-pool puzzle fixture.");
@@ -109,7 +110,7 @@ beforeAll(async () => {
   }).where(eq(dailyPuzzles.id, emptyPuzzleId));
   await db.update(dailyPuzzles).set({
     publicData: { ...poolRecipe.publicData, ingredientIcons }, answerRecipe: poolRecipe.answerRecipe,
-  }).where(eq(dailyPuzzles.id, todayId));
+  }).where(eq(dailyPuzzles.id, todayPuzzleId));
   await db.update(dailyPuzzles).set({
     answerRecipe: { ...fixtureRecipe, title: "소고기 비빔밥" }, targetImageUrl: "/archive-cover.webp",
   }).where(eq(dailyPuzzles.id, rankedPuzzleId));
@@ -119,10 +120,10 @@ beforeAll(async () => {
   await db.update(dailyPuzzles).set({ status: "draft" }).where(eq(dailyPuzzles.id, draftId));
 
   oldCookie = await addSession(rankedPuzzleId, "success", oldRank);
-  await addSession(todayId, "success", todaySecondRank, new Date("2026-01-12T15:02:00Z"));
-  todayCookie = await addSession(todayId, "success", todayRank, new Date("2026-01-12T15:01:00Z"));
-  failedCookie = await addSession(todayId, "failed");
-  unfinishedCookie = await addSession(todayId, "unfinished");
+  await addSession(todayPuzzleId, "success", todaySecondRank, new Date("2026-01-12T15:02:00Z"));
+  todayCookie = await addSession(todayPuzzleId, "success", todayRank, new Date("2026-01-12T15:01:00Z"));
+  failedCookie = await addSession(todayPuzzleId, "failed");
+  unfinishedCookie = await addSession(todayPuzzleId, "unfinished");
   draftCookie = await addSession(draftId, "success", oldRank);
   futureCookie = await addSession(futureId, "success", oldRank);
 });
@@ -137,9 +138,8 @@ afterAll(async () => {
 });
 
 describe("published puzzle archive", () => {
-  it("lists past published cookbook dishes newest first and exposes only eligible calendar dates", async () => {
-    expect(await getCookbookDishes(db, beforeMidnight)).toHaveLength(2);
-    expect(await getCookbookDishes(db, afterMidnight)).toEqual([
+  it("lists past cookbook dishes newest first and exposes only the current published puzzle ID at KST midnight", async () => {
+    const pastDishes = [
       {
         date: uncategorizedDate, title: "특별한 지난 요리", imageUrl: "/fixture-target.svg",
         puzzleId: uncategorizedPuzzleId, category: undefined,
@@ -152,7 +152,18 @@ describe("published puzzle archive", () => {
         date: rankedDate, title: "소고기 비빔밥", imageUrl: "/archive-cover.webp",
         puzzleId: rankedPuzzleId, category: "korean",
       },
-    ]);
+    ];
+    expect(await getCookbookSnapshot(db, beforeMidnight)).toStrictEqual({
+      date: uncategorizedDate, currentPuzzleId: uncategorizedPuzzleId, dishes: pastDishes.slice(1),
+    });
+    expect(await getCookbookSnapshot(db, afterMidnight)).toStrictEqual({
+      date: today, currentPuzzleId: todayPuzzleId, dishes: pastDishes,
+    });
+    for (const date of ["2026-01-08", draftDate]) {
+      expect(await getCookbookSnapshot(db, new Date(date + "T00:00:00Z"))).toStrictEqual({
+        date, currentPuzzleId: null, dishes: [],
+      });
+    }
     expect((await getPublishedDates(db, beforeMidnight)).sort()).toEqual([rankedDate, emptyDate, uncategorizedDate]);
     expect((await getPublishedDates(db, afterMidnight)).sort()).toEqual([rankedDate, emptyDate, uncategorizedDate, today]);
   });

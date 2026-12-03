@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>도감과 달력의 플레이 결과 · Foodle 시안</title>
+<style>
+  :root { font:16px/1.55 system-ui,sans-serif; color:#412217; background:#f7ecdf }
+  * { box-sizing:border-box }
+  body { margin:0 }
+  main { max-width:1000px; padding:clamp(1rem,4vw,2.8rem); margin:auto }
+  h1,h2,h3,p { margin:0 }
+  h1 { font-size:clamp(1.6rem,4vw,2.35rem); line-height:1.25; margin-bottom:.55rem }
+  h2 { font-size:1.18rem; margin-bottom:.5rem }
+  h3 { font-size:1rem; margin-bottom:.45rem }
+  .columns { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; margin:1.25rem 0 }
+  section { padding:clamp(.75rem,3vw,1.2rem); border:1px solid #dfc4ad; border-radius:18px; background:#fff7ee }
+  .screen { margin-top:.8rem; padding:.65rem; border:1px solid #dfc4ad; border-radius:14px; background:#fff2e5 }
+  .counts { font-size:.8rem; padding:.4rem .55rem; border-radius:.6rem; background:#f9dfbd; margin-bottom:.65rem }
+  .cards { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.45rem }
+  article { background:#fffbf5; border:1px solid #e2c9b5; border-radius:12px; padding:.32rem; text-align:center }
+  article.today { border-color:#b36b37 }
+  .photo { min-height:clamp(3rem,8vw,5.2rem); background:#ecceac; border-radius:.55rem; display:grid; place-items:center; font-size:.8rem; color:#523220 }
+  .badge { display:inline-block; margin-top:.3rem; padding:.03rem .45rem; border-radius:.65rem; background:#f9df9e; font-size:.73rem; font-weight:700 }
+  .dish { font-weight:700; font-size:.95rem; margin:.3rem 0 0 }
+  time { color:#654333; font-size:.76rem }
+  .stars { font-size:1rem; color:#8d4600; line-height:1.15; white-space:nowrap }
+  .empty-stars { color:#775e51 }
+  .calendar { display:grid; gap:.22rem; grid-template-columns:repeat(7,minmax(0,1fr)); padding:0; margin:0; list-style:none }
+  .calendar li { border-radius:.45rem; min-height:2.9rem; display:grid; justify-items:center; align-content:center; background:#fffbf5; font-size:.78rem }
+  .calendar li.clear { background:#f9e4b5 }
+  .calendar li .stars { font-size:clamp(.61rem,1.8vw,.75rem) }
+  .failed { color:#a02d28; font-weight:800 }
+  .notes { color:#604233; font-size:.9rem }
+  .notes p + p { margin-top:.45rem }
+  @media (max-width:680px) { .columns { grid-template-columns:1fr } }
+</style>
+<main>
+  <header>
+    <h1>도감과 달력에 플레이 결과 표시</h1>
+    <p>가상의 예시 화면. 12월 3일 도감과 최근 플레이 날짜를 비교한다.</p>
+  </header>
+  <div class="columns">
+    <section>
+      <h2>현재 동작</h2>
+      <div class="screen">
+        <h3>나의 요리 도감</h3>
+        <p class="counts">지난 공개 요리 1개</p>
+        <div class="cards">
+          <article>
+            <div class="photo">목표 사진</div>
+            <p class="dish">비빔밥</p>
+            <time datetime="2026-12-02">2026-12-02</time>
+          </article>
+        </div>
+      </div>
+      <div class="screen">
+        <h3>연속 성공 달력</h3>
+        <ul class="calendar" aria-label="예시 달력">
+          <li>28</li>
+          <li class="clear">29 <span class="stars" aria-label="성공">★</span></li>
+          <li class="clear">30 <span class="stars" aria-label="성공">★</span></li>
+          <li class="clear">1 <span class="stars" aria-label="성공">★</span></li>
+          <li>2</li>
+          <li>3 <span class="failed" aria-label="실패">×</span></li>
+          <li>4</li>
+        </ul>
+      </div>
+    </section>
+    <section>
+      <h2>제안 동작</h2>
+      <div class="screen">
+        <h3>나의 요리 도감</h3>
+        <p class="counts">지난 공개 요리 1개</p>
+        <div class="cards">
+          <article class="today">
+            <div class="photo">목표 사진</div>
+            <span class="badge">오늘</span>
+            <p class="dish">치즈버거</p>
+            <time datetime="2026-12-03">2026-12-03</time>
+            <p class="stars empty-stars" aria-label="내 별점 0개">☆☆☆</p>
+          </article>
+          <article>
+            <div class="photo">목표 사진</div>
+            <p class="dish">비빔밥</p>
+            <time datetime="2026-12-02">2026-12-02</time>
+          </article>
+        </div>
+      </div>
+      <div class="screen">
+        <h3>연속 성공 달력</h3>
+        <ul class="calendar" aria-label="예시 달력">
+          <li>28</li>
+          <li class="clear">29 <span class="stars" aria-label="성공, 별 3개">★★★</span></li>
+          <li class="clear">30 <span class="stars" aria-label="성공, 별 2개">★★</span></li>
+          <li class="clear">1 <span class="stars" aria-label="성공, 별 1개">★</span></li>
+          <li>2</li>
+          <li>3 <span class="failed" aria-label="실패">×</span></li>
+          <li>4</li>
+        </ul>
+      </div>
+    </section>
+  </div>
+  <footer class="notes">
+    <p><strong>현재 동작의 근거</strong> 서버는 지난 도감 카드만 읽고, 달력은 날짜별 성공·실패만 받아 성공에 항상 별 하나를 그린다.</p>
+    <p><strong>인수 확인</strong> 도감은 성공 1~3회차, 최종 실패, 미완료, KST 자정 이후에 확인한다. 달력은 320px에서도 별 3개가 한 줄에 들어가는지 확인한다.</p>
+    <p><strong>구현 검증 결과</strong> 테스트 앱에서 성공 직후 도감으로 이동하고 새로고침한 뒤에도 오늘 카드와 별점이 유지됐다. 실패 기록은 획득 별 0개로 표시됐으며, 320px 및 900px 달력에서 별 3개가 같은 높이의 날짜 칸에 들어갔다. 단위 테스트 227개와 PostgreSQL 통합 테스트 115개가 통과했다.</p>
+  </footer>
+</main>
+</html>

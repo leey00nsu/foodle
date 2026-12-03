@@ -23,22 +23,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: foodle
 - **브랜치**: `feat/261203053125VMGZ4P-cookbook-instant-clear`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: docs/features/261203053125VMGZ4P-cookbook-instant-clear/artifacts/feature-review.json
+- **Feature 리뷰 Decision**: 결정: changes_requested. 자정 갱신 재시도, 디자인 시스템 및 필터 검증 근거를 보완한다.
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: d8ebd544106d9fb91a64b795f9d998c1fcca3b1d
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: db7a7c01ceaf042b8e4b74c113e8364ae6a9b5d9
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -77,6 +77,42 @@
 
 ---
 
+- [DONE][PRD-FR-011] T-261203053125VMGZ4P-cookbook-instant-clear-01 오늘 완료 요리를 도감에 즉시 표시
+  - Date: 2026-12-03
+  - Acceptance:
+    - 성공과 실패 완료 카드가 같은 브라우저에 즉시 표시되고 과거 기록에도 결과가 이어진다.
+    - 기록 없음과 별 0개를 구분하고 오늘 정답의 서버 공개를 막으며 자정 후 카드를 한 번 표시한다.
+  - Checklist:
+    - [x] 기존 공개 아카이브에 오늘 게시 ID만 연결하고 도감에 완료 기록을 적용한다.
+    - [x] 날짜 경계, ID 불일치, 성공과 실패, 과거 카드 중복에 대한 단위 및 통합 검증을 실행한다.
+  - Docs:
+    - docs:prd/foodle-prd.md
+    - docs:prd/architecture-overview.md
+    - docs:prd/runtime-contract.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-FR-011] T-261203053125VMGZ4P-cookbook-instant-clear-02 셰프 기록 달력에 실제 획득 별점 표시
+  - Date: 2026-12-03
+  - Acceptance:
+    - 성공 날짜에 실제 별을 1~3개 표시하고 구형 성공과 실패의 표시가 구분된다.
+    - 작은 화면에서 날짜 칸 높이와 별 줄을 유지하고 날짜 상세 모달을 연다.
+  - Checklist:
+    - [x] 날짜별 결과를 재사용해 달력 아이콘과 접근성 이름을 갱신한다.
+    - [x] 날짜별 별점 단위 테스트와 화면 확인을 실행하고 공유 문서를 동기화한다.
+  - Docs:
+    - docs:prd/foodle-prd.md
+    - docs:prd/runtime-contract.md
+    - docs:designs/design-system.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Repository Knowledge (완료 비차단)
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -89,9 +125,10 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+  - 2026-12-03 사용자 A로 도감의 당일 결과와 달력 별점 표시 구현을 승인했다. 로컬 main 병합 승인은 별도 단계에서 받는다.
 
 ### 테스트 실행 기록
 
@@ -100,6 +137,17 @@
 
 | 명령어                   | 마지막 실행(로컬, YYYY-MM-DD) | 결과               |
 | ------------------------ | ----------------------------- | ------------------ |
-| `{실행한 테스트 명령어}` | `-`                           | `{PASS/FAIL 요약}` |
+| `pnpm test tests/unit/chef-history.test.ts` | 2026-12-03 | PASS, 11개 |
+| `pnpm test:integration tests/integration/puzzle-archive.test.ts` | 2026-12-03 | PASS, 5개 |
+| `pnpm test:integration tests/integration/game-api.test.ts` | 2026-12-03 | PASS, 39개 |
+| `pnpm test` | 2026-12-03 | PASS, 227개 |
+| `pnpm test:integration` | 2026-12-03 | PASS, 115개 |
+| `pnpm build` | 2026-12-03 | PASS, 프로덕션 번들과 TypeScript |
+| Orca의 격리된 브라우저와 테스트 DB에서 도감·달력 확인 | 2026-12-03 | PASS, 모의 생성 오류와 미완료, 정상 조리 후 즉시와 재로딩, 실패 기록의 별 0개, 320px와 900px 달력 및 상세 모달 |
+| 이전 코드의 같은 테스트 DB·브라우저 기록 읽기 | 2026-12-03 | PASS, 지난 도감과 별점 및 오늘 완료 결과 화면 열기 |
+| 도감 전체·한식·디저트 필터 | 2026-12-03 | PASS, 테스트 자료 전체 6개·한식 4개·디저트 1개. 오늘 카드는 전체와 한식에 있었고, 디저트는 과거 팥빙수 한 장만 표시했다. 과거 공개 개수는 전체와 두 분류에서 5개였다. |
+| 도감의 브라우저·서버 날짜 차이 재현 | 2026-12-03 | PASS, 브라우저 시계를 하루 앞당기자 서버의 날짜가 그대로인 동안 도감 갱신 요청 2건이 관찰됐다. 이전 완료 카드는 한 장을 유지했고 날짜가 맞으면 갱신 요청이 멈췄다. |
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.
+
+<!-- lee-spec-kit:workflow-sync sha256:667591805606758ed45dbe152b02a7299414b4d638ca7deacfba16c977f9ca8a -->

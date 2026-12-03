@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { LEADERBOARD_NICKNAME_LIMIT, readLeaderboardNickname } from "@/entities/puzzle";
 import { useArchiveRefresh } from "@/features/browse-puzzle-archive";
-import { recordStats, useChefHistory } from "@/features/chef-history";
+import { recordStats, useChefHistory, type CalendarDayResult } from "@/features/chef-history";
 import { cn } from "@/shared/lib/utils";
 import { Card } from "@/shared/ui/card";
 import { FoodleButton } from "@/shared/ui/foodle-button";
@@ -29,14 +29,19 @@ const dateLabel = new Intl.DateTimeFormat("ko-KR", { timeZone: "UTC", dateStyle:
 const percent = new Intl.NumberFormat("ko-KR", { style: "percent", maximumFractionDigits: 1 });
 const panelHeadingClassName = "flex items-center gap-[.4rem] font-brand text-[clamp(.94rem,2.65vw,1.15rem)]/[1.25] font-extrabold [&>svg]:size-[1.4rem] [&>svg]:flex-none [&>svg]:text-[#963e2c]";
 const calendarHeading = <h2 id="calendar-title" className={panelHeadingClassName}><CalendarDays weight="Filled" aria-hidden="true" /> 연속 성공 달력</h2>;
-const emptyCalendarDates: ReadonlyMap<string, "success" | "failure"> = new Map();
+const emptyCalendarDates: ReadonlyMap<string, CalendarDayResult> = new Map();
 const streakPrompt = "오늘의 요리로 연속 성공에 도전해 보세요!";
 
 const calendarDayClassName = [
-  "foodle-calendar-day grid content-center justify-items-center rounded-[.55rem] border border-transparent text-[.92rem]/[1.15] font-[750]",
+  "foodle-calendar-day grid min-h-10 grid-cols-[minmax(0,1fr)] content-center justify-items-center gap-[.1rem] rounded-[.55rem] border border-transparent py-[.16rem] text-[.92rem]/[1.15] font-[750]",
   "data-[outcome=success]:[--foodle-button-surface:#fff0ab] data-[outcome=success]:text-[#653910]",
   "data-[outcome=failure]:[--foodle-button-surface:#f9dfda] data-[outcome=failure]:text-[#943328]",
   "aria-[current=date]:border-[#603226] aria-[current=date]:[box-shadow:inset_0_0_0_1px_#603226]",
+].join(" ");
+const calendarMarkersClassName = [
+  "flex h-[.95rem] w-full min-w-0 items-center justify-center gap-px",
+  "[&>svg.foodle-star-glow]:h-auto [&>svg.foodle-star-glow]:min-w-0 [&>svg.foodle-star-glow]:flex-[0_1_.625rem]",
+  "[&_.foodle-mark>svg]:size-[.6rem]",
 ].join(" ");
 
 const metricLoadingClassName = "inline-block h-[.72em] align-middle";
@@ -56,7 +61,7 @@ function offsetMonth(month: string, offset: number) {
 }
 
 function SuccessCalendar({ dates, today, publishedDates, retry, refreshing, initializing }: {
-  dates: ReadonlyMap<string, "success" | "failure">;
+  dates: ReadonlyMap<string, CalendarDayResult>;
   today: string;
   publishedDates: string[] | null;
   retry: () => void;
@@ -108,14 +113,16 @@ function SuccessCalendar({ dates, today, publishedDates, retry, refreshing, init
                   const day = week * 7 + column + 1 - firstDay;
                   if (day < 1 || day > days) return <td key={column} />;
                   const date = month + "-" + String(day).padStart(2, "0");
-                  const outcome = dates.get(date);
-                  const statusLabel = outcome === "success" ? "성공" : "실패";
+                  const result = dates.get(date);
+                  const outcome = result?.outcome;
+                  const stars = result?.outcome === "success" ? result.stars : null;
+                  const statusLabel = outcome && (stars !== null ? `성공, 별 ${stars}개` : outcome === "success" ? "성공" : "실패");
                   const markers = (
-                    <>
-                      {outcome && <span className="sr-only">일 {statusLabel}</span>}
-                      {outcome === "success" && <Star className="foodle-star-glow size-[.95rem]" weight="Filled" aria-hidden="true" />}
-                      {outcome === "failure" && <ScoreMark correct={false} size="small" />}
-                    </>
+                    <span className={calendarMarkersClassName} aria-hidden="true">
+                      {stars !== null
+                        ? Array.from({ length: stars }, (_, index) => <Star key={index} className="foodle-star-glow" weight="Filled" />)
+                        : outcome && <ScoreMark correct={outcome === "success"} size="small" />}
+                    </span>
                   );
                   const current = date === today ? "date" : undefined;
                   return (
@@ -123,11 +130,10 @@ function SuccessCalendar({ dates, today, publishedDates, retry, refreshing, init
                       {date <= today && published.has(date) ? (
                         <FoodleButton
                           appearance="day"
-                          // Reserve the date line, marker, gap, padding and borders even when there is no outcome.
-                          className={cn(calendarDayClassName, "min-h-[max(2.5rem,calc(1lh+.95rem+.1rem+.32rem+2px))] data-[outcome=success]:[&>svg]:size-[.95rem]")}
+                          className={calendarDayClassName}
                           aria-haspopup="dialog"
                           aria-current={current}
-                          aria-label={`${dateLabel.format(new Date(date + "T00:00:00Z"))}${outcome ? ", " + statusLabel : ""} 요리와 순위 보기`}
+                          aria-label={`${dateLabel.format(new Date(date + "T00:00:00Z"))}${statusLabel ? ", " + statusLabel : ""} 요리와 순위 보기`}
                           data-outcome={outcome}
                           onClick={(event) => {
                             archiveTrigger.current = event.currentTarget;
@@ -139,8 +145,8 @@ function SuccessCalendar({ dates, today, publishedDates, retry, refreshing, init
                           {markers}
                         </FoodleButton>
                       ) : (
-                        <time dateTime={date} className={cn(calendarDayClassName, "min-h-9 [background:var(--foodle-button-surface,transparent)] data-[future=true]:not-data-outcome:text-(--lm-color-foreground-muted)")} aria-current={current} data-outcome={outcome} data-future={date > today}>
-                          {day}
+                        <time dateTime={date} className={cn(calendarDayClassName, "[background:var(--foodle-button-surface,transparent)] data-[future=true]:not-data-outcome:text-(--lm-color-foreground-muted)")} aria-current={current} data-outcome={outcome} data-future={date > today}>
+                          <span>{day}{statusLabel && <span className="sr-only">일 {statusLabel}</span>}</span>
                           {markers}
                         </time>
                       )}

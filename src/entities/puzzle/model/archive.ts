@@ -12,6 +12,12 @@ export type CookbookDish = ArchivedDish & {
   category?: CookbookCategory;
 };
 
+export type CookbookSnapshot = {
+  date: string;
+  currentPuzzleId: string | null;
+  dishes: CookbookDish[];
+};
+
 type ArchiveLeaderboard = Pick<DailyLeaderboard, "registeredCount" | "entries" | "myEntry">;
 
 type RevealedArchiveDetail = ArchivedDish & {

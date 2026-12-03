@@ -1,6 +1,6 @@
 import { and, desc, eq, exists, lt, lte, sql } from "drizzle-orm";
 
-import type { ArchiveDetail, CookbookDish } from "@/entities/puzzle";
+import type { ArchiveDetail, CookbookSnapshot } from "@/entities/puzzle";
 import { findCookbookMenu } from "@/server/cookbook-catalog";
 import type { FoodleDatabase } from "@/server/db/client";
 import { dailyPuzzles, gameSessions } from "@/server/db/schema";
@@ -15,20 +15,30 @@ const dishFields = {
   imageUrl: dailyPuzzles.targetImageUrl,
 };
 
-export async function getCookbookDishes(database: FoodleDatabase, now = new Date()): Promise<CookbookDish[]> {
-  const rows = await database.select({
-    ...dishFields,
-    puzzleId: dailyPuzzles.id,
-    internalMenuName: dailyPuzzles.internalMenuName,
-  })
-    .from(dailyPuzzles)
-    .where(and(published, lt(dailyPuzzles.puzzleDate, toKstDate(now))))
-    .orderBy(desc(dailyPuzzles.puzzleDate));
+export async function getCookbookSnapshot(database: FoodleDatabase, now = new Date()): Promise<CookbookSnapshot> {
+  const date = toKstDate(now);
 
-  return rows.map(({ internalMenuName, ...dish }) => ({
-    ...dish,
-    category: findCookbookMenu(internalMenuName, dish.title)?.category,
-  }));
+  return database.transaction(async (tx) => {
+    const rows = await tx.select({
+      ...dishFields,
+      puzzleId: dailyPuzzles.id,
+      internalMenuName: dailyPuzzles.internalMenuName,
+    })
+      .from(dailyPuzzles)
+      .where(and(published, lt(dailyPuzzles.puzzleDate, date)))
+      .orderBy(desc(dailyPuzzles.puzzleDate));
+    const [current] = await tx.select({ puzzleId: dailyPuzzles.id }).from(dailyPuzzles)
+      .where(and(published, eq(dailyPuzzles.puzzleDate, date)));
+
+    return {
+      date,
+      currentPuzzleId: current?.puzzleId ?? null,
+      dishes: rows.map(({ internalMenuName, ...dish }) => ({
+        ...dish,
+        category: findCookbookMenu(internalMenuName, dish.title)?.category,
+      })),
+    };
+  }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }
 
 export async function getPublishedDates(database: FoodleDatabase, now = new Date()) {

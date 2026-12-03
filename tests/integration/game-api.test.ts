@@ -375,6 +375,48 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
     expect(first.response.headers.get("cache-control")).toBe("private, no-store");
   });
 
+  it("renders yesterday's cookbook dish and only today's published puzzle ID in the HTTP response", async () => {
+    const privateTitle = "Private cookbook dish today";
+    const privateImage = "/private-cookbook-today.webp";
+    const privateTag = "Private cookbook answer tag today";
+    const publicTitle = "Public cookbook dish yesterday";
+    const publicImage = "/public-cookbook-yesterday.webp";
+    const { rows: [yesterday] } = await databasePool.query<{ id: string; date: string }>(`
+      insert into daily_puzzles (puzzle_date, status, target_image_url, public_data, answer_recipe,
+        internal_menu_name, generation_prompt, generation_seed)
+      select puzzle_date - 1, 'published', $1, public_data, $2,
+        internal_menu_name, generation_prompt, generation_seed
+      from daily_puzzles where id = $3
+      returning id, puzzle_date::text as date
+    `, [publicImage, { ...fixtureRecipe, title: publicTitle }, puzzleId]);
+    try {
+      const privateRecipe = {
+        title: privateTitle,
+        slots: [{ ...fixtureRecipe.slots[0], optionLabel: privateTag }, ...fixtureRecipe.slots.slice(1)],
+      };
+      await databasePool.query(
+        "update daily_puzzles set target_image_url = $1, answer_recipe = $2 where id = $3",
+        [privateImage, privateRecipe, puzzleId],
+      );
+
+      const response = await fetch(`${baseUrl}/cookbook`);
+      expect(response.status).toBe(200);
+      const html = await response.text();
+      for (const value of [puzzleId, yesterday.id, yesterday.date, publicTitle, publicImage]) {
+        expect(html).toContain(value);
+      }
+      for (const value of [privateTitle, privateImage, privateTag]) {
+        expect(html).not.toContain(value);
+      }
+    } finally {
+      await databasePool.query(
+        "update daily_puzzles set target_image_url = '/fixture-target.svg', answer_recipe = $1 where id = $2",
+        [fixtureRecipe, puzzleId],
+      );
+      await databasePool.query("delete from daily_puzzles where id = $1", [yesterday.id]);
+    }
+  });
+
   it("routes authenticated authoring requests and preserves the published puzzle", async () => {
     const endpoint = `${baseUrl}/api/internal/daily-puzzle`;
     expect((await fetch(endpoint, { method: "POST" })).status).toBe(401);

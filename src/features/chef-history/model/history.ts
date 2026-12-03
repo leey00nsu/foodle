@@ -15,6 +15,10 @@ export type CompletedRecord = {
   menu?: CatalogMenu;
 };
 
+export type CalendarDayResult =
+  | { outcome: "success"; stars: number | null }
+  | { outcome: "failure" };
+
 function isImageUrl(value: unknown): value is string {
   if (typeof value !== "string" || /[\\\s]/.test(value)) return false;
   if (value.startsWith("/")) return !value.startsWith("//");
@@ -58,9 +62,9 @@ export function completedPuzzleRecord(puzzle: DailyPuzzle, progress: PuzzleProgr
 }
 
 export function recordStats(records: CompletedRecord[], legacyClears: string[], today: string) {
-  const dates = new Map<string, "success" | "failure">();
+  const dates = new Map<string, CalendarDayResult>();
   for (const date of clearDates(legacyClears)) {
-    if (date <= today) dates.set(date, "success");
+    if (date <= today) dates.set(date, { outcome: "success", stars: null });
   }
 
   const distribution = [0, 0, 0];
@@ -71,16 +75,19 @@ export function recordStats(records: CompletedRecord[], legacyClears: string[], 
     if (record.date > today) continue;
     total++;
     if (record.success) {
-      dates.set(record.date, "success");
+      const previous = dates.get(record.date);
+      if (previous?.outcome !== "success" || record.stars > (previous.stars ?? 0)) {
+        dates.set(record.date, { outcome: "success", stars: record.stars });
+      }
       distribution[record.attempts - 1]++;
       wins++;
       attempts += record.attempts;
     } else if (!dates.has(record.date)) {
-      dates.set(record.date, "failure");
+      dates.set(record.date, { outcome: "failure" });
     }
   }
 
-  const clears = [...dates.keys()].filter((date) => dates.get(date) === "success").sort();
+  const clears = [...dates.keys()].filter((date) => dates.get(date)?.outcome === "success").sort();
   let best = 0;
   let run = 0;
   let previous = -Infinity;
@@ -93,7 +100,7 @@ export function recordStats(records: CompletedRecord[], legacyClears: string[], 
 
   return {
     dates, total, wins, distribution, best,
-    current: dates.get(today) === "failure" ? 0 : consecutiveClears(clears, today),
+    current: dates.get(today)?.outcome === "failure" ? 0 : consecutiveClears(clears, today),
     averageAttempts: wins ? attempts / wins : null,
     successRate: total ? wins / total : 0,
   };
