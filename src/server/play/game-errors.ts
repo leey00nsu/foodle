@@ -7,7 +7,6 @@ export type GameErrorCode =
   | "GAME_COMPLETED"
   | "COOK_PENDING"
   | "SUBMISSION_NOT_FOUND"
-  | "GENERATION_RATE_LIMITED"
   | "IMAGE_GENERATION_FAILED";
 
 const statusByCode: Record<GameErrorCode, number> = {
@@ -19,24 +18,21 @@ const statusByCode: Record<GameErrorCode, number> = {
   GAME_COMPLETED: 409,
   COOK_PENDING: 409,
   SUBMISSION_NOT_FOUND: 404,
-  GENERATION_RATE_LIMITED: 429,
   IMAGE_GENERATION_FAILED: 502,
 };
 
 export class GameError extends Error {
   readonly status: number;
   readonly reloadToday: boolean;
-  readonly retryAfterSeconds?: number;
 
   constructor(
     readonly code: GameErrorCode,
     message: string,
-    options: { reloadToday?: boolean; retryAfterSeconds?: number } = {},
+    options: { reloadToday?: boolean } = {},
   ) {
     super(message);
     this.name = "GameError";
     this.status = statusByCode[code];
     this.reloadToday = options.reloadToday ?? false;
-    this.retryAfterSeconds = options.retryAfterSeconds;
   }
 }

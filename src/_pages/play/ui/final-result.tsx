@@ -204,13 +204,17 @@ export function FinalResult({ puzzle, progress, header, onBack }: {
             )}>
               <figure className="relative m-0 min-w-0">
                 <DishImage
-                  className="aspect-[1.23] rounded-[clamp(.54rem,1.65vw,.95rem)] [@media(max-width:520px)]:aspect-square"
+                  className="rounded-[clamp(.54rem,1.65vw,.95rem)]"
                   emptyClassName="[@media(max-width:520px)]:px-[.2rem] [@media(max-width:520px)]:text-[.59rem]"
                   src={success ? puzzle.targetImageUrl : latest?.imageUrl}
                   alt={success ? "오늘의 목표 요리" : "마지막 시도의 요리 사진"}
                   priority
                 />
-                {!success && <figcaption className="absolute inset-x-0 bottom-0 rounded-b-[clamp(.54rem,1.65vw,.95rem)] bg-[#492c21e8] px-[.12rem] py-[.23rem] text-center text-[clamp(.59rem,1.9vw,.8rem)] font-bold text-[#fffaf1]">내 마지막 요리</figcaption>}
+                {!success && (
+                  <figcaption className="mt-1 rounded-[.4rem] bg-[#492c21e8] px-[.12rem] py-[.23rem] text-center text-[clamp(.59rem,1.9vw,.8rem)] font-bold text-[#fffaf1]">
+                    내 마지막 요리
+                  </figcaption>
+                )}
               </figure>
               <div className="grid min-w-0 justify-items-start gap-[clamp(.19rem,.65vw,.4rem)]">
                 {recipe?.title && <h2 className="m-0 wrap-anywhere font-brand text-[clamp(1rem,3.7vw,1.72rem)]/[1.23] font-bold text-[#723425]">{recipe.title}</h2>}

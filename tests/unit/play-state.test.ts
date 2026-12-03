@@ -11,6 +11,7 @@ import {
   consecutiveClears,
   correctSelections,
   dismissAttemptResult,
+  isCookResult,
   missedIngredientIds,
   parseDraft,
   restorePlay,
@@ -59,6 +60,24 @@ const pending = { status: "pending" as const, puzzleId: puzzle.id, submissionId 
 const today = { status: "available" as const, puzzle, progress };
 
 describe("play draft", () => {
+  it("keeps the submission recoverable when a legacy server responds with a 202 pending body", () => {
+    const submitting = startCook(puzzle, restorePlay(today, { selections }), submissionId);
+    const legacyBody: unknown = JSON.parse(JSON.stringify(pending));
+    expect(isCookResult(legacyBody)).toBe(false);
+    expect(isCookResult({ ...firstAttempt, slots: undefined })).toBe(false);
+
+    const uncertain = applyCookError(submitting, { kind: "uncertain", message: "제출 결과 확인 필요" });
+    expect(uncertain.progress.attemptsUsed).toBe(0);
+    expect(uncertain.recovery).toEqual({ submissionId, selections });
+
+    const retry = retryStatus(uncertain);
+    expect(retry.request?.method).toBe("GET");
+    expect(retry.recovery).toBe(uncertain.recovery);
+    expect(isCookResult(firstAttempt)).toBe(true);
+    expect(applyCookResponse(puzzle, retry, firstAttempt).progress.attemptsUsed).toBe(1);
+  });
+
+
   it("leaves a slot unlocked when its formerly correct candidate has been retired", () => {
     const revisedPuzzle = {
       ...puzzle,
@@ -268,11 +287,9 @@ describe.each([
     expect(replay?.recovery).toEqual({ submissionId, selections: choices });
     expect(retryStatus({ ...restored, request: undefined }).recovery?.submissionId).toBe(submissionId);
 
-    const waiting = applyCookResponse(currentPuzzle, replay!, pending);
-    expect(waiting.request).toEqual({ method: "GET", delay: 2000 });
-    expect(waiting.progress.remainingAttempts).toBe(3);
-    expect(waiting.attemptResultId).toBeUndefined();
-    const scored = applyCookResponse(currentPuzzle, waiting, attempt);
+    expect(replay?.progress.remainingAttempts).toBe(3);
+    expect(replay?.attemptResultId).toBeUndefined();
+    const scored = applyCookResponse(currentPuzzle, replay!, attempt);
     expect(scored.progress.remainingAttempts).toBe(2);
     expect(scored.recovery).toBeUndefined();
     expect(scored.attemptResultId).toBe(submissionId);
@@ -314,15 +331,14 @@ describe.each([
   });
 
   it("keeps result feedback closed after a request error", () => {
-    const submitting = startCook(currentPuzzle, restorePlay(currentToday, currentDraft), submissionId);
-    const waiting = applyCookResponse(currentPuzzle, submitting, pending);
+    const waiting = restorePlay({ ...currentToday, progress: { ...progress, pending } }, currentDraft);
     const uncertain = applyCookError(waiting, { kind: "uncertain", message: "연결 오류" });
     expect(uncertain.attemptResultId).toBeUndefined();
     expect(uncertain.recovery).toBe(waiting.recovery);
     expect(applyCookResponse(currentPuzzle, uncertain, attempt)).toBe(uncertain);
     expect(applyCookResponse(currentPuzzle, retryStatus(uncertain), attempt).attemptResultId).toBe(submissionId);
 
-    const failed = applyCookError(waiting, { kind: "generation", message: "이미지 생성 오류", retryWithSelections: true });
+    const failed = applyCookError(waiting, { kind: "image-unavailable", message: "준비된 요리 이미지 없음", retryWithSelections: true });
     expect(failed.attemptResultId).toBeUndefined();
     expect(failed.recovery).toBeUndefined();
     expect(failed.progress.pending).toBeUndefined();
@@ -336,8 +352,8 @@ describe.each([
       { ...currentDraft, recovery: { submissionId: earlierId, selections: choices } },
     );
     expect(restored.recovery).toEqual({ submissionId });
-    expect(applyCookResponse(currentPuzzle, restored, { ...pending, submissionId: earlierId })).toBe(restored);
-    expect(applyCookResponse(currentPuzzle, restored, { ...pending, puzzleId: "yesterday" })).toBe(restored);
+    expect(applyCookResponse(currentPuzzle, restored, { ...attempt, submissionId: earlierId })).toBe(restored);
+    expect(applyCookResponse(currentPuzzle, restored, { ...attempt, puzzleId: "yesterday" })).toBe(restored);
     expect(applyCookResponse(currentPuzzle, restored, { ...attempt, attemptNumber: 0 })).toBe(restored);
   });
 

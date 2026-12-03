@@ -19,7 +19,7 @@ type ArchiveState =
 
 const archivePanelClassName = "min-w-0 rounded-2xl border border-[#ecd1b6] bg-[#fffaf1] p-[.65rem]";
 const archiveHeadingClassName = "m-0 font-brand text-[1.12rem]/[1.2] font-extrabold text-[#633425]";
-const archiveImageClassName = "aspect-[2/1] min-h-28 max-h-56 rounded-[.6rem]";
+const archiveImageClassName = "mx-auto max-w-56 rounded-[.6rem]";
 
 export function ArchiveDialog({ date, label, open, onOpenChange, returnFocus }: {
   date: string;

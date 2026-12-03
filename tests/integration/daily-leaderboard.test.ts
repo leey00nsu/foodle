@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Pool } from "pg";
@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DAILY_LEADERBOARD_LIMIT, type CookSelection } from "@/entities/puzzle";
 import { createDatabase } from "@/server/db/client";
 import { composeFoodTagPrompt } from "@/server/generation/food-tag-prompt";
-import { DEFAULT_LEESFIELD_MODEL } from "@/server/generation/image-profile";
+import { DEFAULT_LEESFIELD_ASSET_HOST, DEFAULT_LEESFIELD_MODEL } from "@/server/generation/image-profile";
 import { handleGetLeaderboard, handleRegisterLeaderboard } from "@/server/leaderboard/leaderboard-http";
 import { handleCookRequest, handleCookStatus } from "@/server/play";
 import { hashSessionToken, SESSION_COOKIE_NAME } from "@/server/session";
@@ -325,24 +325,19 @@ describe("daily leaderboard against PostgreSQL", () => {
     const laterAt = new Date("2026-01-16T04:00:00Z");
 
     const pendingId = randomUUID();
-    const pending = await cook(twoTries, pendingId, wrongAt, wrongSelections);
-    expect(pending.status).toBe(202);
-    const pendingBody = { status: "pending", puzzleId: rankingPuzzle, submissionId: pendingId };
-    expect(await pending.json()).toEqual(pendingBody);
-    const pendingReplay = await cook(twoTries, pendingId, cachedAt, wrongSelections);
-    expect(pendingReplay.status).toBe(202);
-    expect(await pendingReplay.json()).toEqual(pendingBody);
-    const { rows: [reserved] } = await pool.query(
-      "select submitted_at::text as accepted_at, cache_id from pending_cooks where client_submission_id = $1",
-      [pendingId],
-    );
-    expect(new Date(reserved.accepted_at)).toEqual(wrongAt);
-
-    // Make a provider result available without an external call, then resolve it through GET.
+    const pairs = wrongSelections.map(({ slotId, optionId }) => [slotId, optionId]).sort();
+    const comboKey = createHash("sha256").update(JSON.stringify(["food-tags-v1", pairs])).digest("hex");
+    const imageUrl = `https://${DEFAULT_LEESFIELD_ASSET_HOST}/generated/leaderboard-fixture.png`;
     await pool.query(`
-      update image_cache set status = 'ready', image_url = '/fixture-cook.webp', provider_request_id = 'fixture'
-      where id = $1
-    `, [reserved.cache_id]);
+      with cached as (
+        insert into image_cache (puzzle_id, combo_key, generation_id, status, image_url,
+          provider_request_id, deadline_at, next_check_at)
+        values ($1, $2, gen_random_uuid(), 'ready', $3, 'fixture', now(), now())
+        returning id, generation_id
+      )
+      insert into pending_cooks (session_id, client_submission_id, selections, cache_id, generation_id, submitted_at)
+      select $4, $5, $6, id, generation_id, $7 from cached
+    `, [rankingPuzzle, comboKey, imageUrl, twoTries.id, pendingId, JSON.stringify(wrongSelections), wrongAt]);
     const poll = await handleCookStatus(new Request(`${cookEndpoint}/${pendingId}?puzzleId=${rankingPuzzle}`, {
       headers: { cookie: twoTries.cookie },
     }), db, pendingId);
@@ -358,7 +353,7 @@ describe("daily leaderboard against PostgreSQL", () => {
     const cachedWrongId = randomUUID();
     const cachedWrong = await cook(cached, cachedWrongId, cachedAt, wrongSelections);
     expect(cachedWrong.status).toBe(200);
-    expect(await cachedWrong.json()).toMatchObject({ attemptNumber: 1, success: false, imageUrl: "/fixture-cook.webp" });
+    expect(await cachedWrong.json()).toMatchObject({ attemptNumber: 1, success: false, imageUrl });
 
     // Write the later results first so neither row insertion nor the database clock can decide rank.
     const solutions = [

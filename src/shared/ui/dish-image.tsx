@@ -38,7 +38,7 @@ function DishPhoto({ src, alt, priority, emptyClassName }: DishPhotoProps & { em
 
   if (!src || status === "error") {
     return (
-      <span className={cn("foodle-image-empty grid justify-items-center gap-[.3rem] p-[.4rem] text-center text-[.76rem] text-[#735044]", emptyClassName)}>
+      <span className={cn("foodle-image-empty absolute inset-0 grid place-content-center justify-items-center gap-[.3rem] p-[.4rem] text-center text-[.76rem] text-[#735044]", emptyClassName)}>
         <GallerySlash weight="Filled" size={20} aria-hidden="true" />
         {src ? "이미지를 불러오지 못했어요" : "저장된 이미지가 없어요"}
       </span>
@@ -52,7 +52,7 @@ function DishPhoto({ src, alt, priority, emptyClassName }: DishPhotoProps & { em
         ref={imageRef}
         src={src}
         alt={alt}
-        className="object-cover object-center"
+        className="object-contain object-center"
         fill
         unoptimized
         loading={priority ? "eager" : "lazy"}
@@ -66,7 +66,7 @@ function DishPhoto({ src, alt, priority, emptyClassName }: DishPhotoProps & { em
 
 export function DishImage({ className, emptyClassName, ...props }: DishImageProps) {
   return (
-    <span className={cn("foodle-dish-frame relative grid aspect-[1.26] w-full min-w-0 place-items-center overflow-hidden rounded-[.56rem] bg-[#f0d9c3]", className)}>
+    <span className={cn("foodle-dish-frame relative block aspect-square w-full min-w-0 overflow-hidden rounded-[.56rem] bg-[#f0d9c3]", className)}>
       {"placeholder" in props ? (
         props.placeholder === "loading" ? (
           <Skeleton as="span" className={dishLoadingClassName} aria-hidden="true" />

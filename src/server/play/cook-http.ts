@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import type { CookResponse } from "@/entities/puzzle";
+import type { CookResult } from "@/entities/puzzle";
 import type { FoodleDatabase } from "@/server/db/client";
 import { readSessionToken } from "@/server/session";
 
@@ -23,15 +23,12 @@ function errorResponse(error: GameError) {
     },
     {
       status: error.status,
-      headers: error.retryAfterSeconds === undefined ? headers : {
-        ...headers,
-        "Retry-After": String(error.retryAfterSeconds),
-      },
+      headers,
     },
   );
 }
 
-async function cookResponse(request: Request, handle: (token: string) => Promise<CookResponse>) {
+async function cookResponse(request: Request, handle: (token: string) => Promise<CookResult>) {
   const sessionToken = readSessionToken(request);
   if (!sessionToken) {
     return errorResponse(
@@ -45,10 +42,7 @@ async function cookResponse(request: Request, handle: (token: string) => Promise
 
   try {
     const result = await handle(sessionToken);
-    return NextResponse.json(result, {
-      status: "status" in result && result.status === "pending" ? 202 : 200,
-      headers,
-    });
+    return NextResponse.json(result, { headers });
   } catch (error) {
     if (error instanceof GameError) return errorResponse(error);
 
@@ -75,7 +69,7 @@ export function handleCookRequest(
 
     const parsed = cookInputSchema.safeParse(body);
     if (!parsed.success) throw new GameError("INVALID_REQUEST", "제출 형식이 올바르지 않습니다.");
-    return submitCook(database, sessionToken, parsed.data, now, request.headers);
+    return submitCook(database, sessionToken, parsed.data, now);
   });
 }
 

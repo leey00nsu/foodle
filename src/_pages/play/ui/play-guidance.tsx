@@ -110,9 +110,8 @@ export function HelpDialog({ puzzle, open, onOpenChange, onStart, returnFocus, c
 type Failure = CookFailure | { kind: "load"; message: string };
 
 const failureTitles: Record<Failure["kind"], string> = {
-  generation: "앗! 요리 생성에 실패했어요!",
+  "image-unavailable": "요리 이미지를 불러올 수 없어요",
   uncertain: "제출 결과를 확인하지 못했어요",
-  "rate-limit": "요리 이미지 생성 한도에 도달했어요",
   request: "요리 요청을 처리하지 못했어요",
   load: "문제를 불러오지 못했어요",
 };

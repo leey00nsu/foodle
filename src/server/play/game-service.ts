@@ -1,7 +1,6 @@
 import { and, asc, eq, not } from "drizzle-orm";
 
 import type {
-  CookResponse,
   CookResult,
   CookSelection,
   PendingCook,
@@ -18,6 +17,7 @@ import {
   pendingCooks,
   type DailyPuzzle,
   type GameSession,
+  type ImageCache,
 } from "@/server/db/schema";
 import {
   DEFAULT_LEESFIELD_ASSET_HOST, isLeesfieldAssetUrl, PRECOMPUTED_IMAGE_MODE,
@@ -29,16 +29,15 @@ import { toKstDate } from "@/shared/lib/kst-date";
 
 import { normalizeSelections, type CookInput } from "./cook-input";
 import { GameError } from "./game-errors";
-import { reserveGeneration } from "./generation-limit";
-import { advanceGeneration, countImageUse, getOrCreateImageCache, resolvePuzzleImagePrompt } from "./image-cache";
+import { countImageUse, resolvePuzzleImagePrompt } from "./image-cache";
 import { scoreSelections, starsForSuccess } from "./scoring";
 
 const MAX_ATTEMPTS = 3;
 
-function imageGenerationFailed() {
+function imageUnavailable() {
   return new GameError(
     "IMAGE_GENERATION_FAILED",
-    "이미지를 만들지 못했습니다. 새 제출로 다시 시도해 주세요.",
+    "준비된 요리 이미지가 없습니다. 재료를 확인하고 다시 시도해 주세요.",
   );
 }
 
@@ -104,11 +103,40 @@ type Submission = {
   submissionId: string;
 };
 
-type ActiveSubmission = {
-  cacheId: string;
-  generationId: string;
-  selections: CookSelection[];
-};
+function isStoredAsset(url: unknown): url is string {
+  return isLeesfieldAssetUrl(url, process.env.LEESFIELD_ASSET_HOST || DEFAULT_LEESFIELD_ASSET_HOST);
+}
+
+function readyImage(cache: ImageCache | undefined): string | undefined {
+  if (cache?.status === "ready" && cache.providerRequestId?.trim() && isStoredAsset(cache.imageUrl)) {
+    return cache.imageUrl;
+  }
+}
+
+async function findPending(tx: FoodleDatabase, sessionId: string, submissionId?: string) {
+  const [row] = await tx.select({ pending: pendingCooks, cache: imageCache })
+    .from(pendingCooks)
+    .innerJoin(imageCache, eq(pendingCooks.cacheId, imageCache.id))
+    .where(and(
+      eq(pendingCooks.sessionId, sessionId),
+      submissionId ? eq(pendingCooks.clientSubmissionId, submissionId) : not(pendingCooks.failed),
+    ));
+  return row;
+}
+
+function pendingImage(
+  puzzleId: string,
+  { pending, cache }: { pending: typeof pendingCooks.$inferSelect; cache: ImageCache },
+) {
+  if (!pending.failed && cache.puzzleId === puzzleId && cache.generationId === pending.generationId) {
+    return readyImage(cache);
+  }
+}
+
+async function failPending(tx: FoodleDatabase, id: string) {
+  await tx.update(pendingCooks).set({ failed: true })
+    .where(and(eq(pendingCooks.id, id), not(pendingCooks.failed)));
+}
 
 function pendingResponse(puzzleId: string, submissionId: string): PendingCook {
   return { status: "pending", puzzleId, submissionId };
@@ -127,7 +155,7 @@ async function findSubmission(
   tx: FoodleDatabase,
   submission: Submission,
   selections?: CookSelection[],
-): Promise<CookResult | ActiveSubmission | undefined> {
+): Promise<CookResult | GameError | undefined> {
   const { puzzle, session, submissionId } = submission;
   const attempt = await tx.query.cookAttempts.findFirst({
     where: and(
@@ -142,33 +170,22 @@ async function findSubmission(
       : attempt.result;
   }
 
-  const [row] = await tx.select({ pending: pendingCooks, cache: imageCache })
-    .from(pendingCooks)
-    .innerJoin(imageCache, eq(pendingCooks.cacheId, imageCache.id))
-    .where(and(
-      eq(pendingCooks.sessionId, session.id),
-      eq(pendingCooks.clientSubmissionId, submissionId),
-    ));
+  const row = await findPending(tx, session.id, submissionId);
   if (!row) return undefined;
 
   const { pending, cache } = row;
   checkReplaySelections(pending.selections, selections);
-  if (pending.failed || cache.status === "failed" || cache.generationId !== pending.generationId) {
-    throw imageGenerationFailed();
-  }
-  if (cache.imageUrl !== null) {
-    const slots = scoreSelections(pending.selections, publicPuzzleRecipe(puzzle.publicData, puzzle.answerRecipe));
-    const result = await recordAttempt(tx, submission, pending.selections, slots, cache.imageUrl, pending.submittedAt);
-    await countImageUse(tx, cache.id);
-    await tx.delete(pendingCooks).where(eq(pendingCooks.id, pending.id));
-    return result;
+  const imageUrl = pendingImage(puzzle.id, row);
+  if (!imageUrl || session.completed || session.attemptCount >= MAX_ATTEMPTS) {
+    await failPending(tx, pending.id);
+    return imageUnavailable();
   }
 
-  return {
-    cacheId: cache.id,
-    generationId: pending.generationId,
-    selections: pending.selections,
-  };
+  const slots = scoreSelections(pending.selections, publicPuzzleRecipe(puzzle.publicData, puzzle.answerRecipe));
+  const result = await recordAttempt(tx, submission, pending.selections, slots, imageUrl, pending.submittedAt);
+  await countImageUse(tx, cache.id);
+  await tx.delete(pendingCooks).where(eq(pendingCooks.id, pending.id));
+  return result;
 }
 
 async function recordAttempt(
@@ -298,11 +315,10 @@ export async function submitCook(
   sessionToken: string,
   input: CookInput,
   now = new Date(),
-  headers = new Headers(),
-): Promise<CookResponse> {
+): Promise<CookResult> {
   const tokenHash = hashSessionToken(sessionToken);
 
-  return database.transaction(async (tx) => {
+  const result = await database.transaction(async (tx) => {
     const puzzle = await tx.query.dailyPuzzles.findFirst({
       where: eq(dailyPuzzles.id, input.puzzleId),
     });
@@ -319,9 +335,7 @@ export async function submitCook(
       .where(sessionFilter(puzzle.id, tokenHash)).for("update");
     if (session) {
       const existing = await findSubmission(tx, { puzzle, session, submissionId: input.submissionId }, input.selections);
-      if (existing) {
-        return "cacheId" in existing ? pendingResponse(puzzle.id, input.submissionId) : existing;
-      }
+      if (existing) return existing;
     }
 
     if (puzzle.status !== "published") {
@@ -341,11 +355,10 @@ export async function submitCook(
       throw new GameError("GAME_COMPLETED", "이미 종료된 게임입니다.");
     }
 
-    const active = await tx.query.pendingCooks.findFirst({
-      columns: { id: true },
-      where: and(eq(pendingCooks.sessionId, session.id), not(pendingCooks.failed)),
-    });
-    if (active) throw new GameError("COOK_PENDING", "진행 중인 제출을 먼저 확인해 주세요.");
+    const active = await findPending(tx, session.id);
+    if (active && pendingImage(puzzle.id, active)) {
+      throw new GameError("COOK_PENDING", "진행 중인 제출을 먼저 확인해 주세요.");
+    }
 
     if (puzzle.publicData.ingredientPool && session.attemptCount > 0) {
       await enforceIngredientHistory(tx, session.id, orderedSelections);
@@ -353,51 +366,43 @@ export async function submitCook(
 
     const submission = { puzzle, session, submissionId: input.submissionId };
     const slots = scoreSelections(orderedSelections, publicPuzzleRecipe(puzzle.publicData, puzzle.answerRecipe));
-    if (puzzle.imageMode === PRECOMPUTED_IMAGE_MODE) {
-      const imagePrompt = resolvePuzzleImagePrompt(puzzle, orderedSelections);
-      if (!imagePrompt) throw imageGenerationFailed();
-      const [cache] = await tx.select().from(imageCache)
-        .where(and(eq(imageCache.puzzleId, puzzle.id), eq(imageCache.comboKey, imagePrompt.comboKey))).for("update");
-      const assetHost = process.env.LEESFIELD_ASSET_HOST || DEFAULT_LEESFIELD_ASSET_HOST;
-      if (cache?.status !== "ready" || !cache.providerRequestId?.trim() ||
-          !isLeesfieldAssetUrl(cache.imageUrl, assetHost) ||
-          (slots.every(({ correct }) => correct) && cache.imageUrl !== puzzle.targetImageUrl)) {
-        throw imageGenerationFailed();
-      }
-      const result = await recordAttempt(tx, submission, orderedSelections, slots, cache.imageUrl, now);
-      await countImageUse(tx, cache.id);
-      return result;
-    }
+    const correct = slots.every(({ correct }) => correct);
+    const precomputed = puzzle.imageMode === PRECOMPUTED_IMAGE_MODE;
 
-    if (slots.every(({ correct }) => correct)) {
+    let imageUrl: string;
+    let cacheId: string | undefined;
+    if (!precomputed && correct) {
       if (puzzle.blueprintVersion !== null || puzzle.blueprint !== null ||
           puzzle.combinationPromptVersion !== null || puzzle.combinationPrompts !== null) {
         const imagePrompt = resolvePuzzleImagePrompt(puzzle, orderedSelections);
-        if (!imagePrompt || imagePrompt.prompt !== puzzle.generationPrompt) throw imageGenerationFailed();
+        if (!imagePrompt || imagePrompt.prompt !== puzzle.generationPrompt) throw imageUnavailable();
       }
-      return recordAttempt(tx, submission, orderedSelections, slots, puzzle.targetImageUrl, now);
+      if (puzzle.targetImageUrl !== "/fixture-target.svg" && !isStoredAsset(puzzle.targetImageUrl)) {
+        throw imageUnavailable();
+      }
+      imageUrl = puzzle.targetImageUrl;
+    } else {
+      const imagePrompt = resolvePuzzleImagePrompt(puzzle, orderedSelections);
+      if (!imagePrompt) throw imageUnavailable();
+      const [cache] = await tx.select().from(imageCache)
+        .where(and(eq(imageCache.puzzleId, puzzle.id), eq(imageCache.comboKey, imagePrompt.comboKey)))
+        .for("update");
+      const storedUrl = readyImage(cache);
+      if (!cache || !storedUrl || (correct && storedUrl !== puzzle.targetImageUrl)) {
+        throw imageUnavailable();
+      }
+      imageUrl = storedUrl;
+      cacheId = cache.id;
     }
 
-    const imagePrompt = resolvePuzzleImagePrompt(puzzle, orderedSelections);
-    if (!imagePrompt) throw imageGenerationFailed();
-    const { cache, isNewGeneration } = await getOrCreateImageCache(tx, puzzle.id, imagePrompt.comboKey);
-    if (cache.imageUrl !== null) {
-      const result = await recordAttempt(tx, submission, orderedSelections, slots, cache.imageUrl, now);
-      await countImageUse(tx, cache.id);
-      return result;
-    }
-
-    if (isNewGeneration) await reserveGeneration(tx, headers, now);
-    await tx.insert(pendingCooks).values({
-      sessionId: session.id,
-      clientSubmissionId: input.submissionId,
-      selections: orderedSelections,
-      cacheId: cache.id,
-      generationId: cache.generationId,
-      submittedAt: now,
-    });
-    return pendingResponse(puzzle.id, input.submissionId);
+    if (active) await failPending(tx, active.pending.id);
+    const attempt = await recordAttempt(tx, submission, orderedSelections, slots, imageUrl, now);
+    if (cacheId) await countImageUse(tx, cacheId);
+    return attempt;
   });
+  // Commit a legacy submission's failure before reporting it to the client.
+  if (result instanceof GameError) throw result;
+  return result;
 }
 
 export async function getCookStatus(
@@ -405,26 +410,20 @@ export async function getCookStatus(
   sessionToken: string,
   puzzleId: string,
   submissionId: string,
-): Promise<CookResponse> {
+): Promise<CookResult> {
   const tokenHash = hashSessionToken(sessionToken);
-  const inspect = () => database.transaction(async (tx) => {
+  const result = await database.transaction(async (tx) => {
     const [session] = await tx.select().from(gameSessions)
       .where(sessionFilter(puzzleId, tokenHash)).for("update");
     const puzzle = session && await tx.query.dailyPuzzles.findFirst({
       where: eq(dailyPuzzles.id, puzzleId),
     });
     const cook = puzzle && await findSubmission(tx, { puzzle, session, submissionId });
-    if (!puzzle || !cook) {
+    if (!cook) {
       throw new GameError("SUBMISSION_NOT_FOUND", "제출을 찾을 수 없습니다.");
     }
-    return { puzzle, cook };
+    return cook;
   });
-
-  const { puzzle, cook } = await inspect();
-  if (!("cacheId" in cook)) return cook;
-
-  if (puzzle.imageMode === PRECOMPUTED_IMAGE_MODE) throw imageGenerationFailed();
-  await advanceGeneration(database, { id: cook.cacheId, generationId: cook.generationId }, puzzle, cook.selections);
-  const latest = await inspect();
-  return "cacheId" in latest.cook ? pendingResponse(puzzleId, submissionId) : latest.cook;
+  if (result instanceof GameError) throw result;
+  return result;
 }

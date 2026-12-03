@@ -62,8 +62,6 @@ export type PendingCook = {
   submissionId: string;
 };
 
-export type CookResponse = CookResult | PendingCook;
-
 export type DailyPuzzle = {
   id: string;
   date: string;

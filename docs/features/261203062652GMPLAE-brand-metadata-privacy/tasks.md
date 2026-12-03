@@ -23,22 +23,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: foodle
 - **브랜치**: `feat/261203062652GMPLAE-brand-metadata-privacy`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: docs/features/261203062652GMPLAE-brand-metadata-privacy/artifacts/feature-review.json
+- **Feature 리뷰 Decision**: 결정: changes_requested. 구형 202 응답 복구, 완료 통계 방침, 원문 대조와 조리 대기 문구를 보완했다.
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: 76dbefb1ae0909aa72854e9d21d054540d0e083b
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: 366de3dcc79cb293931dd7c91b0e7ccd786ec06a
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -77,6 +77,77 @@
 
 ---
 
+- [DONE][PRD-FR-006] T-261203062652GMPLAE-brand-metadata-privacy-01 탭 아이콘과 공유 메타데이터 및 음식 사진 표시
+  - Date: 2026-12-03
+  - Acceptance:
+    - favicon, 공개 SEO·공유 카드 및 음식 사진 1:1 표시를 확인한다.
+  - Checklist:
+    - [x] 시안 에셋 적용과 공개 HTTP 검증 및 UI 기초 검증 실행
+  - Docs:
+    - docs:prd/foodle-prd.md
+    - docs:designs/design-system.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-FR-005] T-261203062652GMPLAE-brand-metadata-privacy-02 구형 실시간 조리 이미지 생성과 IP 한도 정리
+  - Date: 2026-12-03
+  - Acceptance:
+    - 조리는 검증된 저장 이미지와 이미 완료한 응답을 반환하고 미준비 상태에서 시도를 차감하거나 공급자를 호출하지 않는다.
+  - Checklist:
+    - [x] 런타임·DB·UI·테스트에서 구형 생성 제한을 정리하고 데이터 호환 통합 검증 실행
+  - Docs:
+    - docs:prd/foodle-prd.md
+    - docs:prd/architecture-overview.md
+    - docs:prd/runtime-contract.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-FR-011] T-261203062652GMPLAE-brand-metadata-privacy-03 전체 개인정보처리방침을 공통 정보 모달에 표시
+  - Date: 2026-12-03
+  - Acceptance:
+    - 원문 전체 분량과 1~6번 구조를 유지하며 실제 처리, 종료 기준, 연락처와 요청 절차를 표시한다.
+  - Checklist:
+    - [x] 기존 Dialog에 방침을 적용하고 접근성, 운영·개인정보 문서 동기화를 확인한다.
+  - Docs:
+    - docs:prd/foodle-prd.md
+    - docs:prd/runtime-contract.md
+    - docs:designs/design-system.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-FR-011] T-261203062652GMPLAE-brand-metadata-privacy-04 공개 개인정보처리방침의 이미지 제공 안내 정리
+  - Date: 2026-12-03
+  - Acceptance:
+    - 공개 방침 5번에서 Coolify를 제외하고 leesfield 이미지 제공과 요청 정보 문구를 사용자 승인 문장으로 표시한다.
+  - Checklist:
+    - [x] 공통 정보 모달과 변경 대조 기록을 확인한다.
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-FR-011] T-261203062652GMPLAE-brand-metadata-privacy-05 공개 방침의 접속 정보 안내 통합
+  - Date: 2026-12-03
+  - Acceptance:
+    - 공개 방침 5번에서 leesfield 항목을 제거하고 접속과 이미지 요청의 통신 정보는 1번에서 한 번만 안내한다.
+  - Checklist:
+    - [x] 공통 정보 모달에 합의 문구와 인프라 안내를 확인한다.
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Repository Knowledge (완료 비차단)
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -89,9 +160,10 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+  - 2026-12-03 사용자 A로 최종 개인정보처리방침 문구를 포함한 구현 결과 전체를 승인했다. 로컬 main 병합 승인은 별도 단계에서 받는다.
 
 ### 테스트 실행 기록
 
@@ -100,6 +172,17 @@
 
 | 명령어                   | 마지막 실행(로컬, YYYY-MM-DD) | 결과               |
 | ------------------------ | ----------------------------- | ------------------ |
-| `{실행한 테스트 명령어}` | `-`                           | `{PASS/FAIL 요약}` |
+| 브랜드·이미지 단위/HTTP·브라우저 검증 | 2026-12-03 | 단위 227개, 실제 Next HTTP 40개, 타입 검사, 320px 도감 가로·세로 원본 contain 및 126×126 프레임 PASS |
+| 저장 이미지 라우트·마이그레이션·롤백 검증 | 2026-12-03 | 단위 227건, PostgreSQL 통합 106건(실제 Next HTTP 30건), 타입 검사, Compose 확인, 구형 앱 롤백 후 조리 응답·순위 재조회 PASS |
+| 개인정보처리방침 브라우저·기록 삭제 검증 | 2026-12-03 | 320×568과 데스크톱 모달, 6개 섹션, 400일 쿠키, 문의 링크, 스크롤·Escape·초점 복귀 및 일회용 DB의 범위 제한 삭제와 롤백 PASS |
+| `pnpm test` | 2026-12-03 | PASS, 228건 |
+| `pnpm test:integration` | 2026-12-03 | PASS, PostgreSQL 106건 및 실제 Next HTTP 30건 |
+| `pnpm build`, `pnpm exec tsc --noEmit` | 2026-12-03 | PASS |
+| `npx lee-spec-kit docs-audit --enforce`, `git diff --check` | 2026-12-03 | PASS |
+| 구형 202 응답과 현재 브라우저 혼합 버전 검증 | 2026-12-03 | 3회 유지, 선택과 제출 ID 보존, 동일 ID 상태 조회 한 번으로 1회 성공 복구 PASS |
+| 개인정보처리방침 5번과 음식 원본 확인 | 2026-12-03 | 단위 228건 및 빌드 PASS. 390px 브라우저에서 승인 문장 1개와 Coolify 미표시 및 가로·정사각형 원본 contain 확인 |
+| 접속 정보 안내 후속 브라우저 검증 | 2026-12-03 | 단위 228건 및 빌드 PASS. 모달 1번의 승인 문장과 IP 언급 1회, 5번의 Cloudflare·Gmail 및 제품명 정리 확인 |
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.
+
+<!-- lee-spec-kit:workflow-sync sha256:7910247418aebbde0a6e5c4b6db659d175d91beda63753e05cb0b6e7abc08ec2 -->

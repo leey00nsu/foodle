@@ -179,20 +179,6 @@ export const imageCache = pgTable(
   ],
 );
 
-export const generationLimitBuckets = pgTable(
-  "generation_limit_buckets",
-  {
-    scope: text("scope").$type<"ip-minute" | "ip-day" | "global-day">().notNull(),
-    bucketKey: text("bucket_key").notNull(),
-    windowStart: timestamp("window_start", { withTimezone: true }).notNull(),
-    count: integer("count").notNull(),
-  },
-  (table) => [
-    primaryKey({ columns: [table.scope, table.bucketKey, table.windowStart] }),
-    check("generation_limit_bucket_count_check", sql`${table.count} > 0`),
-  ],
-);
-
 export const pendingCooks = pgTable(
   "pending_cooks",
   {

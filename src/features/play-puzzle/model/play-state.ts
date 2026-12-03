@@ -1,5 +1,5 @@
 import type {
-  CookResponse,
+  CookResult,
   CookSelection,
   DailyPuzzle,
   PuzzleProgress,
@@ -18,12 +18,10 @@ export type Draft = {
 
 type CookRequest = {
   method: "POST" | "GET";
-  delay: number;
 };
 
 export type CookFailure =
-  | { kind: "generation"; message: string; retryWithSelections: boolean }
-  | { kind: "rate-limit"; message: string; retryAt?: number }
+  | { kind: "image-unavailable"; message: string; retryWithSelections: boolean }
   | { kind: "uncertain" | "request"; message: string };
 
 export type PlaySession = Draft & {
@@ -33,7 +31,6 @@ export type PlaySession = Draft & {
   error?: CookFailure;
 };
 
-export const POLL_INTERVAL = 2_000;
 const INGREDIENT_SELECTION_COUNT = 3;
 const RECOVERY_ID = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i;
 
@@ -132,7 +129,7 @@ export function restorePlay(today: TodayPuzzle, draft: Draft): PlaySession {
     progress,
     selections: withLockedSelections(puzzle, progress, draft.selections),
     recovery,
-    request: recovery ? { method: "GET", delay: 0 } : undefined,
+    request: recovery ? { method: "GET" } : undefined,
   };
 }
 
@@ -157,7 +154,7 @@ export function startCook(puzzle: DailyPuzzle, session: PlaySession, submissionI
   return {
     ...session,
     recovery: { submissionId, selections },
-    request: { method: "POST", delay: 0 },
+    request: { method: "POST" },
     error: undefined,
   };
 }
@@ -168,12 +165,12 @@ export function dismissAttemptResult(session: PlaySession): PlaySession {
 
 export function retryStatus(session: PlaySession): PlaySession {
   if (!session.recovery || session.request) return session;
-  return { ...session, request: { method: "GET", delay: 0 }, error: undefined };
+  return { ...session, request: { method: "GET" }, error: undefined };
 }
 
 export function retryMissingSubmission(session: PlaySession): PlaySession | undefined {
   if (session.request?.method !== "GET" || !session.recovery?.selections) return;
-  return { ...session, request: { method: "POST", delay: 0 }, error: undefined };
+  return { ...session, request: { method: "POST" }, error: undefined };
 }
 
 export function applyCookError(session: PlaySession, error: CookFailure): PlaySession {
@@ -188,21 +185,28 @@ export function applyCookError(session: PlaySession, error: CookFailure): PlaySe
   };
 }
 
+export function isCookResult(value: unknown): value is CookResult {
+  if (typeof value !== "object" || value === null) return false;
+  const result = value as Partial<CookResult>;
+  return typeof result.puzzleId === "string"
+    && typeof result.submissionId === "string"
+    && Number.isInteger(result.attemptNumber)
+    && Number.isInteger(result.remainingAttempts)
+    && typeof result.completed === "boolean"
+    && typeof result.success === "boolean"
+    && (result.stars === null || Number.isInteger(result.stars))
+    && Array.isArray(result.slots)
+    && result.slots.every((slot) => slot != null && typeof slot.slotId === "string"
+      && typeof slot.optionId === "string" && typeof slot.correct === "boolean");
+}
+
 export function applyCookResponse(
   puzzle: DailyPuzzle,
   session: PlaySession,
-  response: CookResponse,
+  response: CookResult,
 ): PlaySession {
   if (!session.request || !session.recovery || session.progress.completed || response.puzzleId !== puzzle.id
     || response.submissionId !== session.recovery.submissionId) return session;
-
-  if ("status" in response) {
-    return {
-      ...session,
-      progress: { ...session.progress, pending: response },
-      request: { method: "GET", delay: POLL_INTERVAL },
-    };
-  }
 
   if (response.attemptNumber <= session.progress.attemptsUsed) return session;
 

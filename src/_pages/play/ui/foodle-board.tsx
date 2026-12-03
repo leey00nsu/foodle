@@ -88,7 +88,7 @@ function StartScreen({ puzzle, start, startButton, help }: {
             "m-0 rounded-[.8rem] bg-[#fff9ed] p-[.48rem] [box-shadow:.3rem_.45rem_1.1rem_#4b241e70] [transform:rotate(12deg)]",
             "[@media(max-width:520px)]:rounded-[.58rem] [@media(max-width:520px)]:p-[.28rem]",
           )}>
-            <DishImage key={puzzle.targetImageUrl} className="aspect-square rounded-[.41rem]" src={puzzle.targetImageUrl} alt="오늘의 목표 요리" priority />
+            <DishImage key={puzzle.targetImageUrl} className="rounded-[.41rem]" src={puzzle.targetImageUrl} alt="오늘의 목표 요리" priority />
           </figure>
         </Reveal>
         <Reveal className="absolute inset-x-[8%] bottom-4 z-3 text-center" order={4}>
@@ -379,7 +379,7 @@ function DishPolaroid({ imageUrl, latest }: { imageUrl?: string | null; latest?:
   return (
     <figure className="relative m-0 rounded-[clamp(.72rem,2.5vw,1.35rem)] border-2 border-[#fffdf7] bg-[#fff8ed] p-[clamp(.3rem,1.15vw,.68rem)] [box-shadow:0_.17rem_#e9c6ae,0_.31rem_.6rem_#71401c24]">
       <figcaption className={cn(
-        "absolute -top-[.43rem] left-1/2 z-1 flex w-max max-w-[calc(100%-.6rem)] -translate-x-1/2 items-center justify-center gap-[clamp(.18rem,.7vw,.36rem)] rounded-[.78rem] border px-[clamp(.33rem,1.4vw,.8rem)] py-[.37rem]",
+        "mx-auto mb-[.36rem] flex w-fit max-w-full items-center justify-center gap-[clamp(.18rem,.7vw,.36rem)] rounded-[.78rem] border px-[clamp(.33rem,1.4vw,.8rem)] py-[.37rem]",
         "text-center text-[clamp(.66rem,2.7vw,1.05rem)]/[1.17] font-[850] text-[#522b20] [box-shadow:0_2px_4px_#57291f2f,inset_0_1px_#fff] [&>svg]:size-[1.13em] [&>svg]:flex-none",
         latest
           ? "border-[#ead3bf] bg-[linear-gradient(#fffaf5,#f8eadc)] [&>svg]:text-[#744335]"
@@ -392,7 +392,7 @@ function DishPolaroid({ imageUrl, latest }: { imageUrl?: string | null; latest?:
         )}
       </figcaption>
       <DishImage
-        className="aspect-[1.42] rounded-[clamp(.46rem,1.75vw,.9rem)]"
+        className="rounded-[clamp(.46rem,1.75vw,.9rem)]"
         key={latest?.submissionId ?? imageUrl}
         src={imageUrl}
         alt={latest ? latest.attemptNumber + "번째 시도에서 만든 요리" : "오늘의 목표 요리"}
@@ -413,7 +413,7 @@ function GameBoard({ puzzle, play }: { puzzle: DailyPuzzle; play: Play }) {
   const ingredientMode = Boolean(puzzle.ingredients);
   const selectionCount = requiredSelectionCount(puzzle);
   const pickerReveals = ingredientMode ? 1 : puzzle.slots.length;
-  const { session, retryBlocked, choose, chooseIngredients, submit, recheck, dismissResult } = play;
+  const { session, choose, chooseIngredients, submit, recheck, dismissResult } = play;
   const { selections, progress, recovery, request, error, attemptResultId } = session;
   const [manualHelp, setManualHelp] = useState(false);
   const [dismissedFailure, setDismissedFailure] = useState<CookFailure>();
@@ -426,7 +426,7 @@ function GameBoard({ puzzle, play }: { puzzle: DailyPuzzle; play: Play }) {
   const latest = progress.attempts.at(-1);
   const attemptResultOpen = Boolean(attemptResultId && latest?.submissionId === attemptResultId);
   const failureOpen = Boolean(error && error !== dismissedFailure);
-  const errorAction = error?.kind === "generation" && error.retryWithSelections && selections.length === selectionCount ? { label: "다시 시도하기", run: submit }
+  const errorAction = error?.kind === "image-unavailable" && error.retryWithSelections && selections.length === selectionCount ? { label: "다시 시도하기", run: submit }
     : error?.kind === "uncertain" ? { label: "같은 제출 다시 확인", run: recheck } : undefined;
 
   const focusOnEntry = useEffectEvent(() => {
@@ -474,7 +474,7 @@ function GameBoard({ puzzle, play }: { puzzle: DailyPuzzle; play: Play }) {
             <DishPolaroid imageUrl={puzzle.targetImageUrl} />
             {latest && (
               <>
-                <span className="pointer-events-none absolute top-1/2 left-1/2 z-2 grid aspect-square w-[clamp(1.75rem,5.6vw,3rem)] -translate-1/2 place-items-center rounded-[50%] border border-[#fffdf5] bg-[linear-gradient(#fffaf3,#f6e2cb)] text-[#763e2d] [box-shadow:0_.15rem_.38rem_#5c2e1940]" aria-hidden="true">
+                <span className="pointer-events-none absolute top-1/2 left-1/2 z-2 grid aspect-square w-[clamp(1.4rem,5vw,2.6rem)] -translate-1/2 place-items-center rounded-[50%] border border-[#fffdf5] bg-[linear-gradient(#fffaf3,#f6e2cb)] text-[#763e2d] [box-shadow:0_.15rem_.38rem_#5c2e1940]" aria-hidden="true">
                   <ArrowSwapHorizontal className="h-auto w-[62%]" weight="Filled" />
                 </span>
                 <DishPolaroid imageUrl={latest.imageUrl} latest={latest} />
@@ -501,7 +501,7 @@ function GameBoard({ puzzle, play }: { puzzle: DailyPuzzle; play: Play }) {
             <FoodleButton ref={cookButton} appearance="cocoa" size="large" className={playActionButtonClassName} onClick={recheck}><RotateRight weight="Filled" aria-hidden="true" /> 같은 제출 다시 확인</FoodleButton>
           ) : (
             <>
-              <FoodleButton ref={cookButton} appearance="cocoa" size="large" className={playActionButtonClassName} disabled={Boolean(request || recovery) || retryBlocked || selections.length !== selectionCount}
+              <FoodleButton ref={cookButton} appearance="cocoa" size="large" className={playActionButtonClassName} disabled={Boolean(request || recovery) || selections.length !== selectionCount}
                 aria-busy={Boolean(request) || undefined} onClick={submit}>
                 {request ? <Spinner /> : <ChefHat weight="Filled" aria-hidden="true" />} 요리하기
               </FoodleButton>

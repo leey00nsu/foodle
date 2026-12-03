@@ -120,7 +120,7 @@ export function AttemptHistory({ puzzle, attempts, onCompare }: {
                   onClick={(event) => onCompare(attempt, event.currentTarget)}
                 >
                   <span className="block w-18 flex-none">
-                    <DishImage className="aspect-[1.55] rounded-[.4rem]" emptyClassName="text-[0px]" src={attempt.imageUrl} alt="" />
+                    <DishImage className="rounded-[.4rem]" emptyClassName="text-[0px]" src={attempt.imageUrl} alt="" />
                   </span>
                   <span className="flex-none rounded-[999px] bg-[#65352a] px-[.4rem] py-[.12rem] text-[.7rem] font-extrabold text-[#fff8ed]">{attempt.attemptNumber}회차</span>
                   <span id={"marks-" + attempt.submissionId}><Marks attempt={attempt} puzzle={puzzle} /></span>

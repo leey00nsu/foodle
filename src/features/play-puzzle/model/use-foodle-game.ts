@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import type { CookResponse, CookResult, DailyPuzzle, TodayPuzzle, TodayPuzzleResponse } from "@/entities/puzzle";
+import type { CookResult, DailyPuzzle, TodayPuzzle, TodayPuzzleResponse } from "@/entities/puzzle";
 import { msUntilNextKstDay, toKstDate } from "@/shared/lib/kst-date";
 import {
   applyCookError,
   applyCookResponse,
   chooseIngredients,
   dismissAttemptResult,
+  isCookResult,
   parseDraft,
   restorePlay,
   retryMissingSubmission,
@@ -52,15 +53,9 @@ function draftKey(puzzle: DailyPuzzle) {
 }
 
 class RequestError extends Error {
-  constructor(readonly code?: string, readonly reloadToday = false, readonly retryAfter?: number) {
+  constructor(readonly code?: string, readonly reloadToday = false) {
     super(code);
   }
-}
-
-function generationLimitMessage(seconds?: number) {
-  const wait = !seconds ? "잠시" : seconds < 60 ? seconds + "초"
-    : seconds < 3600 ? Math.ceil(seconds / 60) + "분" : Math.ceil(seconds / 3600) + "시간";
-  return "새 요리 이미지 생성 한도에 도달했어요. 기회는 그대로예요. " + wait + " 뒤에 다시 요리해 주세요.";
 }
 
 async function requestJson<T>(path: string, { signal, ...options }: RequestInit): Promise<T> {
@@ -74,11 +69,9 @@ async function requestJson<T>(path: string, { signal, ...options }: RequestInit)
     const response = await fetch(path, { cache: "no-store", ...options, signal: controller.signal });
     const payload = await response.json();
     if (!response.ok) {
-      const retryAfter = Number(response.headers.get("Retry-After"));
       throw new RequestError(
         payload?.error?.code,
         payload?.error?.reloadToday === true,
-        Number.isSafeInteger(retryAfter) && retryAfter > 0 ? retryAfter : undefined,
       );
     }
     return payload;
@@ -214,9 +207,6 @@ export function usePlaySession(
   const { date, signal } = source ?? {};
   const { progress, recovery, request, selections } = session ?? {};
   const attemptsUsed = progress?.attemptsUsed;
-  const retryAt = session?.error?.kind === "rate-limit" ? session.error.retryAt : undefined;
-  const [elapsedRetryAt, setElapsedRetryAt] = useState<number>();
-  const retryBlocked = retryAt !== undefined && retryAt !== elapsedRetryAt;
 
   const updateSession = useCallback((source: AvailableScreen, update: (current: PlaySession) => PlaySession) => {
     setRestored((current) => {
@@ -225,12 +215,6 @@ export function usePlaySession(
       return session === current.session ? current : { ...current, session };
     });
   }, []);
-
-  useEffect(() => {
-    if (retryAt === undefined) return;
-    const timer = setTimeout(() => setElapsedRetryAt(retryAt), Math.max(0, retryAt - Date.now()));
-    return () => clearTimeout(timer);
-  }, [retryAt]);
 
   useEffect(() => {
     if (puzzle && selections && date && signal && checkDay(date, signal)) saveDraft(puzzle, { selections, recovery });
@@ -259,8 +243,8 @@ export function usePlaySession(
         ? { ...current, reconcilingSubmissionId: submissionId } : current);
       reloadToday();
     }
-    function recordCompletion(response: CookResponse) {
-      if ("status" in response || !response.completed || response.puzzleId !== puzzle.id
+    function recordCompletion(response: unknown) {
+      if (!isCookResult(response) || !response.completed || response.puzzleId !== puzzle.id
         || response.submissionId !== submissionId
         || response.attemptNumber <= settledAttempts) return;
       onCompleted(puzzle, response);
@@ -271,20 +255,25 @@ export function usePlaySession(
 
       try {
         const response = request.method === "POST"
-          ? await requestJson<CookResponse>(COOK_URL, {
+          ? await requestJson<unknown>(COOK_URL, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ puzzleId: puzzle.id, submissionId, selections: recovery.selections }),
             signal: controller.signal,
           })
-          : await requestJson<CookResponse>(
+          : await requestJson<unknown>(
             COOK_URL + "/" + encodeURIComponent(submissionId) + "?puzzleId=" + encodeURIComponent(puzzle.id),
             { signal: controller.signal },
           );
 
+        // A tab open during a rollback may still receive a legacy 202 pending body.
+        if (!isCookResult(response)) {
+          if (isCurrent()) changeSession(uncertain);
+          return;
+        }
         recordCompletion(response);
         if (!isCurrent()) return;
-        if (!("status" in response) && response.puzzleId === puzzle.id
+        if (response.puzzleId === puzzle.id
           && response.submissionId === submissionId && response.attemptNumber > settledAttempts + 1) {
           reconcileToday();
           return;
@@ -297,7 +286,7 @@ export function usePlaySession(
         if (toKstDate(new Date()) !== date) {
           // The completed result may already be committed when the day rollover aborts this request.
           try {
-            recordCompletion(await requestJson<CookResponse>(
+            recordCompletion(await requestJson<unknown>(
               COOK_URL + "/" + encodeURIComponent(submissionId) + "?puzzleId=" + encodeURIComponent(puzzle.id), {},
             ));
           } catch {
@@ -329,18 +318,11 @@ export function usePlaySession(
 
           if (code === "IMAGE_GENERATION_FAILED") {
             const retryWithSelections = Boolean(current.recovery?.selections?.length);
-            const summary = "요리 이미지를 만들지 못했어요. 시도 횟수는 차감되지 않았어요.";
+            const summary = "준비된 요리 이미지가 없어요. 남은 시도 횟수는 그대로예요.";
             return applyCookError(current, {
-              kind: "generation",
+              kind: "image-unavailable",
               message: retryWithSelections ? summary : summary + " 재료를 다시 골라 주세요.",
               retryWithSelections,
-            });
-          }
-          if (code === "GENERATION_RATE_LIMITED") {
-            return applyCookError(current, {
-              kind: "rate-limit",
-              message: generationLimitMessage(error.retryAfter),
-              retryAt: error.retryAfter ? Date.now() + error.retryAfter * 1000 : undefined,
             });
           }
           const message = code ? FINAL_COOK_ERRORS[code] : undefined;
@@ -349,7 +331,7 @@ export function usePlaySession(
       }
     }
 
-    const timer = setTimeout(() => void cook(), request.delay);
+    const timer = setTimeout(() => void cook(), 0);
     return () => {
       controller.abort();
       clearTimeout(timer);
@@ -371,7 +353,7 @@ export function usePlaySession(
   }
 
   function submit() {
-    if (retryBlocked || !checkDay(activeDate, activeSignal)) return;
+    if (!checkDay(activeDate, activeSignal)) return;
     const submissionId = window.crypto.randomUUID();
     setSession((current) => startCook(activePuzzle, current, submissionId));
   }
@@ -386,7 +368,6 @@ export function usePlaySession(
   return {
     session,
     newCompletionId,
-    retryBlocked,
     choose,
     chooseIngredients: (ids: string[]) => setSession((current) => chooseIngredients(activePuzzle, current, ids)),
     submit,

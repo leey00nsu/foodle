@@ -208,9 +208,21 @@ afterAll(async () => {
   }
 });
 
+async function storePlayImage(puzzleId: string, keyParts: unknown[]) {
+  const comboKey = createHash("sha256").update(JSON.stringify(keyParts)).digest("hex");
+  const id = randomUUID();
+  const imageUrl = `https://${fakeAssetHost}/generated/${id}.png`;
+  await testDb.pool.query(`
+    insert into image_cache (puzzle_id, combo_key, generation_id, status, image_url,
+      provider_request_id, deadline_at, next_check_at)
+    values ($1, $2, $3, 'ready', $4, $5, now(), now())
+  `, [puzzleId, comboKey, id, imageUrl, `stored-${id}`]);
+  return { comboKey, imageUrl };
+}
+
 beforeEach(async () => {
   await testDb.pool.query(`
-    truncate daily_puzzle_authoring, daily_puzzles, generation_limit_buckets, ingredient_icon_cache cascade
+    truncate daily_puzzle_authoring, daily_puzzles, ingredient_icon_cache cascade
   `);
   sourceCatalog.splice(0, sourceCatalog.length, authoredSource);
   staticSourceCatalog.length = 0;
@@ -991,40 +1003,26 @@ describe("daily puzzle authoring with local providers and PostgreSQL", () => {
     for (const attempt of [1, 2, 3]) {
       const chosen = distractors.slice((attempt - 1) * 3, attempt * 3);
       const submissionId = randomUUID();
-      expect((await submit(chosen, owner, submissionId)).status).toBe(202);
-      const peerId = randomUUID();
-      if (attempt === 1) expect((await submit([...chosen].reverse(), other, peerId)).status).toBe(202);
-      expect((await status(submissionId)).status).toBe(202);
-      const key = JSON.stringify([...chosen].sort());
-      const comboKey = createHash("sha256").update(JSON.stringify([COMBINATION_PROMPT_VERSION, key])).digest("hex");
-      const start = provider.starts[beforePlay.starts + attempt - 1];
-      expect(start.body).toEqual({
-        ...provider.starts[previousStarts].body as object,
-        dynamicParams: { ...DEFAULT_IMAGE_OUTPUT, seed: job.generation_seed, randomize_seed: false,
-          enhance: "Off", prompt: prompts[key] },
-      });
-      const playJob = provider.jobs.get(start.key)!;
-      const imageUrl = imageUrlFor(playJob);
-      playJob.status = "completed";
-      playJob.result = { images: [{ url: imageUrl }] };
-      await testDb.pool.query("update image_cache set next_check_at = now() - interval '1 second' where generation_id = $1", [start.key]);
-      const result = await status(submissionId);
+      const { comboKey, imageUrl } = await storePlayImage(draft.id, [
+        COMBINATION_PROMPT_VERSION, JSON.stringify([...chosen].sort()),
+      ]);
+      const result = await submit(chosen, owner, submissionId);
       expect(result.status).toBe(200);
       const resultBody = await result.json();
       expect(resultBody).toMatchObject({
         imageUrl, success: false, attemptNumber: attempt, remainingAttempts: 3 - attempt, completed: attempt === 3,
       });
       assertPrivate(resultBody);
+      await expect((await status(submissionId)).json()).resolves.toEqual(resultBody);
       if (attempt === 1) {
-        expect((await status(peerId, other)).status).toBe(200);
-        const cached = await submit([...chosen].reverse(), "combination-cache-hit");
-        expect(cached.status).toBe(200);
-        await expect(cached.json()).resolves.toMatchObject({ imageUrl, attemptNumber: 1 });
+        const peer = await submit([...chosen].reverse(), other);
+        expect(peer.status).toBe(200);
+        await expect(peer.json()).resolves.toMatchObject({ imageUrl, attemptNumber: 1 });
       }
       const cache = await testDb.pool.query(
         "select image_url, use_count from image_cache where puzzle_id = $1 and combo_key = $2", [draft.id, comboKey],
       );
-      expect(cache.rows).toEqual([{ image_url: imageUrl, use_count: attempt === 1 ? 3 : 1 }]);
+      expect(cache.rows).toEqual([{ image_url: imageUrl, use_count: attempt === 1 ? 2 : 1 }]);
     }
     expect((await submit(firstWrong)).status).toBe(409);
     const completed = await getTodayPuzzle(testDb.db, owner, midnight);
@@ -1037,7 +1035,7 @@ describe("daily puzzle authoring with local providers and PostgreSQL", () => {
     assertPrivate(await archive.json());
     expect(unexpectedProviderOrigins).toEqual([]);
     expect(requests).toHaveLength(beforePlay.requests);
-    expect(provider.starts).toHaveLength(beforePlay.starts + 3);
+    expect(provider.starts).toHaveLength(beforePlay.starts);
     expect(provider.catalogQueries).toHaveLength(beforePlay.catalog);
   });
 
@@ -1203,45 +1201,20 @@ describe("daily puzzle authoring with local providers and PostgreSQL", () => {
 
     const submissionId = randomUUID();
     const cook = { puzzleId: draft.id, submissionId, selections: [...alternateSelections].reverse() };
-    const pending = await submitCook(testDb.db, "session", cook, boundary);
-    expect(pending).toEqual({ status: "pending", puzzleId: draft.id, submissionId });
-    provider.nextStart("retry");
-    await expect(getCookStatus(testDb.db, "session", draft.id, submissionId)).resolves.toEqual(pending);
-    const expectedComboKey = createHash("sha256")
-      .update(JSON.stringify(["food-tags-v2", orderedChoiceIds, basePromptEn])).digest("hex");
-    const { rows: [cached] } = await testDb.pool.query(
-      "select combo_key, generation_id, start_body from image_cache where puzzle_id = $1", [draft.id],
-    );
-    expect(cached.combo_key).toBe(expectedComboKey);
-    const expectedPlayBody = {
-      ...targetBody,
-      dynamicParams: {
-        ...targetBody.dynamicParams,
-        prompt: `${authoredAnswerPrompt.replace("red gochujang sauce", "dark soy sauce")}, ${basePromptEn}`,
-      },
-    };
-    expect(provider.starts.at(-1)).toEqual({
-      key: cached.generation_id, serialized: cached.start_body, body: expectedPlayBody,
-    });
-    await testDb.pool.query("update image_cache set next_check_at = now() - interval '1 second' where puzzle_id = $1", [draft.id]);
-    await expect(getCookStatus(testDb.db, "session", draft.id, submissionId)).resolves.toEqual(pending);
-    expect(provider.starts.at(-1)).toEqual(provider.starts.at(-2));
-    expect(provider.catalogQueries.slice(catalogCount)).toEqual([`?type=image&q=${DEFAULT_LEESFIELD_MODEL}`]);
-    const pinnedSchemaPath = `/api/external/models/${viggleModelId}/schema`;
-    expect(provider.schemaCalls.slice(schemaCount)).toEqual([pinnedSchemaPath, pinnedSchemaPath]);
-    const playJob = provider.jobs.get(cached.generation_id)!;
-    const playImageUrl = imageUrlFor(playJob);
-    playJob.status = "completed";
-    playJob.result = { images: [{ url: playImageUrl }] };
-    await testDb.pool.query("update image_cache set next_check_at = now() - interval '1 second' where puzzle_id = $1", [draft.id]);
-    const scored = await getCookStatus(testDb.db, "session", draft.id, submissionId);
-    expect(scored).toMatchObject({ imageUrl: playImageUrl, success: false, attemptNumber: 1 });
+    const calls = [provider.catalogQueries.length, provider.schemaCalls.length, provider.starts.length, provider.polls.length];
+    await expect(submitCook(testDb.db, "session", cook, boundary))
+      .rejects.toMatchObject({ code: "IMAGE_GENERATION_FAILED" });
+    const { imageUrl } = await storePlayImage(draft.id, ["food-tags-v2", orderedChoiceIds, basePromptEn]);
+    const scored = await submitCook(testDb.db, "session", cook, boundary);
+    expect(scored).toMatchObject({ imageUrl, success: false, attemptNumber: 1 });
+    await expect(getCookStatus(testDb.db, "session", draft.id, submissionId)).resolves.toEqual(scored);
     expect(JSON.stringify(scored)).not.toContain(basePromptEn);
     expect(JSON.stringify(scored)).not.toContain(viggleModelId);
     await expect(submitCook(testDb.db, "another-session", {
       ...cook, submissionId: randomUUID(),
-    }, boundary)).resolves.toMatchObject({ imageUrl: playImageUrl, attemptNumber: 1 });
-    expect(provider.starts).toHaveLength(startCount + 3);
+    }, boundary)).resolves.toMatchObject({ imageUrl, attemptNumber: 1 });
+    expect([provider.catalogQueries.length, provider.schemaCalls.length, provider.starts.length, provider.polls.length])
+      .toEqual(calls);
 
     expect(requests).toHaveLength(prior + 1);
     expect(await puzzleRows(date)).toHaveLength(1);
@@ -1316,37 +1289,25 @@ describe("daily puzzle authoring with local providers and PostgreSQL", () => {
     expect(provider.starts).toHaveLength(startCount + 1);
 
     const submissionId = randomUUID();
-    const shot = await submit([...wrong].reverse(), submissionId);
-    expect(shot.status).toBe(202);
-    expect((await status(submissionId)).status).toBe(202);
-    expect(provider.starts).toHaveLength(startCount + 2);
-    expect(provider.catalogQueries).toHaveLength(catalogCount + 1);
     const target = JSON.parse(provider.starts[startCount].serialized);
-    const play = JSON.parse(provider.starts[startCount + 1].serialized);
-    const { dynamicParams: { prompt: targetPrompt, ...targetParams }, ...targetShape } = target;
-    const { dynamicParams: { prompt: playPrompt, ...playParams }, ...playShape } = play;
-    expect(playShape).toEqual(targetShape);
-    expect(playShape.model).toBe(viggleModelId);
-    expect(playParams).toEqual(targetParams);
-    expect(targetParams).toMatchObject({ ...DEFAULT_IMAGE_OUTPUT, seed: draft.generation_seed });
-    expect(targetPrompt).toBe(`${authoredAnswerPrompt}, ${scene}`);
-    expect(playPrompt.split(", ")).toEqual([
-      recipe.optionPrompts[wrong[0].slotId][wrong[0].optionId],
-      ...targetPrompt.split(", ").slice(1),
-    ]);
-
-    const cache = await testDb.pool.query("select * from image_cache where puzzle_id = $1", [draft.id]);
-    expect(cache.rows).toHaveLength(1);
-    expect(cache.rows[0].combo_key).toBe(createHash("sha256").update(JSON.stringify([
+    expect(target.model).toBe(viggleModelId);
+    expect(target.dynamicParams).toMatchObject({
+      ...DEFAULT_IMAGE_OUTPUT, seed: draft.generation_seed, prompt: `${authoredAnswerPrompt}, ${scene}`,
+    });
+    const { imageUrl, comboKey } = await storePlayImage(draft.id, [
       "food-tags-v3", wrong.map(({ slotId, optionId }) => [slotId, optionId]), scene, fixedFoodTagsEn,
-    ])).digest("hex"));
-    const playJob = provider.jobs.get(cache.rows[0].generation_id)!;
-    const imageUrl = imageUrlFor(playJob);
-    playJob.status = "completed";
-    playJob.result = { images: [{ url: imageUrl }] };
-    await testDb.pool.query("update image_cache set next_check_at = now() - interval '1 second' where puzzle_id = $1", [draft.id]);
-    const first = await status(submissionId);
+    ]);
+    const puzzle = await testDb.db.query.dailyPuzzles.findFirst({ where: (table, { eq }) => eq(table.id, draft.id) });
+    expect(resolvePuzzleImagePrompt(puzzle!, wrong)).toEqual({
+      comboKey,
+      prompt: [recipe.optionPrompts[wrong[0].slotId][wrong[0].optionId],
+        ...target.dynamicParams.prompt.split(", ").slice(1)].join(", "),
+    });
+    const first = await submit([...wrong].reverse(), submissionId);
     expect(first.status).toBe(200);
+    const replay = await status(submissionId);
+    expect(replay.status).toBe(200);
+    expect(await replay.json()).toEqual(await first.clone().json());
     await expect(first.json()).resolves.toMatchObject({
       imageUrl, attemptNumber: 1, remainingAttempts: 2, completed: false,
       slots: wrong.map((selection, index) => ({ ...selection, correct: index !== 0 })),
@@ -1361,7 +1322,8 @@ describe("daily puzzle authoring with local providers and PostgreSQL", () => {
     const fourth = await submit(correct);
     expect(fourth.status).toBe(409);
     await expect(fourth.json()).resolves.toMatchObject({ error: { code: "GAME_COMPLETED" } });
-    expect(provider.starts).toHaveLength(startCount + 2);
+    expect(provider.starts).toHaveLength(startCount + 1);
+    expect(provider.catalogQueries).toHaveLength(catalogCount + 1);
     expect((await testDb.pool.query("select use_count from image_cache where puzzle_id = $1", [draft.id])).rows)
       .toEqual([{ use_count: 3 }]);
   });
@@ -1462,78 +1424,60 @@ describe("daily puzzle authoring with local providers and PostgreSQL", () => {
     const unknown = randomUUID();
     await invalid([{ slotId: unknown, optionId: unknown }, ...correct.slice(1)]);
 
-    const finish = async (submissionId: string, outcome: "completed" | "failed" = "completed") => {
-      expect((await status(submissionId)).status).toBe(202);
-      const { rows: [{ generation_id }] } = await testDb.pool.query(`
-        select generation_id from pending_cooks where client_submission_id = $1
-      `, [submissionId]);
-      const job = provider.jobs.get(generation_id)!;
-      job.status = outcome;
-      job.result = { images: [{ url: imageUrlFor(job) }] };
-      await testDb.pool.query(
-        "update image_cache set next_check_at = now() - interval '1 second' where generation_id = $1",
-        [generation_id],
-      );
-      return status(submissionId);
-    };
     const conflict = async (response: Response, code: string) => {
       expect(response.status).toBe(409);
       await expect(response.json()).resolves.toMatchObject({ error: { code } });
     };
+    const seedCombination = (selections: CookSelection[]) => storePlayImage(draft.id, [
+      "food-tags-v4", selections.map(({ slotId, optionId }) => [slotId, optionId]).sort(),
+      draft.base_prompt_en, draft.fixed_food_tags_en,
+    ]);
 
     const firstId = randomUUID();
-    const pending = await submit([...first].reverse(), firstId);
-    expect(pending.status).toBe(202);
-    expect((await submit(first, firstId)).status).toBe(202);
-    await conflict(await submit(second, firstId), "SUBMISSION_CONFLICT");
-    expect((await progress()).pending).toMatchObject({ submissionId: firstId });
-    const firstResponse = await finish(firstId);
+    const { imageUrl: firstUrl, comboKey } = await seedCombination(first);
+    const firstResponse = await submit([...first].reverse(), firstId);
     expect(firstResponse.status).toBe(200);
     const firstResult = await firstResponse.json();
-    expect(firstResult).toMatchObject({ attemptNumber: 1, remainingAttempts: 2, success: false });
+    expect(firstResult).toMatchObject({ imageUrl: firstUrl, attemptNumber: 1, remainingAttempts: 2, success: false });
     expect(firstResult.slots).toEqual(ingredients
       .filter(({ id }) => first.some(({ optionId }) => id === optionId))
       .map(({ id }) => ({ slotId: id, optionId: id, correct: id === correct[0].optionId })));
+    await expect((await status(firstId)).json()).resolves.toEqual(firstResult);
+    await conflict(await submit(second, firstId), "SUBMISSION_CONFLICT");
 
-    const target = JSON.parse(provider.starts[startCount].serialized);
     const sameRoleTags = firstRole.options
       .filter((option) => option.id === answer.slots[0].optionId || firstOptions.includes(option))
       .map(({ id }) => draft.option_prompts[firstRole.id][id]);
-    expect(JSON.parse(provider.starts[startCount + 1].serialized)).toEqual({
-      ...target,
-      dynamicParams: {
-        ...target.dynamicParams,
-        prompt: [...sameRoleTags, ...draft.fixed_food_tags_en, draft.base_prompt_en].join(", "),
-      },
+    const puzzle = await testDb.db.query.dailyPuzzles.findFirst({ where: (table, { eq }) => eq(table.id, draft.id) });
+    expect(resolvePuzzleImagePrompt(puzzle!, first)).toEqual({
+      comboKey, prompt: [...sameRoleTags, ...draft.fixed_food_tags_en, draft.base_prompt_en].join(", "),
     });
     const cached = await submit(first, randomUUID(), "foodle_session=pool-cache");
     expect(cached.status).toBe(200);
-    await expect(cached.json()).resolves.toMatchObject({ imageUrl: firstResult.imageUrl });
-    expect(provider.starts).toHaveLength(startCount + 2);
+    await expect(cached.json()).resolves.toMatchObject({ imageUrl: firstUrl });
 
     await invalid([correct[1], correct[2], second[2]], true);
     await invalid([correct[0], correct[1], first[1]], true);
-    const failedId = randomUUID();
-    expect((await submit(second, failedId)).status).toBe(202);
-    expect((await finish(failedId, "failed")).status).toBe(502);
-    expect((await submit([...second].reverse(), failedId)).status).toBe(502);
-    await conflict(await submit(third, failedId), "SUBMISSION_CONFLICT");
+    expect((await submit(second)).status).toBe(502);
     expect((await progress()).attempts).toEqual([firstResult]);
 
-    const secondId = randomUUID();
-    expect((await submit(second, secondId)).status).toBe(202);
-    const secondResult = await (await finish(secondId)).json();
-    expect(secondResult).toMatchObject({ attemptNumber: 2, remainingAttempts: 1 });
+    const { imageUrl: secondUrl } = await seedCombination(second);
+    const secondResponse = await submit(second);
+    expect(secondResponse.status).toBe(200);
+    const secondResult = await secondResponse.json();
+    expect(secondResult).toMatchObject({ imageUrl: secondUrl, attemptNumber: 2, remainingAttempts: 1 });
     await invalid([correct[1], correct[2], third[2]], true);
     await invalid([correct[0], correct[1], first[2]], true);
     await expect((await submit(first, firstId)).json()).resolves.toEqual(firstResult);
 
+    await seedCombination(third);
     const race = await Promise.all([submit(third), submit(third)]);
-    const winner = race.find((response) => response.status === 202)!;
-    const loser = race.find((response) => response !== winner)!;
-    const { submissionId: lastId } = await winner.json();
-    await conflict(loser, "COOK_PENDING");
-    const lastResult = await (await finish(lastId)).json();
+    expect(race.map(({ status }) => status).sort()).toEqual([200, 409]);
+    const winner = race.find((response) => response.status === 200)!;
+    const loser = race.find((response) => response.status === 409)!;
+    await conflict(loser, "GAME_COMPLETED");
+    const lastResult = await winner.json();
+    const { submissionId: lastId } = lastResult;
     const publicAnswer = {
       title: answer.title,
       slots: answer.slots.map(({ slotId, optionId, optionLabel }) => ({
@@ -1547,7 +1491,7 @@ describe("daily puzzle authoring with local providers and PostgreSQL", () => {
     const solved = await submit(correct, randomUUID(), "foodle_session=pool-solved");
     expect(solved.status).toBe(200);
     await expect(solved.json()).resolves.toMatchObject({ success: true, stars: 3, imageUrl: targetUrl, recipe: publicAnswer });
-    expect(provider.starts).toHaveLength(startCount + 5);
+    expect(provider.starts).toHaveLength(startCount + 1);
   });
 
   it.each([
@@ -3376,7 +3320,7 @@ describe("daily puzzle blueprint reservation", () => {
     expect(provider.starts).toHaveLength(individualStarts);
   });
 
-  it("resumes a historic single-target blueprint job and cooks only cache misses using the sealed photo settings", async () => {
+  it("resumes a historic single-target blueprint job and plays from stored images", async () => {
     const date = firstDate;
     const blueprint = chineseBlueprint(date);
     blueprintResponse = () => completedRecipe(blueprint);
@@ -3489,64 +3433,34 @@ describe("daily puzzle blueprint reservation", () => {
     const reverse = [...wrong].reverse();
     const ownerId = randomUUID();
     const peerId = randomUUID();
-    const pending = await Promise.all([submit("owner", wrong, ownerId), submit("peer", reverse, peerId)]);
-    expect(pending).toEqual([ownerId, peerId].map((submissionId) =>
-      expect.objectContaining({ status: "pending", submissionId })));
-    expect(provider.starts).toHaveLength(startsBefore + 2);
-
-    provider.nextStart("drop");
-    await getCookStatus(testDb.db, "owner", draft.id, ownerId);
-    const firstCook = provider.starts[startsBefore + 2];
-    expect(firstCook.body).toEqual({
-      ...expectedTarget,
-      dynamicParams: { ...expectedTarget.dynamicParams,
-        prompt: [blueprint.basePromptEn, blueprint.ingredients[2].dishPromptEn, blueprint.ingredients[5].dishPromptEn,
-          blueprint.ingredients[6].dishPromptEn, blueprint.scenePromptEn].join("\n") },
+    const { imageUrl, comboKey } = await storePlayImage(draft.id, [DAILY_PUZZLE_BLUEPRINT_VERSION, "carrot+mussel+zucchini"]);
+    const puzzle = await testDb.db.query.dailyPuzzles.findFirst({ where: (table, { eq }) => eq(table.id, draft.id) });
+    expect(resolvePuzzleImagePrompt(puzzle!, reverse)).toEqual({
+      comboKey,
+      prompt: [blueprint.basePromptEn, blueprint.ingredients[2].dishPromptEn, blueprint.ingredients[5].dishPromptEn,
+        blueprint.ingredients[6].dishPromptEn, blueprint.scenePromptEn].join("\n"),
     });
-    const makeCookDue = (key: string) => testDb.pool.query(
-      "update image_cache set next_check_at = now() - interval '1 second' where generation_id = $1", [key],
-    );
-    await makeCookDue(firstCook.key);
-    const resumed = createDatabase(isolatedDatabaseUrl(databaseName));
-    try {
-      await getCookStatus(resumed.db, "peer", draft.id, peerId);
-    } finally {
-      await resumed.pool.end();
-    }
-    expect(provider.starts[startsBefore + 3]).toEqual(firstCook);
-    const cook = provider.jobs.get(firstCook.key)!;
-    cook.status = "completed";
-    cook.result = { images: [{ url: imageUrlFor(cook) }] };
-    await makeCookDue(firstCook.key);
-    for (const [token, submissionId] of [["owner", ownerId], ["peer", peerId]]) {
-      const result = await getCookStatus(testDb.db, token, draft.id, submissionId);
-      expect(result).toMatchObject({ imageUrl: imageUrlFor(cook), attemptNumber: 1, success: false });
+    const scored = await Promise.all([submit("owner", wrong, ownerId), submit("peer", reverse, peerId)]);
+    for (const result of scored) {
+      expect(result).toMatchObject({ imageUrl, attemptNumber: 1, success: false });
       assertPrivate(result);
     }
-    expect(await submit("cache-hit", reverse)).toMatchObject({ imageUrl: imageUrlFor(cook), attemptNumber: 1 });
-    expect(await submit("owner", reverse, ownerId)).toMatchObject({ imageUrl: imageUrlFor(cook), attemptNumber: 1 });
+    await expect(getCookStatus(testDb.db, "owner", draft.id, ownerId)).resolves.toEqual(scored[0]);
+    expect(await submit("cache-hit", reverse)).toMatchObject({ imageUrl, attemptNumber: 1 });
+    expect(await submit("owner", reverse, ownerId)).toEqual(scored[0]);
 
-    const failingId = randomUUID();
-    await submit("cook-failed", choose(["bacon", "corn", "mussel"]), failingId);
-    await getCookStatus(testDb.db, "cook-failed", draft.id, failingId);
-    const failedCook = provider.starts[startsBefore + 4];
-    provider.jobs.get(failedCook.key)!.status = "failed";
-    await makeCookDue(failedCook.key);
-    await expect(getCookStatus(testDb.db, "cook-failed", draft.id, failingId))
+    await expect(submit("cook-failed", choose(["bacon", "corn", "mussel"])))
       .rejects.toMatchObject({ code: "IMAGE_GENERATION_FAILED" });
     await expect(getTodayPuzzle(testDb.db, "cook-failed", midnight)).resolves.toMatchObject({
       progress: { attemptsUsed: 0, attempts: [], remainingAttempts: 3 },
     });
-    expect(provider.starts).toHaveLength(startsBefore + 5);
+    expect(provider.starts).toHaveLength(startsBefore + 2);
     expect(provider.catalogQueries).toHaveLength(catalogBefore + 1);
     expect(requests).toHaveLength(openaiBefore + 1);
     const { rows } = await testDb.pool.query(
-      "select combo_key, use_count from image_cache where puzzle_id = $1 and generation_id = $2",
-      [draft.id, firstCook.key],
+      "select combo_key, use_count from image_cache where puzzle_id = $1", [draft.id],
     );
-    const expectedCombo = createHash("sha256")
-      .update(JSON.stringify([DAILY_PUZZLE_BLUEPRINT_VERSION, "carrot+mussel+zucchini"])).digest("hex");
-    expect(rows).toEqual([{ combo_key: expectedCombo, use_count: 3 }]);
+    expect(rows).toEqual([{ combo_key: comboKey, use_count: 3 }]);
   });
 
   it("makes one strict request for the date and reuses the complete saved reservation and opaque IDs", async () => {

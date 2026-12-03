@@ -1,5 +1,4 @@
 export type {
-  CookResponse,
   CookResult,
   CookSelection,
   DailyPuzzle,

@@ -66,7 +66,7 @@ function CookbookContents({ cards, pastCount }: {
           {filtered.map(({ puzzleId, date, title, imageUrl, isToday, stars }) => (
             <li key={puzzleId}>
               <Card className={cn(journalCardClassName, "h-full gap-[.15rem] px-[.27rem] pt-[.27rem] pb-[.55rem] text-center")}>
-                <DishImage key={imageUrl} className="mb-[.2rem] aspect-[1.45] rounded-[.84rem]" src={imageUrl} alt="" />
+                <DishImage key={imageUrl} className="mb-[.2rem] rounded-[.84rem]" src={imageUrl} alt="" />
                 <p className="px-[.2rem] font-brand text-[clamp(.82rem,2.2vw,1.1rem)] font-extrabold">{title}</p>
                 <p className="flex flex-wrap items-center justify-center gap-x-1 text-[.76rem] text-[#734a36]">
                   {isToday && <span className="rounded-full bg-[#ffebd1] px-1.5 font-extrabold">오늘</span>}
