@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { spawn, type ChildProcess } from "node:child_process";
 import { cp, mkdtemp, readFile, rm, symlink } from "node:fs/promises";
+import { createServer, request as upstreamRequest } from "node:http";
 import net from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -29,6 +30,8 @@ const adminDatabaseUrl =
   "postgresql://foodle:foodle@127.0.0.1:55432/postgres";
 
 const authoringSecret = "local-game-api-authoring-key";
+const edgeSecret = "isolated-game-api-integration-edge-secret";
+const rateLimitKey = "isolated-game-api-integration-storage-key";
 const legacyStylePrompt =
   "A realistic overhead food photograph of a single plated meal, soft daylight, neutral tabletop";
 const expectedAnswerPrompt = "steamed white rice, sliced beef, blanched spinach, red gochujang sauce, a fried egg";
@@ -341,6 +344,8 @@ beforeAll(async () => {
         ...process.env,
         DATABASE_URL: testDatabaseUrl,
         FOODLE_AUTHORING_SECRET: authoringSecret,
+        FOODLE_TRUSTED_EDGE_SECRET: edgeSecret,
+        FOODLE_RATE_LIMIT_SECRET: rateLimitKey,
         OPENAI_API_KEY: "",
         LEESFIELD_BASE_URL: provider.url,
         LEESFIELD_ASSET_HOST: fakeAssetHost,
@@ -769,7 +774,7 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
     }
   });
 
-  it("registers an actual completed cook through the leaderboard route", async () => {
+  it("registers an actual completed cook through the leaderboard route via the trusted edge", async () => {
     const owner = await startSession();
     const other = await startSession();
     const submission = await submit(owner.cookie, correctSelections);
@@ -777,24 +782,56 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
     expect(submission.body).toMatchObject({ completed: true, success: true, attemptNumber: 1, stars: 3 });
 
     const url = `${baseUrl}/api/leaderboard`;
-    const response = await fetch(url, {
+    const registration = {
       method: "POST",
-      headers: { "content-type": "application/json", cookie: owner.cookie },
+      headers: {
+        "content-type": "application/json", cookie: owner.cookie,
+        "X-Foodle-Edge-Auth": "untrusted", "CF-Connecting-IP": "invalid",
+      },
       body: JSON.stringify({ puzzleId, nickname: "Route 셰프" }),
-    });
-    expect(response.status).toBe(200);
-    expect(response.headers.get("cache-control")).toBe("private, no-store");
-    const body = await response.json();
-    expect(body.myEntry).toMatchObject({ nickname: "Route 셰프", attempts: 1, stars: 3, rank: 1 });
-    expect(await (await fetch(url, { headers: { cookie: other.cookie } })).json()).toEqual({ ...body, myEntry: null });
-    expect(await (await fetch(url, { headers: { cookie: owner.cookie } })).json()).toEqual(body);
+    };
+    const direct = await fetch(url, registration);
+    expect(direct.status).toBe(403);
+    expect(await direct.json()).toEqual({ error: { code: "REGISTRATION_EDGE_FORBIDDEN" } });
 
-    const home = await fetch(baseUrl, { headers: { cookie: owner.cookie } });
-    expect(home.status).toBe(200);
-    const head = (await home.text()).match(/<head>(.*?)<\/head>/s)?.[1];
-    expect(head).toContain('property="og:image" content="https://foodle.code-orangutan.site/foodle-og.png"');
-    expect(head).not.toContain(body.myEntry.nickname);
-    expect(head).not.toContain(fixtureRecipe.title);
+    const edgePort = await availablePort();
+    const edge = createServer((incoming, outgoing) => {
+      const upstream = upstreamRequest(url, {
+        method: "POST",
+        headers: {
+          ...incoming.headers,
+          "x-foodle-edge-auth": edgeSecret,
+          "cf-connecting-ip": "192.0.2.25",
+        },
+      }, (response) => {
+        outgoing.writeHead(response.statusCode!, response.headers);
+        response.pipe(outgoing);
+      });
+      upstream.on("error", () => outgoing.writeHead(502).end());
+      incoming.pipe(upstream);
+    });
+    await new Promise<void>((resolve, reject) => {
+      edge.once("error", reject);
+      edge.listen(edgePort, "127.0.0.1", resolve);
+    });
+    try {
+      const response = await fetch(`http://127.0.0.1:${edgePort}/api/leaderboard`, registration);
+      expect(response.status).toBe(200);
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
+      const body = await response.json();
+      expect(body.myEntry).toMatchObject({ nickname: "Route 셰프", attempts: 1, stars: 3, rank: 1 });
+      expect(await (await fetch(url, { headers: { cookie: other.cookie } })).json()).toEqual({ ...body, myEntry: null });
+      expect(await (await fetch(url, { headers: { cookie: owner.cookie } })).json()).toEqual(body);
+
+      const home = await fetch(baseUrl, { headers: { cookie: owner.cookie } });
+      expect(home.status).toBe(200);
+      const head = (await home.text()).match(/<head>(.*?)<\/head>/s)?.[1];
+      expect(head).toContain('property="og:image" content="https://foodle.code-orangutan.site/foodle-og.png"');
+      expect(head).not.toContain(body.myEntry.nickname);
+      expect(head).not.toContain(fixtureRecipe.title);
+    } finally {
+      await new Promise<void>((resolve, reject) => edge.close((error) => error ? reject(error) : resolve()));
+    }
   });
 
   it("restores progress without exposing it to another session", async () => {

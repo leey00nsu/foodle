@@ -4,6 +4,7 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { ADMIN_LOGIN_PATH, adminLoginUrl, adminReturnTo } from "@/features/admin-shell/routes";
 import { db } from "@/server/db/client";
+import { checkRequestRateLimit } from "@/server/rate-limit";
 
 import {
   ADMIN_SESSION_COOKIE,
@@ -12,7 +13,6 @@ import {
   createAdminSession,
   matchesAdminPassword,
   readAdminSession,
-  reserveAdminLoginAttempt,
   revokeAdminSession,
 } from "./session";
 
@@ -70,9 +70,11 @@ export async function loginAdmin(request: NextRequest) {
   const acceptsHtml = request.headers.get("accept")?.split(",")
     .some((type) => type.split(";", 1)[0].trim() === "text/html");
   try {
-    const retryAfter = await reserveAdminLoginAttempt(db);
-    if (retryAfter !== null) {
-      const headers = { "Retry-After": String(retryAfter) };
+    const admission = await checkRequestRateLimit(db, request.headers, "admin-login");
+    if (admission.status === "forbidden") return adminError(403, "ADMIN_EDGE_FORBIDDEN");
+    if (admission.status === "unavailable") return unavailable();
+    if (admission.status === "limited") {
+      const headers = { "Retry-After": String(admission.retryAfter) };
       return acceptsHtml
         ? adminRedirect(adminLoginUrl(request.nextUrl.searchParams.get("next"), "rate"), headers)
         : adminError(429, "ADMIN_LOGIN_LIMIT", headers);

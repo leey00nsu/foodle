@@ -45,12 +45,21 @@ pnpm dev
 | `OPENAI_API_KEY`, `LEESFIELD_API_KEY` | 출제 워커와 워커 안에서 실행하는 CLI의 공급자 키다. `OPENAI_MODEL`과 Leesfield 모델·기본 URL·자산 호스트는 필요할 때 지정하고, `LEESFIELD_PROJECT_ID`에는 기존 Foodle 프로젝트 ID를 지정한다. |
 | `ADMIN_PASSWORD`, `ADMIN_SESSION_SECRET` | 웹 관리자 로그인 비밀번호와 독립 HS256 서명 키다. 관리자 사용 시 둘 다 웹 런타임에 설정한다. 서명 키는 `openssl rand -hex 32` 등으로 생성한다. |
 | `ADMIN_ORIGIN` | 관리자 POST 요청에 허용할 웹 Origin이다. 기본값은 운영에서 `https://foodle.code-orangutan.site`, 개발에서 `http://localhost:3000`이다. 별도 주소를 사용하면 경로와 끝 슬래시 없이 설정한다. 운영에서는 HTTPS가 필요하다. |
+| `FOODLE_TRUSTED_EDGE_SECRET`, `FOODLE_RATE_LIMIT_SECRET` | 웹의 경유 인증 키와 IP 카운터 HMAC 키다. 서로 독립적으로 `openssl rand -hex 32` 등으로 생성해 웹 런타임에 설정한다. 경유 인증 키는 Cloudflare 요청 헤더 규칙과 같은 값을 사용한다. |
 | `FOODLE_AUTHORING_SECRET` | 웹에서 기존 내부 출제 API를 켜는 선택 시크릿이다. 웹을 통한 첫 출제에만 필요하며, 워커 CLI는 DB와 공급자 설정을 사용한다. |
 | `FOODLE_WEB_OPENAI_API_KEY`, `FOODLE_WEB_LEESFIELD_API_KEY` | 내부 출제 API로 직접 단계를 진행할 때 웹에만 주는 선택 공급자 키다. 첫 출제에 임시로 썼다면 완료 후 제거하고 런타임을 갱신한다. 공개 조리는 저장 이미지를 읽으므로 이 키 없이 동작한다. |
 
 일반 Docker Compose에서 설정을 점검할 때는 별도의 프로젝트 이름과 임시 URL-safe 비밀번호가 들어 있는 `--env-file`을 사용한다. `docker compose --env-file <임시-파일> -p <임시-프로젝트> -f compose.prod.yaml config -q`로 유효성을 확인한다. 운영 환경변수의 확인 기록에는 값 대신 이름과 주입 대상만 남긴다.
 
 Coolify는 앱의 `.env`를 각 서비스의 `env_file`에 추가한다. 운영 Compose는 서비스별 `environment`를 우선 적용하고 사용하지 않는 시크릿에는 빈 값을 지정한다. [Coolify v4.7.10 Compose 파서](https://github.com/coollabsio/coolify/blob/v4.7.10/bootstrap/helpers/parsers.php#L2563-L2565)
+
+### Foodle 요청 제한의 배포 경계
+
+1. Cloudflare의 Foodle 호스트에서 브라우저 HTTP를 HTTPS로 안내하고 원본 연결에는 인증서를 검증하는 TLS를 적용한다. Pseudo IPv4를 꺼 두거나 헤더 추가 모드로 설정한다. 두 POST에 Cloudflare Worker 서브리퀘스트 경로를 사용하지 않는다.
+2. Cloudflare Request Header Transform Rule을 정확한 운영 Foodle 호스트와 `POST /api/admin/login`, `POST /api/leaderboard`에 적용한다. `X-Foodle-Edge-Auth` 값을 서버의 `FOODLE_TRUSTED_EDGE_SECRET`과 동일한 고정값으로 설정해 동명의 요청 헤더를 덮어쓴다. 이 헤더를 응답 규칙이나 접속 로그에 포함하지 않는다. [Cloudflare 요청 헤더 규칙](https://developers.cloudflare.com/rules/transform/request-header-modification/)
+3. 두 웹 전용 키, Cloudflare 규칙과 DB 마이그레이션을 확인한 뒤 웹 버전을 전환한다. 두 POST 모두 정상 Cloudflare 경로에서 IPv4와 IPv6로 각각 확인하고, 경유 인증이 없는 요청의 거절도 확인한다. 제한 카운터 트랜잭션의 SQL 문마다 PostgreSQL에서 2초의 시간 제한을 적용한다. 설정 오류, 저장소 장애 또는 SQL 시간 초과 시 로그인 세션이나 랭킹을 생성하지 않는다.
+
+이전 웹과 워커를 함께 복구할 때는 기존 로그인 카운터·세션·플레이·랭킹과 추가 테이블의 스키마를 보존한다. 새 제한을 쓰는 웹 인스턴스를 모두 종료한 뒤, 복구 과정에서 마이그레이션 DB 권한으로 `TRUNCATE TABLE request_rate_limits;`를 실행하고 해당 테이블이 비었는지 바로 확인한다. 이렇게 하면 이전 워커로 복귀하더라도 IP에서 파생한 카운터가 만료 후 보유 한도를 넘기지 않는다.
 
 ### 첫 문제 출제와 공개 검증
 
@@ -71,7 +80,7 @@ Coolify는 앱의 `.env`를 각 서비스의 `env_file`에 추가한다. 운영 
 ## 관리자 접근
 
 - 운영자는 `/admin`에서 진입한다. 세션이 없으면 `/admin/login`으로 이동하며, 로그인하면 검증한 관리자 하위 URL 또는 기본 `/admin/puzzles`로 이동한다. 관리자 설정이 비어 있거나 유효하지 않으면 로그인을 사용할 수 없다. 로컬에서는 마이그레이션을 적용하고 `.env.local`에 비밀번호와 32바이트 이상의 서명 키를 설정한다.
-- `POST /api/admin/login`은 허용 Origin에서 비밀번호를 확인한다. 웹 인스턴스 전체에 걸쳐 첫 시도부터 15분 동안 동일한 관리자 슬롯에 로그인 제출 10회를 허용한다. 제한된 직접 호출은 `429`과 `Retry-After`를 받는다. 브라우저 로그인 폼은 로그인 화면에 실패 또는 제한 상태를 표시한다.
+- `POST /api/admin/login`은 허용 Origin을 확인한 뒤 신뢰된 IP별 제출 한도를 확인하고 비밀번호를 검사한다. 웹 인스턴스들이 첫 제출부터 15분 동안 IP별 최대 10회를 공유한다. 초과한 API 응답은 `429`와 초 단위 `Retry-After`를 받는다. 브라우저 로그인 폼은 실패 또는 제한 안내로 이동한다. 운영 설정이나 제한 저장소가 유효하지 않으면 `503`이다. 경유 인증값이나 클라이언트 IP가 유효하지 않으면 `403 ADMIN_EDGE_FORBIDDEN`이다.
 - 로그인은 `foodle_admin_session` 쿠키를 발급한다. 쿠키는 호스트에 한정되며 `Path=/`, `HttpOnly`, `SameSite=Lax`, 8시간 만료를 사용한다. 운영에서는 `Secure`를 적용한다. 서명과 만료가 유효하고 PostgreSQL 세션이 남아 있는 요청만 통과한다. `POST /api/admin/logout`은 해당 세션 행을 삭제하고 쿠키를 만료시킨다. 모든 기존 토큰을 무효화하려면 모든 웹 인스턴스에서 서명 키를 교체한다.
 - 각 관리자 API에서 쿠키를 독립 검증한다. `GET /api/admin/session`은 유효 세션에 `204`를 반환하고, 보호 API의 세션 누락·무효는 `401`, 설정 누락은 `503`이다. 상태 변경 API에는 설정과 정확히 일치하는 `Origin`이 필요하다. 요청의 `Host` 또는 프록시 전달 헤더를 허용 Origin으로 사용하지 않는다.
 - 관리자 페이지와 API는 `Cache-Control: private, no-store`와 `X-Robots-Tag: noindex`를 사용한다. `/robots.txt`에는 `Disallow: /admin`을 선언한다. 브라우저 이력에서 보호 화면이 복원되면 서버에서 다시 인증한다. 운영 비밀번호와 서명 키는 웹에만 주입한다. 관리자 접근 오류는 고정 코드로 기록하며 비밀번호와 토큰은 기록하지 않는다.
@@ -96,6 +105,7 @@ Coolify는 앱의 `.env`를 각 서비스의 `env_file`에 추가한다. 운영 
 - `GET /api/leaderboard`는 오늘 KST에 게시된 문제의 `{ date, stats, registeredCount, entries, myEntry }`를 반환한다. 미게시일에는 `404 PUZZLE_UNAVAILABLE`로 응답한다. `stats`는 `{ completed, successRate, distribution: { firstTry, secondTry, thirdTry, failed } }`이다. 분포는 인원수이며 성공률은 0~100 범위에서 소수점 한 자리로 반올림한다. 완료 세션이 없으면 성공률은 `null`이다.
 - `entries`에는 최대 20개의 `{ rank, nickname, attempts, stars }`를 싣는다. SQL `RANK()`는 성공까지의 시도 횟수와 정답 제출의 서버 접수 시각 순으로 계산한다. 접수 시각이 없는 기존 이력은 해당 시도의 `created_at`, 해당 시도 행이 없으면 세션의 `updated_at`을 사용한다. 두 기준이 같으면 공동 순위를 부여하고 세션 ID 오름차순으로 표시한다. 등록 시각은 순위 계산에 사용하지 않는다. `myEntry`는 쿠키에 해당하는 등록 행에 `topIndex`를 붙인다. 목록 안에서는 0부터 시작하는 위치, 목록 밖에서는 `null`이다. 쿠키가 없거나 미등록이면 `myEntry`는 `null`이다. 제출·등록 시각, 문제 ID, 세션 ID, 토큰·해시, 답안은 응답에 포함하지 않는다.
 - `POST /api/leaderboard`는 JSON `{ puzzleId, nickname }`만 받는다. 닉네임은 앞뒤 공백을 제거하고 정규화한 1~20자로, 문자나 숫자를 포함하며 공백과 `# . _ -`도 허용한다. 첫 성공 등록과 중복 재시도는 같은 응답 형식의 `200`을 반환하며, 처음 저장한 닉네임을 유지한다. 완료와 점수는 PostgreSQL 세션을 읽는다. 등록일이 지난 문제나 미게시 문제는 `409 REGISTRATION_CLOSED`, 미완료·실패·다른 세션은 `403 REGISTRATION_INELIGIBLE`, 쿠키 누락은 `401 SESSION_REQUIRED`, 잘못된 본문은 `400 INVALID_REGISTRATION`이다. 저장이나 조회에 실패하면 `503 LEADERBOARD_UNAVAILABLE`을 반환한다. 오류 형식은 `{ error: { code } }`이며 양쪽 메서드의 모든 응답은 `private, no-store`다.
+- 랭킹 등록 POST에서는 경유 인증과 IP별 단기 한도를 먼저 확인한다. 첫 요청부터 60초에 동일 IP의 요청 10건을 처리하며, 검증 실패·중복 재접수도 횟수에 포함한다. 한도 초과는 `429 REGISTRATION_LIMIT`와 초 단위 `Retry-After`를 반환한다. 경유 인증 또는 IP가 무효하면 `403 REGISTRATION_EDGE_FORBIDDEN`, 키 설정·저장소가 유효하지 않으면 `503 LEADERBOARD_UNAVAILABLE`을 반환한다. 거절된 요청은 랭킹 기록을 변경하지 않으며, GET과 날짜별 순위 조회는 기존 방식으로 처리한다.
 - `leaderboard_entries`는 기존 `game_sessions`를 참조한다. 접수 시각 마이그레이션은 두 개의 nullable 열을 추가하고 기존 행의 값을 그대로 둔다. 되돌릴 때는 이전 앱 버전으로 전환하며 테이블, 접수 시각 열과 저장한 등록을 유지한다. 브라우저는 마지막으로 등록한 닉네임을 다음 등록의 입력 기본값으로만 쓴다.
 
 - 결과 화면에서는 등록 전에도 랭킹을 열 수 있다. 랭킹 조회와 등록은 8초 대기 뒤 다시 시도할 수 있다. 저장과 순위 읽기 결과를 같은 트랜잭션으로 확인한다. 이미 저장된 등록은 처음 공개된 닉네임과 현재 순위를 반환하며 화면에 등록 이름을 보여 준다. 오늘과 날짜별 순위표의 메달은 응답의 `rank`를 기준으로 표시한다. 공동 1위 다음 행의 순위가 3위이면 동메달을 표시한다.
@@ -131,6 +141,7 @@ Coolify는 앱의 `.env`를 각 서비스의 `env_file`에 추가한다. 운영 
 - 브라우저의 `localStorage`에는 첫 방문 안내 완료 여부, 문제별 재료 선택과 제출 복원용 UUID·선택, 완료한 문제의 ID·날짜·성공 여부·시도 횟수·별점·공개 요리명·목표 이미지 URL·확인된 메뉴 분류, 기존 성공 날짜, 마지막 등록 닉네임을 저장한다. 완료 기록과 기존 성공 날짜로 연속 성공을 계산한다. 앱은 이 키들에 만료 기간을 설정하지 않는다. 이용자가 브라우저에서 사이트 데이터를 삭제하면 해당 기기의 데이터와 쿠키를 지울 수 있다. 브라우저 데이터 삭제나 쿠키 만료로 서버 행이 함께 삭제되지는 않는다.
 - PostgreSQL의 `game_sessions`에는 문제 ID와 쿠키 토큰 해시, 진행·완료·성공 여부, 시도 횟수, 별점과 행 생성·갱신 시각이 있다. `cook_attempts`에는 세션 및 제출 ID, 시도 번호, 선택 재료, 채점 응답과 접수·생성 시각이 있다. 이전 대기 기록(`pending_cooks`)에는 세션 및 제출 ID, 선택 재료, 접수 시각, 이미지 참조와 실패 상태가 있다. 선택 등록 시 `leaderboard_entries`에 세션 ID, 닉네임과 등록 시각을 쓴다. 공개 순위에 닉네임, 순위, 시도 횟수, 별점을 표시한다. 순위에는 시도 횟수와 정답 접수 시각을 쓰며, 종전 데이터에 접수 시각이 없으면 기존 시각 필드로 보완한다. 완료 통계는 등록 여부와 관계없이 완료 세션을 집계한다.
 - 플레이 기록은 진행·결과 복원에 필요한 동안 보유한다. 해당 날짜의 랭킹·완료 통계 제공에 필요한 플레이 항목과 랭킹 기록은 그 기능에 필요한 동안 보유한다. 운영자는 목적이 끝난 기록을 검토해 지체 없이 삭제한다. 목적 종료와 법정 보존의 판단 및 파기는 운영자가 수동으로 처리한다. 별도 법정 보존 의무가 적용되면 대상 항목·법적 근거·기간을 확인해 별도로 보존하고 기간 종료 후 파기한다.
+- 로그인·랭킹 등록의 요청 제한에는 웹에서 정규화한 IP 기반의 용도별 HMAC, 요청 횟수 및 만료 시각을 저장한다. 원본 IP를 이 카운터나 게임·랭킹 기록에 저장하지 않는다. 제한 구간은 만료 시 끝나며 워커가 정기적으로 만료 행을 제거한다.
 - 운영 웹은 Cloudflare를 경유하며 배포는 Coolify로 관리한다. Cloudflare는 공개 HTTP 응답 헤더, Coolify는 운영 읽기 전용 조회와 배포 설정으로 확인했다. 일반 웹 요청에서는 IP 주소, 접속 시각 등의 네트워크 메타데이터가 처리될 수 있다. 출제 워커는 Leesfield에 음식 프롬프트를 전달해 조합 이미지를 사전 생성한다. 일반 화면의 `DishImage`는 `unoptimized`로 저장된 자산 URL을 사용하므로, 브라우저가 Leesfield 자산 호스트에 외부 이미지를 직접 요청할 때 IP 주소 등 요청 정보가 전달될 수 있다. 결과 공유용 이미지의 `/api/share-image`는 위 세션 및 API 계약에 따라 앱 서버가 원본을 읽는다. 문의 접수와 회신은 Google Gmail을 사용한다.
 - 실제 공개일에 방침이 시행된다. 공개 전 운영자는 Cloudflare·배포 호스트·Leesfield 자산 호스트의 로그 항목과 보존 기간, 백업과 Gmail의 보존·파기 설정, 각 서비스의 실제 운영 주체·처리 위치 및 처리위탁·국외 이전 여부와 계약, 별도 법정 보존 대상·근거·기간을 확인한다. 적용되는 항목은 방침의 공개 내용에 반영한다. 담당자 표기와 요청 처리 기준의 적정성도 운영자가 확인한다. [개인정보 보호법 제30조](https://www.law.go.kr/lsLinkCommonInfo.do?lsJoLnkSeq=1006185717)
 

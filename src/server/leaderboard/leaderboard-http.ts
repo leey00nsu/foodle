@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { LEADERBOARD_NICKNAME_LIMIT, type LeaderboardErrorCode } from "@/entities/puzzle";
 import type { FoodleDatabase } from "@/server/db/client";
+import { checkRequestRateLimit } from "@/server/rate-limit";
 import { hashSessionToken, readSessionToken } from "@/server/session";
 import { toKstDate } from "@/shared/lib/kst-date";
 
@@ -15,12 +16,12 @@ const registration = z.strictObject({
     .regex(/[\p{L}\p{N}]/u),
 });
 
-function reply(body: unknown, status = 200) {
-  return NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
+function reply(body: unknown, status = 200, headers?: Record<string, string>) {
+  return NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store", ...headers } });
 }
 
-function error(code: LeaderboardErrorCode, status: number) {
-  return reply({ error: { code } }, status);
+function error(code: LeaderboardErrorCode, status: number, headers?: Record<string, string>) {
+  return reply({ error: { code } }, status, headers);
 }
 
 export async function handleGetLeaderboard(request: Request, database: FoodleDatabase, now = new Date()) {
@@ -34,6 +35,13 @@ export async function handleGetLeaderboard(request: Request, database: FoodleDat
 }
 
 export async function handleRegisterLeaderboard(request: Request, database: FoodleDatabase, now = new Date()) {
+  const admission = await checkRequestRateLimit(database, request.headers, "leaderboard-submit");
+  if (admission.status === "forbidden") return error("REGISTRATION_EDGE_FORBIDDEN", 403);
+  if (admission.status === "unavailable") return error("LEADERBOARD_UNAVAILABLE", 503);
+  if (admission.status === "limited") {
+    return error("REGISTRATION_LIMIT", 429, { "Retry-After": String(admission.retryAfter) });
+  }
+
   if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
     return error("INVALID_REGISTRATION", 400);
   }

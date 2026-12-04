@@ -29,6 +29,7 @@ const registrationErrors: Partial<Record<LeaderboardErrorCode, string>> = {
   SESSION_REQUIRED: "플레이 세션을 찾을 수 없어요. 페이지를 새로고침해 주세요.",
   REGISTRATION_CLOSED: "오늘의 랭킹 등록이 마감됐어요.",
   REGISTRATION_INELIGIBLE: "오늘의 요리를 맞힌 세션에서 등록할 수 있어요.",
+  REGISTRATION_LIMIT: "랭킹 등록 요청이 너무 많아요. 잠시 후 다시 시도해 주세요.",
 };
 
 const requestTimeoutMs = 8_000;

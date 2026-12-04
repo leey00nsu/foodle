@@ -193,6 +193,32 @@ describe("daily puzzle worker", () => {
     expect(worker.publish).not.toHaveBeenCalled();
   });
 
+  it("attempts cleanup on the first tick, hourly during idle authoring, and after restart", async () => {
+    const at = "2032-06-10T15:00:00Z";
+    const cleanupRequestRateLimits = vi.fn<NonNullable<Dependencies["cleanupRequestRateLimits"]>>()
+      .mockRejectedValueOnce(new Error("private connection details"))
+      .mockResolvedValue(undefined);
+    const worker = startWorker(at, { cleanupRequestRateLimits });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(cleanupRequestRateLimits).toHaveBeenCalledTimes(1);
+    expect(worker.log).toHaveBeenCalledWith({ event: "request_rate_limit_cleanup_failed" });
+    expect(worker.inspect).toHaveBeenCalledOnce();
+    expect(worker.advance).not.toHaveBeenCalled();
+
+    vi.setSystemTime(new Date("2032-06-10T15:59:50Z"));
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(cleanupRequestRateLimits).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(cleanupRequestRateLimits).toHaveBeenCalledTimes(2);
+    worker.shutdown.abort();
+    await worker.done;
+
+    startWorker("2032-06-10T16:00:01Z", { cleanupRequestRateLimits });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(cleanupRequestRateLimits).toHaveBeenCalledTimes(3);
+  });
+
   it("serializes ticks and waits for the in-flight stage when signaled to stop", async () => {
     let finish!: () => void;
     const stage = new Promise<void>((resolve) => { finish = resolve; });

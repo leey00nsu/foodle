@@ -27,7 +27,14 @@ const globalDatabase = globalThis as unknown as {
   foodlePool?: Pool;
 };
 
-const pool = globalDatabase.foodlePool ?? new Pool({ connectionString: getDatabaseUrl() });
+const pool = globalDatabase.foodlePool ?? new Pool({
+  connectionString: getDatabaseUrl(),
+  connectionTimeoutMillis: 5_000,
+});
+
+if (!globalDatabase.foodlePool) {
+  pool.on("error", () => console.error("web_database_connection_error"));
+}
 
 if (process.env.NODE_ENV !== "production") {
   globalDatabase.foodlePool = pool;

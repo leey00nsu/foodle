@@ -23,22 +23,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: foodle
 - **브랜치**: `feat/261204065906E4CQRM-api-request-hardening`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: docs/features/261204065906E4CQRM-api-request-hardening/artifacts/feature-review.json
+- **Feature 리뷰 Decision**: 결정: changes_requested — 카운터 SQL 시간 제한, 롤백 중 삭제, 방침 및 경유 운영 기준을 보완한다.
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: 28091d1e1e7801c97119784d94a30a85458403f2
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: a669cfaca9621e51b66e502acd1215e5907124d3
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -77,6 +77,52 @@
 
 ---
 
+- [DONE][NON-PRD] T-261204065906E4CQRM-api-request-hardening-01 Zod 보안 수정 버전 갱신
+  - Date: 2026-12-04
+  - Acceptance:
+    - Zod를 4.6.6 이상 고정 버전으로 갱신하고 GHSA-mrhx-c7xc-m3w5 권고가 감사 결과에서 제거된다.
+  - Checklist:
+    - [x] 게임과 어드민, OpenAI 구조화 스키마 테스트와 타입 검사를 실행한다.
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-FR-008] T-261204065906E4CQRM-api-request-hardening-02 신뢰된 IP와 공유 카운터 적용 및 어드민 로그인 제한
+  - Date: 2026-12-04
+  - Acceptance:
+    - 신뢰된 네트워크 경로의 같은 IP에 15분 동안 10회가 적용되며 다른 IP는 자기 한도를 사용한다.
+    - 위조하거나 잘못된 경유 정보, 저장소·키 오류에 로그인 세션을 만들지 않는다.
+    - 경합과 만료를 PostgreSQL에서 제어하고 원본 IP 대신 HMAC과 만료를 기록한다.
+  - Checklist:
+    - [x] 관리자 정상 로그인·제한·실패, 복수 DB 연결, 만료 정리 및 경유 인증을 검증한다.
+  - Docs:
+    - docs:prd/foodle-prd.md
+    - docs:prd/architecture-overview.md
+    - docs:prd/runtime-contract.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-FR-010] T-261204065906E4CQRM-api-request-hardening-03 랭킹 등록 IP별 요청 제한과 안내
+  - Date: 2026-12-04
+  - Acceptance:
+    - 랭킹 POST는 같은 IP에서 60초당 10요청 후 429와 Retry-After를 반환한다.
+    - 공유 IP의 서로 다른 성공 세션은 각각 등록되며 동일 세션의 첫 등록과 기존 순위를 보존한다.
+  - Checklist:
+    - [x] 다른 IP와 정상 조회, 입력·경유 오류, 중복·한도 경쟁을 통합 테스트한다.
+  - Docs:
+    - docs:prd/foodle-prd.md
+    - docs:prd/runtime-contract.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Repository Knowledge (완료 비차단)
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -89,9 +135,11 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+
+- 구현 결과 승인 (2026-12-04 KST) — 사용자가 A로 승인했다. 로컬 main 병합은 별도로 승인받는다.
 
 ### 테스트 실행 기록
 
@@ -103,3 +151,15 @@
 | `{실행한 테스트 명령어}` | `-`                           | `{PASS/FAIL 요약}` |
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.
+| `pnpm audit --prod` | 2026-12-04 | 기존 Zod 권고 해소, 취약점 0건 |
+| `pnpm test` | 2026-12-04 | 어드민 제한과 워커 정리 포함 258개 통과 |
+| `pnpm test:integration` | 2026-12-04 | 카운터 테이블 잠금 시 양쪽 POST의 503과 기록 불변 포함 145개 통과 |
+| `pnpm exec next typegen` 및 `pnpm exec tsc --noEmit --incremental false` | 2026-12-04 | 생성 타입과 타입 검사 통과 |
+| `pnpm build` | 2026-12-04 | 전체 변경 반영 후 프로덕션 빌드 통과 |
+
+- 이전 운영 리비전 `0febab2`에서 세션·랭킹이 있는 격리 DB를 준비하고 추가 마이그레이션을 적용했다. 이전·신규 앱 양쪽에서 로그인과 기존 관리자 세션, 공개 문제와 랭킹 읽기를 확인했다.
+- Compose 검증에서 경유 인증 키와 IP 카운터 키가 웹의 런타임에만 들어가는 것을 확인했다. 경유 인증의 양성·거절 응답은 로컬 프록시 및 테스트 시크릿으로 확인했다.
+- 격리한 로컬 프록시와 브라우저에서 랭킹 한도 초과 후 재시도 안내와 닉네임 유지, 한도 만료 후 등록 성공을 확인했다.
+- 리뷰 반영 코드 리비전 `ad41ebcd6646dbc5d7cc1f1cc8b0188397b578b2`에서 통합 테스트와 빌드를 다시 실행했다. 기존 데이터가 있는 격리 환경에서 새 웹을 종료한 뒤 새 카운터만 비우고 이전 로그인·세션과 공개 문제·랭킹을 다시 확인했다.
+
+<!-- lee-spec-kit:workflow-sync sha256:8bab1b11284e799a3c5582ae3777a3e74cb55d668ee128edf2a97ba29cfdeb01 -->

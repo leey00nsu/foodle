@@ -1,0 +1,17 @@
+{
+  "executor": "subagent",
+  "reviewer": "Fermat / 01a23fe6-06ed-7b71-9220-c5a884a539d1",
+  "reviewRound": 1,
+  "decision": "changes_requested",
+  "specHash": "9e69d03fb772852bbe7370bd6ef8d2e0447ab08a2b340d663b028d66d6d25450",
+  "planHash": "99a454e96cc4c4464137a1dd5d28f1cfc8a680a613e9de5bfd00bb4866a87dc8",
+  "findings": [
+    "운영 배포 전에 인증서 검증 TLS, HTTP 리다이렉트, Pseudo IPv4, Worker IP 정책을 정하고 공개·원본 경로 두 POST를 확인한다.",
+    "DB 행 잠금 대기 뒤의 시각으로 한도와 Retry-After를 결정하고 만료 경합을 검사한다.",
+    "데이터가 있는 이전 스키마에 추가 마이그레이션을 적용하고 이전 앱에서 읽기와 로그인을 검증한다.",
+    "두 POST의 경유·키·저장소 실패와 공유 IP 정상 세션·중복·실패 요청의 횟수를 HTTP 단위로 확인한다.",
+    "출제와 독립된 정리 일정에서 재시작·갱신 경합과 만료 행 제거를 검증한다."
+  ],
+  "remediation": "구현 계획에 확인 경계와 실패 결과를 추가했다.",
+  "remainingRisk": "리뷰 뒤 문서가 변경됐다. 운영 Cloudflare 설정 및 실제 ingress 검증은 배포 승인 후 실시한다."
+}

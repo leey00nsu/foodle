@@ -1,152 +1,114 @@
 # Implementation Plan: api-request-hardening
 
-> 필수 제목을 유지합니다. 기술 스택, 아키텍처, 파일 구조에 영향받는 구성 요소와 데이터 흐름, 변경 경로를 기록합니다. 작은 변경은 재사용하는 기존 방식과 바뀌는 경로만 간단히 적어도 됩니다.
-
-> 스펙이 승인된 후 작성합니다.
-> canonical docs surface 밖의 unmanaged docs 산출물(예: `docs/plans/*`, `docs/superpowers/*`)이 있더라도, 아키텍처/파일/테스트 내용은 이 파일로 흡수하고 최종 SSOT는 여기로 유지합니다.
-
----
-
 ## 개요
 
 - **기능 ID**: 261204065906E4CQRM
 - **대상 레포**: foodle
 - **작성일**: 2026-12-04
-- **상태**: -
-  - 값: Draft | Review | Approved
-- **Plan 검수**: Pending
-  - 값: Pending | Running | Done
-- **Plan 검수 Evidence**: -
-  - 예: `docs/features/F001-foo/decisions.md` 또는 docs 루트 아래의 실제 리뷰 산출물
-- **Plan 검수 Decision**: -
-  - 형식: `결정: approve|changes_requested|blocked ...` 또는 `decision: ...`
-- **Plan 검수 Round**: -
-  - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Plan 검수 Spec Hash**: -
-  - `workflow-stage --json`이 반환한 정확한 `specHash`
-- **Plan 검수 Plan Hash**: -
-  - `workflow-stage --json`이 반환한 정확한 `planHash`
-
----
+- **상태**: Approved
+- **Plan 검수**: Done
+- **Plan 검수 Evidence**: docs/features/261204065906E4CQRM-api-request-hardening/artifacts/plan-review.json
+- **Plan 검수 Decision**: 결정: changes_requested — 경유 신뢰, 동시성, 롤백과 오류 검증을 보완했다.
+- **Plan 검수 Round**: 1
+- **Plan 검수 Spec Hash**: 9e69d03fb772852bbe7370bd6ef8d2e0447ab08a2b340d663b028d66d6d25450
+- **Plan 검수 Plan Hash**: 99a454e96cc4c4464137a1dd5d28f1cfc8a680a613e9de5bfd00bb4866a87dc8
 
 ## 기술 스택
 
 | 구분 | 선택 | 이유 |
-| ---- | ---- | ---- |
-
----
+| --- | --- | --- |
+| 입력 검증 | Zod의 보안 수정 버전 고정 | 현재 App Router와 OpenAI 스키마 계약을 검증하며 의존성 권고를 제거한다. |
+| IP 신뢰 | Cloudflare Request Header Transform Rule과 Foodle 원본의 경유 인증 | IP 헤더만 보낸 직접 요청과 승인된 Cloudflare 경유 요청을 구별한다. |
+| 카운터 | PostgreSQL·Drizzle, 서버의 HMAC-SHA256 | 웹 인스턴스마다 같은 한도를 적용하고 원본 IP 저장을 피한다. |
 
 ## 아키텍처
 
-(컴포넌트 구조, 데이터 흐름)
-
----
+- **패치** — `package.json`과 `pnpm-lock.yaml`의 직접 의존성을 검토된 버전으로 함께 갱신한다. 게임·어드민 검증, 구조화 OpenAI 요청·응답을 기존 테스트에서 대조한다.
+- **Cloudflare 경유 인증** — Cloudflare가 Foodle의 정확한 호스트와 두 POST 경로에 새 경유 인증 헤더를 설정하고 클라이언트가 보낸 동명의 값을 덮어쓴다. 원본의 Next.js 서버는 웹 전용 `FOODLE_TRUSTED_EDGE_SECRET`과 헤더를 상수 시간 비교한다. 비교 후에만 유효한 `CF-Connecting-IP` 단일 값을 사용한다. Cloudflare에서 HTTP는 HTTPS로 리다이렉트한다. 비밀 헤더가 전달되는 원본 연결은 인증서를 검증하는 TLS를 사용한다. 보호 경로에서 사용자 입력으로 IP를 변경하는 Worker 서브리퀘스트 경로가 생기지 않게 하고, Cloudflare Pseudo IPv4 헤더 덮어쓰기는 끈다. 양쪽 비밀은 배포 설정에 저장하며 앱 응답·로그에 넣지 않는다. `X-Forwarded-For`와 `X-Real-IP`는 클라이언트 식별로 읽지 않는다. Pseudo IPv4 덮어쓰기를 점검하고 IPv4-mapped IPv6를 IPv4와 같은 키로 정규화한다. IPv6의 동등한 표현을 같은 주소로 처리한다. [Cloudflare 요청 헤더 설정](https://developers.cloudflare.com/rules/transform/request-header-modification/)
+- **로컬** — 경유 인증 설정을 두지 않은 개발 모드는 고정 루프백을 사용하고 클라이언트 전달 헤더를 무시한다. 테스트는 긴 테스트 키와 의도적인 경유 헤더를 주입해 신뢰 및 IP 분리를 재현한다. 운영에서 키 설정이 없으면 보호된 제출은 `503`으로 닫히고, 설정된 환경에서 경유 인증 또는 IP가 유효하지 않으면 `403`이다.
+- **공유 카운터** — `FOODLE_RATE_LIMIT_SECRET`으로 정규화한 주소와 엔드포인트 용도를 HMAC한다. 용도와 식별 키를 복합 기본 키로 쓰고 PostgreSQL의 행 잠금을 획득한 뒤 확인한 시각을 기준으로 고정 구간의 횟수·만료와 Retry-After를 원자적으로 결정한다. 거절 응답은 기존 만료를 연장하지 않는다. 순수 제한 로직에 사용자 IP나 요청 헤더 전체를 로그로 남기지 않는다. 만료 시 재사용하며, 기존 워커에서 시간 단위 정리 작업으로 만료 행을 삭제한다. 현재 공용 로그인 행과 테이블은 이전 버전과의 전환을 위해 보존하고 신규 경로에서 사용을 중단한다.
+- **라우트** — 어드민 POST는 기존 Origin 검사를 먼저 하고 로그인 본문을 확인하기 전에 카운터를 사용한다. 랭킹의 POST만 검증·DB 접수 전에 카운터를 사용한다. 랭킹의 429 오류를 결과 화면에서 재시도 안내로 보여 주고, 로그인 폼의 기존 제한 안내와 서버 `Retry-After`를 재사용한다.
+- **배포 전환** — 추가 마이그레이션과 런타임 전용 키 두 개를 준비한다. Foodle 도메인에만 적용되는 Cloudflare 헤더 규칙을 원본의 새 제한 경로를 켜기 전에 확인한다. 원본 직접 요청, 헤더 누락·위조, 정상 경유의 동작은 격리된 프록시 픽스처에서 회귀 검증한다. 배포 승인이 있으면 운영에서 정상 Cloudflare 경로와 직접 또는 별도 ingress의 거절을 두 POST 모두 확인한다. 전환이 끝나면 이전 웹 인스턴스를 정상 종료한다.
 
 ## 파일 구조
 
-```
-src/
-├── ...
-```
-
----
+- `package.json`, `pnpm-lock.yaml` — 보안 수정 버전.
+- `src/server/`의 공통 요청 제한, `src/server/admin/`, `src/server/leaderboard/` — 경유 인증·IP·카운터와 각 요청 진입점.
+- `src/server/db/schema.ts`, `drizzle/`, `scripts/daily-puzzle-worker.ts` — 카운터 테이블, 인덱스, 정리 호출.
+- `.env.example`, `compose.prod.yaml`, 기존 랭킹 등록 화면 — 웹 런타임 키와 한도 오류 표시.
+- `tests/unit/`, `tests/integration/` — 헤더 검증, 동시 카운터, 시간 경계, 관리자·랭킹 연결.
 
 ## Technical Decisions
 
-아키텍처, 인터페이스, 데이터, 의존성, 보안, 성능, 운영 동작에서 중요한 기술 선택이 있으면 ADR Status를 Required로 설정합니다. System architecture를 UPDATE 또는 ADD로 평가한 경우 ADR이 필요합니다. 중요한 기술 선택이 없을 때는 None으로 설정합니다. 선택 내용 또는 기술 선택이 없었던 이유를 ADR Rationale에 기록합니다. Plan 검수 전에는 이를 [결정 기록](decisions.md)의 D001에 작성합니다. 구현 중 새로운 기술 선택을 하면 이 평가도 갱신합니다.
-
-- **ADR Status**: Pending
-- **ADR Rationale**: -
-
----
+- **ADR Status**: Required
+- **ADR Rationale**: 클라이언트 IP의 신뢰 경계와 PostgreSQL 원자적 제한, 식별자 저장 및 만료 정리는 중요 보안·운영 결정이다. 근거는 [D001](decisions.md#d001-ip별-공유-제한과-원본-신뢰-경계-2026-12-04)에 기록한다.
 
 ## Curated Documentation Impact
 
-README 보호와 보조 산출물 위치는 `agents` 문서의 해당 규칙을 우선합니다. README 불일치는 수정 요청이 없으면 `decisions.md`의 경로·근거·보류 사유를 참조하는 `NONE`으로 기록할 수 있으며, 이 예외에 별도 후속 항목이나 수정 승인을 요구하지 않습니다. 보존할 Feature 보조 산출물은 활성 Feature의 `artifacts/`에 저장하고 상대경로로 연결합니다.
-
-발견한 문서 불일치는 `decisions.md`에만 남기고 종료하지 않습니다. 현재 사실의 명백한 오류가 승인 범위 안에 있으면 `UPDATE`/`ADD`와 task `Docs`로 연결합니다. 제품 의도 확인이나 범위 확장이 필요하면 충돌한 문서 경로·근거, 확인할 질문, 보류 이유와 실제 후속 task/Feature/issue 참조를 기록합니다. 없는 번호나 승인을 만들지 않습니다. 추적 항목 생성에 승인이 필요하면 사용자 확인 전 해결된 것으로 기록하지 않습니다. `NONE`의 근거에는 알려진 불일치가 없거나, 남은 불일치가 해당 후속 항목으로 추적되고 있음을 설명합니다. 코드나 OpenWiki에 맞추기 위해 미구현 PRD 요구를 삭제하지 않습니다.
-
-> 모든 결정이 `NONE`이어도 영향 판정을 완료합니다. `NONE`은 사람이 관리하는 상위 문서를 검토했지만 변경할 필요가 없다는 뜻입니다. 생성형 OpenWiki 동기화는 별도로 판정합니다.
-
 - **Schema**: 2
-- **Assessment**: Pending
-  - 값: Pending | Complete
-- **Product requirements**: -
-  - 값: NONE | UPDATE | ADD
-- **System architecture**: -
-  - 값: NONE | UPDATE | ADD
-- **Onboarding entrypoint**: -
-  - 값: NONE | UPDATE | ADD
-- **Operational/runtime contract**: -
-  - 값: NONE | UPDATE | ADD
-- **Reason**: -
-- **Targets**: -
-  - UPDATE 또는 ADD가 하나라도 있으면 쉼표로 구분한 `docs:<path>`와 `project:<path>` 대상을 기록합니다.
-  - `docs:<path>`는 설정된 docs 디렉터리 기준이고 `project:<path>`는 프로젝트 저장소 루트 기준입니다. 루트 이름을 반복하지 마세요(예: `docs:docs/agents/constitution.md`가 아니라 `docs:agents/constitution.md`).
-  - 모든 대상은 task `Docs` 목록에 연결하고 Feature 리뷰 전에 활성 Feature scope로 커밋합니다.
-
----
+- **Assessment**: Complete
+- **Product requirements**: UPDATE
+- **System architecture**: UPDATE
+- **Onboarding entrypoint**: NONE
+- **Operational/runtime contract**: UPDATE
+- **Reason**: 어드민 로그인과 랭킹 접수의 외부 응답, DB의 카운터 수명, 프로덕션 경유 인증 설정을 문서화한다. 공개 게임 진입 경로는 현재 요구사항을 사용한다.
+- **Targets**: docs:prd/foodle-prd.md, docs:prd/architecture-overview.md, docs:prd/runtime-contract.md
 
 ## Additional Curated Impacts
 
-> constitution/custom, 디자인 시스템, API·데이터, 보안, 배포, 관측성처럼 조건부로 존재하는 상위 문서를 판정합니다. 해당 영향이 없으면 `Decision: NONE`을 명시하고 표는 비워 둡니다.
-
-- **Assessment**: Pending
-- **Decision**: -
-  - 값: NONE | DECLARED
+- **Assessment**: Complete
+- **Decision**: DECLARED
 
 | Kind | Decision | Target | Reason |
-| ---- | -------- | ------ | ------ |
-| -    | -        | -      | -      |
-
-허용 Kind: `engineering-agent-policy`, `design-system-ux`, `api-data-contract`, `security-privacy`, `release-deployment`, `observability`, `other-curated`
-
-`DECLARED` 행의 Decision은 `UPDATE` 또는 `ADD`이고, Target은 `docs:<path>` 또는 `project:<path>`여야 합니다. 모든 Target은 task `Docs` 목록에 연결합니다.
-`docs:<path>`는 설정된 docs 디렉터리에서, `project:<path>`는 프로젝트 저장소 루트에서 해석합니다.
-
----
+| --- | --- | --- | --- |
+| security-privacy | UPDATE | docs:prd/runtime-contract.md | 원본 IP 미저장, HMAC 키, 정리 주기와 프로덕션 Cloudflare 경유 인증을 문서화한다. |
 
 ## Verification Contract
 
-Feature 완료 전 검사는 실제 `workflow.featureChecks`(컴포넌트 override 포함)를 기준으로 작성합니다. 추가 자동 검사는 실행 설정에도 등록하세요. build 포함 여부와 중복 생략 근거, 수동 검증 증거를 명시하세요.
-
-
 ### 변경 분류
 
-- **유형**: COPY | REFACTOR | BUG_FIX | NEW_BEHAVIOR | HIGH_RISK
-- **위험도**: LOW | MEDIUM | HIGH
+- **유형**: HIGH_RISK
+- **위험도**: HIGH
 
 ### 관찰 가능한 계약
 
-- **지원해야 하는 동작**:
-- **전제조건**:
-- **성공 후 보장**:
-- **중요한 실패 후 보장**:
-- **의도적으로 지원하지 않는 사례**:
+- **지원해야 하는 동작**: Zod 패치 적용, 두 POST의 경유 인증 및 IP별 한도, 공유 DB의 원자성, 헤더·IP·비밀 미노출, 관리자 세션과 랭킹 중복 방지 호환.
+- **전제조건**: 격리 PostgreSQL, 통제한 테스트 키·IP·시간, 기존 공개 순위·관리자 테스트 픽스처, Cloudflare 원본 경유를 재현한 로컬 구간.
+- **성공 후 보장**: 로그인 한도 초과 시 해당 IP에 재시도 시간 안내, 랭킹 한도 초과 시 기록 수 불변, 다른 IP와 조회는 정상. 카운터에는 원본 IP 대신 용도별 HMAC을 기록하고, 만료 후 정리한다.
+- **중요한 실패 후 보장**: 위조·누락된 경유 토큰 또는 헤더는 로그인 세션·랭킹을 생성하지 않는다. 키/저장소 문제도 제한을 우회해 저장 작업을 열지 않는다.
+- **의도적으로 지원하지 않는 사례**: 공개 본문 크기 상한 추가, 클라이언트 전달 헤더의 임의 신뢰, IP별 일일 접수 제한, 운영 대상 부하 테스트.
 
 ### 테스트 결정
 
-| 계약 / 요구사항 | 결정                  | 테스트 수준                     | 보호할 현실적인 회귀 | 독립적인 Oracle            |
-| --------------- | --------------------- | ------------------------------- | -------------------- | -------------------------- |
-| (AC/FR 참조)    | NONE \| UPDATE \| ADD | 단위 \| 통합 \| E2E \| 비테스트 | (방지할 실패)        | (스펙/출시 동작/외부 기준) |
+| 계약 | 결정 | 수준 | 보호할 현실적인 회귀 | 독립적인 Oracle |
+| --- | --- | --- | --- | --- |
+| FR-1 의존성 | UPDATE | 전체 테스트·감사·빌드 | 알려진 권고 잔존, 입력·구조화 응답 호환 이상 | lockfile과 `pnpm audit --prod`, 기존 예상 응답 |
+| FR-2·4 인증과 로그인 | UPDATE·ADD | 단위·HTTP 통합 | 한 IP의 실패가 다른 IP를 잠금, 위조 또는 누락 헤더 허용, 쿼터 초과·동시성 | 허용 준비 상태의 테스트 키, IP A·B와 10개 허용·11번째 거절 응답 |
+| FR-3·4 랭킹 | UPDATE·ADD | PostgreSQL 통합 | 같은 IP의 정상 사용자 등록 실패, 중복 등록 재발, 한도 초과 기록 생성 | DB 랭킹 건수·첫 닉네임, HTTP 상태, 헤더, 정상 조회 경로 |
+| 카운터와 정리 | ADD | PostgreSQL 통합·워커 단위 | 복수 연결 경합, 만료 타이밍, 정리가 유효 행을 삭제, 원본 식별 노출 | 두 풀의 합산 허용 개수, 만료 전후 DB 행·시각, 같은 용도와 다른 용도의 키 |
+| UI | UPDATE | 로컬 확인 | 로그인 제한 문구 퇴행, 랭킹 429 시 완료 상태로 표시 | 제한 응답을 받은 화면의 피드백 및 기존 상태 |
+
+### 실패·전환 검증
+
+- 동일 키로 두 DB 연결을 경합시켜 기존 구간의 만료와 새 구간의 승인을 확인한다. 11번째 거절 후 만료가 그대로이고 Retry-After가 만료 기준인지 대조한다.
+- 이전 데이터를 보존한 격리 DB에 추가 마이그레이션을 적용한다. 이전 로그인 카운터와 기존 어드민 세션, 플레이·랭킹 데이터를 이전 코드가 사용하는 쿼리 또는 이전 앱으로 재확인해 롤백의 스키마 호환성을 점검한다.
+- 두 POST에서 잘못된 경유 인증·IP의 403, 비밀 설정·DB 장애의 503과 업무 행의 불변을 확인한다. 같은 IP의 성공 세션 두 개를 첫 접수하고, 부적격과 재요청이 할당량에 포함되는지 확인한다.
+- 출제 진행 여부와 관계없이 일정에 맞춰 정리를 시도한다. 이전 메모리 시각을 잃은 재시작에서는 첫 주기에 정리한다. 잠금 갱신과 만료 정리가 겹칠 때 갱신된 구간의 행이 보존되는지 확인한다.
 
 ### 의도적으로 제외하는 테스트
 
-- (중복, 구현 세부사항, 비지원 합성 입력, 프레임워크 자체 동작 등)
+- 운영 접수 플러드와 공개 API 본문 상한 검증. 운영에서는 상태 확인 및 신뢰 경로 변경의 단일 요청만 사용한다.
+- Cloudflare 실제 규칙·원본 설정을 대역 통합 테스트 결과로 대체 보고하지 않는다. 배포 승인 뒤 운영 구성을 별도 확인한다.
 
 ### 검증 실행
 
-성능 개선이 목적이거나 주장되는 변경은 `decisions.md`의 **성능 개선 근거 기록**에 맞춰 기준선 revision, 지표·단위·개선 방향·목표·부작용 한계, 재현 명령·환경·데이터·부하·캐시·워밍업·반복/표본·통계·원본 근거 저장 방식을 여기서 정합니다. 구현 전후 같은 절차를 사용하고 ADR의 `Performance Evidence`로 결과를 연결합니다. 측정이 불가능한 조건과 대체 근거의 한계를 명시하며 승인되지 않은 영구 테스트·벤치마크를 추가하지 않습니다.
-
-- **구현 중**:
-- **태스크 완료 전**:
-- **Feature 완료 전**:
-- **수동/UI 검증**:
-- **전체 테스트 필요 여부**: Yes | No — (이유)
-
----
+- **구현 중**: 관련 의존성 버전의 릴리즈 확인, 단위 테스트와 타입 검사.
+- **태스크 완료 전**: 해당 경로 PostgreSQL·HTTP 테스트, 거절 응답 및 각 제한 경계 확인.
+- **Feature 완료 전**: `pnpm audit --prod`, `pnpm test`, `pnpm build`, 격리 PostgreSQL의 `pnpm test:integration`.
+- **수동/UI 검증**: 로컬에서 정상 관리자 로그인, 한도 안내, 정상 게임 및 같은 IP의 두 성공 세션의 별도 랭킹 접수 확인. 브라우저 폭주를 운영에서 재현할 필요 없이 HTTP 통합 테스트로 한도 경계를 검증한다.
+- **전체 테스트 필요 여부**: Yes — 공통 입력 검증과 인증·등록 경로에 영향이 있다.
 
 ## 관련 문서
 
-- Spec: [spec.md](./spec.md)
-- Decisions: [decisions.md](./decisions.md)
+- [명세](spec.md)
+- [결정 기록](decisions.md)

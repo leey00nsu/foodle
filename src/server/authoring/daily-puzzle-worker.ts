@@ -17,6 +17,7 @@ type ProgressOperation = "inspect" | "advance" | "publish" | "repair";
 type WorkerLog =
   | { event: "authoring_readiness"; date: string; status: Readiness["status"]; ready: boolean; reason?: string }
   | { event: "menu_planning_refresh_failed"; date: string }
+  | { event: "request_rate_limit_cleanup_failed" }
   | { event: "authoring_readiness_check_failed" | "authoring_failed"; date: string; reason: string }
   | { event: "authoring_progress_error"; date: string; operation: ProgressOperation; reason: string };
 
@@ -30,6 +31,7 @@ type WorkerDependencies = {
   nextBatchDelay?: (dates: string[]) => Promise<number>;
   refreshPlanning?: (now: Date) => Promise<unknown>;
   recordReadiness?: (date: string, result: Readiness, now: Date) => ReturnType<typeof recordPuzzleReadiness>;
+  cleanupRequestRateLimits?: () => Promise<void>;
   now?: () => Date;
 };
 
@@ -48,12 +50,14 @@ function waitForNextTick(signal: AbortSignal, delay: number) {
 }
 
 export async function runDailyPuzzleWorker(
-  { inspect, advance, publish, log, nextBatchDelay, heldDates, repair, refreshPlanning, recordReadiness, now = () => new Date() }: WorkerDependencies,
+  { inspect, advance, publish, log, nextBatchDelay, heldDates, repair, refreshPlanning, recordReadiness,
+    cleanupRequestRateLimits, now = () => new Date() }: WorkerDependencies,
   signal: AbortSignal,
 ) {
   const checkedDates = new Set<string>();
   const reportedFailures = new Map<string, string>();
   let refreshedDay: string | undefined;
+  let nextCleanupAt = -Infinity;
 
   async function processDate(date: string, allowNew: boolean, checkReadiness: boolean) {
     let operation: ProgressOperation = "inspect";
@@ -107,6 +111,15 @@ export async function runDailyPuzzleWorker(
   }
 
   while (!signal.aborted) {
+    if (cleanupRequestRateLimits && now().getTime() >= nextCleanupAt) {
+      nextCleanupAt = now().getTime() + hourMs;
+      try {
+        await cleanupRequestRateLimits();
+      } catch {
+        log({ event: "request_rate_limit_cleanup_failed" });
+      }
+      if (signal.aborted) break;
+    }
     const tickAt = now();
     const sinceMidnight = tickAt.getTime() - startOfKstDay(tickAt);
     const today = toKstDate(tickAt);

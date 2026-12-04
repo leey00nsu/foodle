@@ -1,4 +1,5 @@
 import { createDatabase } from "@/server/db/client";
+import { deleteExpiredRequestRateLimits } from "@/server/rate-limit/store";
 import {
   advancePuzzleAuthoring,
   autoPublishPuzzleAuthoring,
@@ -43,6 +44,7 @@ async function main() {
   log({ event: "authoring_worker_started" });
   try {
     await runDailyPuzzleWorker({
+      cleanupRequestRateLimits: () => deleteExpiredRequestRateLimits(db),
       inspect: (date) => inspectPuzzleAuthoringStatus(db, date),
       advance: (date) => advancePuzzleAuthoring(db, date, undefined, undefined, true),
       refreshPlanning: (now) => fillMenuPlanningHorizon(db, now, { clock: () => new Date(), signal: shutdown.signal }),

@@ -1,0 +1,66 @@
+{
+  "executor": "subagent",
+  "reviewer": "Boyle / 01a23ffd-9462-7491-8ac4-950fb346dc83",
+  "reviewRound": 1,
+  "decision": "changes_requested",
+  "baseSha": "0febab27689c6dfd91e1db4d3730a65e3439291d",
+  "targetSha": "28091d1e1e7801c97119784d94a30a85458403f2",
+  "targetTree": "a669cfaca9621e51b66e502acd1215e5907124d3",
+  "findings": [
+    {
+      "severity": "medium",
+      "path": "src/server/rate-limit/store.ts",
+      "line": 19,
+      "summary": "Both POST handlers can wait indefinitely for a counter lock or stalled query on an established PostgreSQL connection. The web pool sets only a connection timeout, so the promised 503 depends on PostgreSQL returning an error. The recorded failure tests cover a missing table and terminated connections. [node-postgres timeout options](https://node-postgres.com/apis/client)",
+      "fix_direction": "Bound the admission transaction's lock and query waits. Verify that both POSTs return 503 without creating a session or ranking row when that deadline expires."
+    },
+    {
+      "severity": "medium",
+      "path": "docs/prd/runtime-contract.md",
+      "line": 60,
+      "summary": "A full release rollback can retain IP-derived counters beyond the Spec's 24-hour post-expiry limit. The rollback retains the table, and the previous worker has no cleanup hook. The rollback evidence covers schema compatibility and legacy records.",
+      "fix_direction": "Document and verify a rollback path that keeps a compatible cleanup worker running or removes the remaining counters within the retention window while preserving legacy records."
+    },
+    {
+      "severity": "medium",
+      "path": "src/widgets/foodle-navigation/ui/privacy-policy-dialog.tsx",
+      "line": 46,
+      "summary": "The public notice covers transient IP processing and storage of nicknames and registration times. It omits the newly persisted IP-derived counters and their retention, which the PRD requires the notice to describe. No correction or tracked follow-up is recorded.",
+      "fix_direction": "Align the notice with the approved storage and expiry contract, or record a real follow-up with the affected paths, evidence, unresolved wording, and reason for deferral."
+    },
+    {
+      "severity": "low",
+      "path": "docs/prd/runtime-contract.md",
+      "line": 58,
+      "summary": "The deployment checklist says to inspect Pseudo IPv4 and Worker routing but leaves the acceptance criteria implicit. The Plan requires Pseudo IPv4 overwrite to be off, and the app rejects Worker-tagged requests. [Cloudflare header behavior](https://developers.cloudflare.com/fundamentals/reference/http-headers/)",
+      "fix_direction": "State the required settings and require IPv4 and IPv6 confirmation through the approved ingress for both POSTs."
+    }
+  ],
+  "checks": [
+    "The pinned tree matches, the base is an ancestor, and git diff --check passed. The checkout's later workflow-sync commit and in-progress review marker were outside the pinned review target.",
+    "Zod 4.6.6 is pinned consistently in the manifest and lockfile and matches the advisory's patched version. Public body-size limits remain outside approved scope. [Zod advisory](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5)",
+    "Reviewed middleware forwarding, trusted-IP normalization, Origin ordering, both POST quotas and Retry-After responses, the PostgreSQL locking and expiry logic, and tests for concurrent admission, cleanup races, first registration, and legacy records.",
+    "Reviewed the Verification Contract, ADR, comparison HTML, and all three declared curated targets. The onboarding NONE disposition had no identified README discrepancy. The Feature makes no performance improvement claim.",
+    "The task record reports a clean audit, 258 unit and 143 integration passes, typecheck, build, and isolated proxy and rollback checks. This review used static checks and did not rerun the suite."
+  ],
+  "residualRisks": [
+    "Production Cloudflare and Coolify ingress, origin isolation, IPv6 forwarding, and header logging remain deployment-time checks. The loopback proxy evidence covers application behavior only.",
+    "The manual record covers leaderboard limit recovery. Automated HTTP and HTML tests supply evidence for the admin limit message and shared-IP registration."
+  ],
+  "remediation": [
+    "Set a two-second server-side statement timeout scoped to the counter transaction. Both locked-table POST regressions return 503 and create no session, ranking, or counter row.",
+    "Documented and rehearsed full rollback: stop new counter writers, truncate only request_rate_limits, and verify legacy login state, admin cookies, puzzle and ranks.",
+    "Made the public privacy notice and PRD describe the keyed IP identifier, counter fields and post-expiry deletion window.",
+    "Made Pseudo IPv4, Worker routing and both IP-family acceptance criteria explicit in the Cloudflare deployment checklist."
+  ],
+  "verifiedRevision": "ad41ebcd6646dbc5d7cc1f1cc8b0188397b578b2",
+  "verification": {
+    "dependencyAudit": "0 known vulnerabilities",
+    "unit": 258,
+    "integration": 145,
+    "productionBuild": "passed",
+    "rollbackRehearsal": "passed"
+  },
+  "remainingFindings": [],
+  "residualRisk": "The reviewed target preceded the remediation revision. The full local checks and rollback rehearsal cover the remediation; the one-round workflow does not request a second independent review. Live Cloudflare and Coolify configuration and operating behavior remain deployment checks."
+}

@@ -458,6 +458,22 @@ export const adminLoginLimits = pgTable("admin_login_limits", {
   resetsAt: timestamp("resets_at", { withTimezone: true }).notNull(),
 });
 
+export const requestRateLimits = pgTable(
+  "request_rate_limits",
+  {
+    scope: text("scope").notNull(),
+    clientKey: text("client_key").notNull(),
+    attempts: integer("attempts").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.scope, table.clientKey] }),
+    index("request_rate_limits_expires_at_idx").on(table.expiresAt),
+    check("request_rate_limits_client_key_check", sql`${table.clientKey} ~ '^[0-9a-f]{64}$'`),
+    check("request_rate_limits_attempts_check", sql`${table.attempts} > 0`),
+  ],
+);
+
 export type PuzzleAssetCheck = {
   comboKey: string;
   imageUrl: string;

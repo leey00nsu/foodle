@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { createServer as createHttpServer, request as httpRequest } from "node:http";
 import { cp, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -14,11 +15,16 @@ import { migrateDatabase } from "../../scripts/migrate";
 
 const password = "admin-integration-fixture-password";
 const secret = "isolated-admin-integration-fixture-signing-key";
+const edgeSecret = "isolated-admin-integration-fixture-edge-key";
+const rateLimitKey = "isolated-admin-integration-fixture-rate-key";
+const clientIp = "203.0.113.17";
 const databaseName = `foodle_admin_test_${randomUUID().replaceAll("-", "")}`;
 const adminUrl = process.env.FOODLE_INTEGRATION_ADMIN_URL ??
   "postgresql://foodle:foodle@127.0.0.1:55432/postgres";
 const databaseUrl = new URL(adminUrl);
 databaseUrl.pathname = `/${databaseName}`;
+const appDatabaseUrl = new URL(databaseUrl);
+appDatabaseUrl.searchParams.set("application_name", "foodle-admin-http");
 
 let databaseCreated = false;
 let database: Pool | undefined;
@@ -55,7 +61,11 @@ async function stopApp() {
   }
 }
 
-async function startApp(configured = true) {
+async function startApp({
+  configured = true,
+  edge = edgeSecret,
+  rate = rateLimitKey,
+} = {}) {
   const port = await freePort();
   origin = `http://127.0.0.1:${port}`;
   app = spawn(process.execPath, [
@@ -69,10 +79,12 @@ async function startApp(configured = true) {
       ...process.env,
       NODE_ENV: "development",
       NEXT_TELEMETRY_DISABLED: "1",
-      DATABASE_URL: databaseUrl.toString(),
+      DATABASE_URL: appDatabaseUrl.toString(),
       ADMIN_ORIGIN: origin,
       ADMIN_PASSWORD: configured ? password : "",
       ADMIN_SESSION_SECRET: secret,
+      FOODLE_TRUSTED_EDGE_SECRET: edge,
+      FOODLE_RATE_LIMIT_SECRET: rate,
       OPENAI_API_KEY: "isolated-admin-openai-key",
     },
   });
@@ -97,10 +109,14 @@ function request(path: string, init?: RequestInit) {
   return fetch(origin + path, { ...init, redirect: "manual", signal: AbortSignal.timeout(12_000) });
 }
 
+function edgeHeaders(ip = clientIp) {
+  return { "X-Foodle-Edge-Auth": edgeSecret, "CF-Connecting-IP": ip };
+}
+
 function login(supplied = password, next = "/admin/puzzles", headers?: Record<string, string>) {
   return request("/api/admin/login", {
     method: "POST",
-    headers: { Origin: origin, ...headers },
+    headers: { Origin: origin, ...edgeHeaders(), ...headers },
     body: new URLSearchParams({ password: supplied, next }),
   });
 }
@@ -166,7 +182,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  await database!.query("truncate admin_sessions, admin_login_limits");
+  await database!.query("truncate admin_sessions, admin_login_limits, request_rate_limits");
 });
 
 afterAll(async () => {
@@ -353,7 +369,7 @@ it("rejects tampered, expired and revoked sessions without returning protected A
   const publicApi = await request("/api/puzzles/today", { headers: { Cookie: cookie } });
   expect(publicApi.status).toBe(200);
   const publicBody = await publicApi.text();
-  for (const value of [password, secret, token]) {
+  for (const value of [password, secret, token, edgeSecret, rateLimitKey, clientIp]) {
     expect(publicBody).not.toContain(value);
     expect(appLogs).not.toContain(value);
   }
@@ -365,7 +381,7 @@ it("enforces configured Origin on login and authenticated mutations", async () =
   expect((await request("/api/admin/login", {
     method: "POST", body: new URLSearchParams({ password }),
   })).status).toBe(403);
-  expect((await database!.query("select scope from admin_login_limits")).rows).toEqual([]);
+  expect((await database!.query("select scope from request_rate_limits")).rows).toEqual([]);
   expect((await database!.query("select id from admin_sessions")).rows).toEqual([]);
 
   const cookie = await signedIn();
@@ -379,33 +395,222 @@ it("enforces configured Origin on login and authenticated mutations", async () =
   expect((await database!.query("select id from admin_sessions")).rows).toHaveLength(1);
 });
 
-it("records failed attempts and atomically limits concurrent requests despite varying forwarded IPs", async () => {
-  const attempts = await Promise.all(Array.from({ length: 12 }, (_, i) =>
-    login("wrong-password", "/admin/puzzles", { "X-Forwarded-For": `203.0.113.${i + 1}` }),
+it("counts successful, malformed and failed submissions against a shared limit for one verified IP", async () => {
+  const cookie = await signedIn();
+  const malformed = await request("/api/admin/login", {
+    method: "POST",
+    headers: { Origin: origin, ...edgeHeaders() },
+    body: "invalid form type",
+  });
+  expect(malformed.status).toBe(401);
+
+  const attempts = await Promise.all(Array.from({ length: 10 }, (_, i) =>
+    login("wrong-password", "/admin/puzzles", {
+      ...edgeHeaders(i % 2 === 0 ? clientIp : `::ffff:${clientIp}`),
+      "X-Forwarded-For": `198.51.100.${i + 1}`,
+      "X-Real-IP": `192.0.2.${i + 1}`,
+    }),
   ));
-  expect(attempts.filter((response) => response.status === 401)).toHaveLength(10);
+  expect(attempts.filter((response) => response.status === 401)).toHaveLength(8);
   expect(attempts.filter((response) => response.status === 429)).toHaveLength(2);
+  const { rows: [window] } = await database!.query("select attempts, expires_at from request_rate_limits");
+  expect(window.attempts).toBe(10);
+
   const blocked = await login();
   expect(blocked.status).toBe(429);
+  expect(await blocked.json()).toEqual({ error: { code: "ADMIN_LOGIN_LIMIT" } });
+  expect(blocked.headers.get("set-cookie")).toBeNull();
   expect(Number(blocked.headers.get("retry-after"))).toBeGreaterThan(0);
+  expect(Number(blocked.headers.get("retry-after"))).toBeLessThanOrEqual(900);
   expectPrivate(blocked);
-  expect((await database!.query("select attempts from admin_login_limits")).rows).toEqual([{ attempts: 10 }]);
-  expect((await database!.query("select id from admin_sessions")).rows).toEqual([]);
+  expect((await database!.query("select attempts, expires_at from request_rate_limits")).rows).toEqual([window]);
+  expect((await database!.query("select * from admin_login_limits")).rows).toEqual([]);
+  expect((await database!.query("select id from admin_sessions")).rows).toHaveLength(1);
+  expect((await session(cookie)).status).toBe(204);
 
-  await database!.query("update admin_login_limits set resets_at = '2000-01-01T00:00:00Z'");
-  expect((await login()).status).toBe(303);
-  expect((await database!.query("select attempts from admin_login_limits")).rows).toEqual([{ attempts: 1 }]);
+  const html = await login(password, "/admin/puzzles", { Accept: "text/html" });
+  expect(html.status).toBe(303);
+  expect(html.headers.get("location")).toBe("/admin/login?error=rate");
+  expect(Number(html.headers.get("retry-after"))).toBeGreaterThan(0);
+  expect(html.headers.get("set-cookie")).toBeNull();
+  const loginPage = await request(html.headers.get("location")!);
+  expect(await loginPage.text()).toContain("로그인 시도 한도에 도달했습니다. 잠시 후 다시 시도하세요.");
+
+  const other = await login(password, "/admin/puzzles", edgeHeaders("2001:db8::1"));
+  expect(other.status).toBe(303);
+  expect(other.headers.get("set-cookie")).toMatch(/^foodle_admin_session=/);
+  expect((await database!.query("select attempts from request_rate_limits order by attempts")).rows)
+    .toEqual([{ attempts: 1 }, { attempts: 10 }]);
+});
+
+it("rejects absent, forged, ambiguous, and Worker headers without consuming a bucket or creating a session", async () => {
+  const invalidHeaders: Record<string, string>[] = [
+    {},
+    { "CF-Connecting-IP": clientIp, "X-Foodle-Edge-Auth": "forged" },
+    { "X-Foodle-Edge-Auth": edgeSecret, "X-Forwarded-For": clientIp, "X-Real-IP": clientIp },
+    edgeHeaders("not-an-ip"),
+    edgeHeaders(`${clientIp}, ${clientIp}`),
+    { ...edgeHeaders(), "CF-Worker": "worker.example" },
+  ];
+  for (const headers of invalidHeaders) {
+    const response = await request("/api/admin/login", {
+      method: "POST",
+      headers: { Origin: origin, ...headers },
+      body: new URLSearchParams({ password }),
+    });
+    expect(response.status).toBe(403);
+    expect(response.headers.get("set-cookie")).toBeNull();
+    expectPrivate(response);
+    expect(await response.json()).toEqual({ error: { code: "ADMIN_EDGE_FORBIDDEN" } });
+  }
+
+  for (const [name, value] of Object.entries(edgeHeaders())) {
+    const response = await new Promise<{ status?: number; cookie?: string[] }>((resolve, reject) => {
+      const form = new URLSearchParams({ password }).toString();
+      const incoming = httpRequest(origin + "/api/admin/login", {
+        method: "POST",
+        signal: AbortSignal.timeout(12_000),
+        headers: [
+          "Host", new URL(origin).host, "Origin", origin, "Content-Type", "application/x-www-form-urlencoded",
+          "Content-Length", String(Buffer.byteLength(form)),
+          ...Object.entries(edgeHeaders()).flat(), name, value,
+        ],
+      }, (res) => {
+        res.resume();
+        resolve({ status: res.statusCode, cookie: res.headers["set-cookie"] });
+      });
+      incoming.on("error", reject);
+      incoming.end(form);
+    });
+    expect(response).toEqual({ status: 403, cookie: undefined });
+  }
+
+  expect((await database!.query("select * from request_rate_limits")).rows).toEqual([]);
+  expect((await database!.query("select id from admin_sessions")).rows).toEqual([]);
+});
+
+it("admits login through a loopback proxy that sets the trusted headers", async () => {
+  const port = await freePort();
+  const edge = createHttpServer((incoming, outgoing) => {
+    const upstream = httpRequest(origin + "/api/admin/login", {
+      method: "POST",
+      headers: {
+        ...incoming.headers,
+        "x-foodle-edge-auth": edgeSecret,
+        "cf-connecting-ip": clientIp,
+      },
+    }, (response) => {
+      outgoing.writeHead(response.statusCode!, response.headers);
+      response.pipe(outgoing);
+    });
+    upstream.on("error", () => outgoing.writeHead(502).end());
+    incoming.pipe(upstream);
+  });
+  await new Promise<void>((resolve, reject) => {
+    edge.once("error", reject);
+    edge.listen(port, "127.0.0.1", resolve);
+  });
+  try {
+    const response = await fetch(`http://127.0.0.1:${port}/api/admin/login`, {
+      method: "POST",
+      headers: { Origin: origin, "X-Foodle-Edge-Auth": "caller-value", "CF-Connecting-IP": "192.0.2.99" },
+      body: new URLSearchParams({ password }),
+      redirect: "manual",
+      signal: AbortSignal.timeout(12_000),
+    });
+    expect(response.status).toBe(303);
+    const cookie = response.headers.get("set-cookie")?.split(";", 1)[0];
+    expect(cookie).toMatch(/^foodle_admin_session=/);
+    expect((await session(cookie!)).status).toBe(204);
+    expect((await database!.query("select attempts from request_rate_limits")).rows).toEqual([{ attempts: 1 }]);
+  } finally {
+    await new Promise<void>((resolve, reject) => edge.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+it("fails closed if the counter table is unavailable", async () => {
+  await database!.query("alter table request_rate_limits rename to unavailable_request_rate_limits");
+  try {
+    const response = await login();
+    expect(response.status).toBe(503);
+    expect(response.headers.get("set-cookie")).toBeNull();
+    expectPrivate(response);
+    expect(await response.json()).toEqual({ error: { code: "ADMIN_UNAVAILABLE" } });
+    expect((await database!.query("select * from unavailable_request_rate_limits")).rows).toEqual([]);
+    expect((await database!.query("select id from admin_sessions")).rows).toEqual([]);
+  } finally {
+    await database!.query("alter table unavailable_request_rate_limits rename to request_rate_limits");
+  }
+});
+
+it("fails closed when the admission table remains locked", async () => {
+  const blocker = await database!.connect();
+  try {
+    await blocker.query("begin");
+    await blocker.query("lock table request_rate_limits in exclusive mode");
+
+    const response = await login();
+    expect(response.status).toBe(503);
+    expect(response.headers.get("set-cookie")).toBeNull();
+    expectPrivate(response);
+    expect(await response.json()).toEqual({ error: { code: "ADMIN_UNAVAILABLE" } });
+    expect((await blocker.query("select id from admin_sessions")).rows).toEqual([]);
+    expect((await blocker.query("select attempts from request_rate_limits")).rows).toEqual([]);
+  } finally {
+    await blocker.query("rollback").finally(() => blocker.release());
+  }
+  await signedIn();
+});
+
+it("returns an unavailable response after losing its PostgreSQL connections", async () => {
+  await signedIn();
+  const admin = new Pool({ connectionString: adminUrl });
+  try {
+    await admin.query(`alter database "${databaseName}" allow_connections false`);
+    await admin.query(`
+      select pg_terminate_backend(pid) from pg_stat_activity
+      where datname = $1 and application_name = 'foodle-admin-http'
+    `, [databaseName]);
+    const response = await login();
+    expect(response.status).toBe(503);
+    expect(response.headers.get("set-cookie")).toBeNull();
+    expect(await response.json()).toEqual({ error: { code: "ADMIN_UNAVAILABLE" } });
+  } finally {
+    try {
+      await admin.query(`alter database "${databaseName}" allow_connections true`);
+    } finally {
+      await admin.end();
+    }
+  }
+  expect((await database!.query("select id from admin_sessions")).rows).toHaveLength(1);
+  expect((await database!.query("select attempts from request_rate_limits")).rows).toEqual([{ attempts: 1 }]);
+});
+
+it("fails closed with partial edge configuration", async () => {
+  await stopApp();
+  await startApp({ rate: "" });
+  try {
+    const response = await login();
+    expect(response.status).toBe(503);
+    expect(response.headers.get("set-cookie")).toBeNull();
+    expect(await response.json()).toEqual({ error: { code: "ADMIN_UNAVAILABLE" } });
+    expect((await database!.query("select * from request_rate_limits")).rows).toEqual([]);
+    expect((await database!.query("select id from admin_sessions")).rows).toEqual([]);
+  } finally {
+    await stopApp();
+    await startApp();
+  }
 });
 
 it("blocks access with missing operator configuration even when a valid session exists", async () => {
   const cookie = await signedIn();
   await stopApp();
-  await startApp(false);
+  await startApp({ configured: false });
   const unavailable = await session(cookie);
   expect(unavailable.status).toBe(503);
   expectPrivate(unavailable);
   expect((await login()).status).toBe(503);
   expect((await request("/admin/puzzles", { headers: { Cookie: cookie } })).status).toBe(307);
   expect((await database!.query("select id from admin_sessions")).rows).toHaveLength(1);
-  expect((await database!.query("select attempts from admin_login_limits")).rows).toEqual([{ attempts: 1 }]);
+  expect((await database!.query("select attempts from request_rate_limits")).rows).toEqual([{ attempts: 1 }]);
 });

@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Pool } from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DAILY_LEADERBOARD_LIMIT, type CookSelection } from "@/entities/puzzle";
 import { createDatabase } from "@/server/db/client";
@@ -29,6 +29,10 @@ const crowdedDay = new Date("2026-01-15T00:00:00.000Z");
 const rankingDay = new Date("2026-01-16T14:00:00.000Z");
 const endpoint = "http://foodle.test/api/leaderboard";
 const cookEndpoint = "http://foodle.test/api/cook";
+const edgeSecret = "isolated-leaderboard-integration-edge-secret";
+const rateLimitKey = "isolated-leaderboard-integration-storage-key";
+const clientIp = "192.0.2.10";
+const otherIp = "192.0.2.11";
 const correctSelections = fixtureRecipe.slots.map(({ slotId, optionId }) => ({ slotId, optionId }));
 const wrongSelections = correctSelections.map((selection) =>
   selection.slotId === "base" ? { ...selection, optionId: "noodle" } : selection,
@@ -68,12 +72,20 @@ function read(now: Date, cookie?: string) {
   return handleGetLeaderboard(new Request(endpoint, { headers: cookie ? { cookie } : {} }), db, now);
 }
 
-function register(now: Date, body: unknown, cookie?: string) {
-  return handleRegisterLeaderboard(new Request(endpoint, {
+function edgeHeaders(ip = clientIp) {
+  return { "X-Foodle-Edge-Auth": edgeSecret, "CF-Connecting-IP": ip };
+}
+
+function registrationRequest(body: string, cookie?: string, headers: Record<string, string> = edgeHeaders()) {
+  return new Request(endpoint, {
     method: "POST",
-    headers: { "Content-Type": "application/json", ...(cookie ? { cookie } : {}) },
-    body: JSON.stringify(body),
-  }), db, now);
+    headers: { "Content-Type": "application/json", ...headers, ...(cookie ? { cookie } : {}) },
+    body,
+  });
+}
+
+function register(now: Date, body: unknown, cookie?: string, ip = clientIp) {
+  return handleRegisterLeaderboard(registrationRequest(JSON.stringify(body), cookie, edgeHeaders(ip)), db, now);
 }
 
 function cook(session: SessionFixture, submissionId: string, now: Date, selections: CookSelection[] = correctSelections) {
@@ -175,6 +187,15 @@ beforeAll(async () => {
   expect(legacyTimestamps).toEqual({ attempts: [null, null], pending: [null] });
 });
 
+beforeEach(async () => {
+  await pool.query("truncate request_rate_limits");
+  vi.stubEnv("NODE_ENV", "production");
+  vi.stubEnv("FOODLE_TRUSTED_EDGE_SECRET", edgeSecret);
+  vi.stubEnv("FOODLE_RATE_LIMIT_SECRET", rateLimitKey);
+});
+
+afterEach(() => vi.unstubAllEnvs());
+
 afterAll(async () => {
   try {
     await pool.end();
@@ -225,22 +246,81 @@ describe("daily leaderboard against PostgreSQL", () => {
     }
     await expectError(await register(beforeMidnight, payload), 401, "SESSION_REQUIRED");
     for (const cookie of [failed.cookie, ongoing.cookie, generationError.cookie, yesterday.cookie, `${SESSION_COOKIE_NAME}=${randomUUID()}`]) {
-      await expectError(await register(beforeMidnight, payload, cookie), 403, "REGISTRATION_INELIGIBLE");
+      await expectError(await register(beforeMidnight, payload, cookie, otherIp), 403, "REGISTRATION_INELIGIBLE");
     }
-    await expectError(await register(beforeMidnight, { ...payload, puzzleId: oldPuzzle }, yesterday.cookie), 409, "REGISTRATION_CLOSED");
-    await expectError(await register(afterMidnight, payload, first.cookie), 409, "REGISTRATION_CLOSED");
+    await expectError(await register(beforeMidnight, { ...payload, puzzleId: oldPuzzle }, yesterday.cookie, otherIp), 409, "REGISTRATION_CLOSED");
+    await expectError(await register(afterMidnight, payload, first.cookie, otherIp), 409, "REGISTRATION_CLOSED");
     await expectError(await read(afterMidnight, draft.cookie), 404, "PUZZLE_UNAVAILABLE");
-    await expectError(await register(afterMidnight, { ...payload, puzzleId: draftPuzzle }, draft.cookie), 409, "REGISTRATION_CLOSED");
+    await expectError(await register(afterMidnight, { ...payload, puzzleId: draftPuzzle }, draft.cookie, otherIp), 409, "REGISTRATION_CLOSED");
     expect((await (await read(beforeMidnight)).json()).registeredCount).toBe(0);
   });
 
-  it("persists one immutable registration per successful session and returns 1, 1, 3 with a private row", async () => {
-    const responses = await Promise.all(Array.from({ length: 8 }, (_, index) =>
+  it("rejects untrusted requests and unavailable admission before reading JSON or writing ranks", async () => {
+    const payload = JSON.stringify({ puzzleId: currentPuzzle, nickname: "Chef" });
+    const untrustedHeaders: Record<string, string>[] = [
+      { "CF-Connecting-IP": clientIp },
+      { ...edgeHeaders(), "X-Foodle-Edge-Auth": "forged" },
+      { "X-Foodle-Edge-Auth": edgeSecret, "X-Forwarded-For": clientIp },
+      edgeHeaders(`${clientIp}, ${otherIp}`),
+    ];
+    for (const headers of untrustedHeaders) {
+      const request = registrationRequest(payload, first.cookie, headers);
+      await expectError(await handleRegisterLeaderboard(request, db, beforeMidnight), 403, "REGISTRATION_EDGE_FORBIDDEN");
+      expect(request.bodyUsed).toBe(false);
+    }
+
+    for (const [key, value] of [
+      ["FOODLE_TRUSTED_EDGE_SECRET", edgeSecret],
+      ["FOODLE_RATE_LIMIT_SECRET", rateLimitKey],
+    ]) {
+      vi.stubEnv(key, "");
+      const request = registrationRequest(payload, first.cookie);
+      await expectError(await handleRegisterLeaderboard(request, db, beforeMidnight), 503, "LEADERBOARD_UNAVAILABLE");
+      expect(request.bodyUsed).toBe(false);
+      vi.stubEnv(key, value);
+    }
+
+    await pool.query("alter table request_rate_limits rename to unavailable_request_rate_limits");
+    try {
+      const request = registrationRequest(payload, first.cookie);
+      await expectError(await handleRegisterLeaderboard(request, db, beforeMidnight), 503, "LEADERBOARD_UNAVAILABLE");
+      expect(request.bodyUsed).toBe(false);
+      const response = await read(beforeMidnight, first.cookie);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ registeredCount: 0, myEntry: null });
+    } finally {
+      await pool.query("alter table unavailable_request_rate_limits rename to request_rate_limits");
+    }
+
+    expect((await pool.query("select 1 from request_rate_limits")).rows).toEqual([]);
+    expect((await pool.query("select 1 from leaderboard_entries where session_id = $1", [first.id])).rows).toEqual([]);
+  });
+
+  it("fails closed when the admission table remains locked", async () => {
+    const blocker = await pool.connect();
+    try {
+      await blocker.query("begin");
+      await blocker.query("lock table request_rate_limits in exclusive mode");
+
+      const payload = JSON.stringify({ puzzleId: currentPuzzle, nickname: "Chef" });
+      const request = registrationRequest(payload, first.cookie);
+      await expectError(await handleRegisterLeaderboard(request, db, beforeMidnight), 503, "LEADERBOARD_UNAVAILABLE");
+      expect(request.bodyUsed).toBe(false);
+      expect((await blocker.query("select 1 from request_rate_limits")).rows).toEqual([]);
+      expect((await blocker.query("select 1 from leaderboard_entries where session_id = $1", [first.id])).rows).toEqual([]);
+    } finally {
+      await blocker.query("rollback").finally(() => blocker.release());
+    }
+  });
+
+  it("shares ten admissions across a client's failures and retries while preserving each session's first rank", async () => {
+    const firstRequestStarted = performance.now();
+    const responses = await Promise.all(Array.from({ length: 5 }, (_, index) =>
       register(beforeMidnight, { puzzleId: currentPuzzle, nickname: `  푸들 #${index}  ` }, first.cookie),
     ));
-    expect(responses.map((response) => response.status)).toEqual(Array(8).fill(200));
+    expect(responses.map((response) => response.status)).toEqual(Array(5).fill(200));
     const names = await Promise.all(responses.map(async (response) => (await response.json()).myEntry.nickname));
-    expect(names[0]).toMatch(/^푸들 #[0-7]$/);
+    expect(names[0]).toMatch(/^푸들 #[0-4]$/);
     expect(new Set(names).size).toBe(1);
     const persisted = await pool.query(`
       select e.session_id, e.nickname from leaderboard_entries e
@@ -252,24 +332,85 @@ describe("daily leaderboard against PostgreSQL", () => {
     expect((await duplicate.json()).myEntry.nickname).toBe(names[0]);
     const two = await register(beforeMidnight, { puzzleId: currentPuzzle, nickname: "Chef A" }, second.cookie);
     expect(two.status).toBe(200);
-    const three = await register(beforeMidnight, { puzzleId: currentPuzzle, nickname: "Two tries" }, third.cookie);
-    expect(three.status).toBe(200);
+    expect((await two.json()).myEntry.nickname).toBe("Chef A");
+    await expectError(await handleRegisterLeaderboard(registrationRequest("{", first.cookie), db, beforeMidnight), 400, "INVALID_REGISTRATION");
+    await expectError(await register(beforeMidnight, { puzzleId: currentPuzzle, nickname: "Failed" }, failed.cookie), 403, "REGISTRATION_INELIGIBLE");
+
+    async function quota() {
+      const { rows: [bucket] } = await pool.query<{ attempts: number; expires_at: string; seconds: number }>(`
+        select attempts, expires_at::text, ceil(extract(epoch from expires_at - clock_timestamp()))::int as seconds
+        from request_rate_limits where scope = 'leaderboard-submit'
+      `);
+      return bucket;
+    }
+    const initialWindow = await quota();
+    const elapsedSeconds = (performance.now() - firstRequestStarted) / 1_000;
+    expect(initialWindow.attempts).toBe(9);
+    expect(initialWindow.seconds).toBeGreaterThanOrEqual(Math.floor(60 - elapsedSeconds));
+    expect(initialWindow.seconds).toBeLessThanOrEqual(60);
+    await pool.query(`
+      update request_rate_limits set expires_at = clock_timestamp() + interval '30 seconds'
+      where scope = 'leaderboard-submit'
+    `);
+    const window = await quota();
+
+    const contenders = [
+      { session: third, nickname: "Two tries" },
+      { session: fourth, nickname: "Three tries" },
+    ];
+    const competing = await Promise.all(contenders.map(({ session, nickname }) =>
+      register(beforeMidnight, { puzzleId: currentPuzzle, nickname }, session.cookie),
+    ));
+    expect(competing.map(({ status }) => status).sort()).toEqual([200, 429]);
+    const rejectedIndex = competing.findIndex(({ status }) => status === 429);
+    const rejected = competing[rejectedIndex];
+    await expectError(rejected, 429, "REGISTRATION_LIMIT");
+    const full = await quota();
+    const retryAfter = Number(rejected.headers.get("Retry-After"));
+    expect(Number.isInteger(retryAfter)).toBe(true);
+    expect(retryAfter).toBeGreaterThan(0);
+    expect(retryAfter).toBeGreaterThanOrEqual(full.seconds);
+    expect(retryAfter).toBeLessThanOrEqual(window.seconds);
+    expect(full.attempts).toBe(10);
+    expect(full.expires_at).toBe(window.expires_at);
+
+    const blockedRequest = registrationRequest("{", first.cookie);
+    await expectError(await handleRegisterLeaderboard(blockedRequest, db, beforeMidnight), 429, "REGISTRATION_LIMIT");
+    expect(blockedRequest.bodyUsed).toBe(false);
+    const { rows: registered } = await pool.query<{ session_id: string }>(`
+      select e.session_id from leaderboard_entries e
+      join game_sessions s on s.id = e.session_id where s.puzzle_id = $1
+    `, [currentPuzzle]);
+    const { session: acceptedSession } = contenders[competing.findIndex(({ status }) => status === 200)];
+    expect(new Set(registered.map(({ session_id }) => session_id))).toEqual(new Set([first.id, second.id, acceptedSession.id]));
+    const readWhileLimited = await read(beforeMidnight);
+    expect(readWhileLimited.status).toBe(200);
+    expect(await readWhileLimited.json()).toMatchObject({ registeredCount: 3, myEntry: null });
+
+    const { session: rejectedSession, nickname: rejectedNickname } = contenders[rejectedIndex];
+    const fromOtherIp = await register(beforeMidnight, { puzzleId: currentPuzzle, nickname: rejectedNickname }, rejectedSession.cookie, otherIp);
+    expect(fromOtherIp.status).toBe(200);
+    expect(await fromOtherIp.json()).toMatchObject({ registeredCount: 4, myEntry: { nickname: rejectedNickname } });
 
     const response = await read(beforeMidnight, third.cookie);
     const body = await response.json();
     expect(body.entries.map(({ rank, attempts, stars }: { rank: number; attempts: number; stars: number }) => [rank, attempts, stars]))
-      .toEqual([[1, 1, 3], [1, 1, 3], [3, 2, 2]]);
+      .toEqual([[1, 1, 3], [1, 1, 3], [3, 2, 2], [4, 3, 1]]);
     expect(body.myEntry).toEqual({ rank: 3, nickname: "Two tries", attempts: 2, stars: 2, topIndex: 2 });
-    expect(body.registeredCount).toBe(3);
+    expect(body.registeredCount).toBe(4);
     expect(body.stats.completed).toBe(5);
-    for (const cookie of [fourth.cookie, undefined]) {
+    for (const cookie of [failed.cookie, undefined]) {
       const publicBody = await (await read(beforeMidnight, cookie)).json();
       expect(publicBody).toEqual({ ...body, myEntry: null });
       for (const entry of publicBody.entries) expect(Object.keys(entry).sort()).toEqual(["attempts", "nickname", "rank", "stars"]);
       expect(JSON.stringify(publicBody)).not.toMatch(new RegExp(`${currentPuzzle}|${first.id}|${first.tokenHash}|비빔밥`));
     }
 
-    const last = await register(beforeMidnight, { puzzleId: currentPuzzle, nickname: "Three tries" }, fourth.cookie);
+    await pool.query(`
+      update request_rate_limits set expires_at = clock_timestamp() - interval '1 second'
+      where scope = 'leaderboard-submit' and attempts = 10
+    `);
+    const last = await register(beforeMidnight, { puzzleId: currentPuzzle, nickname: "Retry" }, fourth.cookie);
     expect(last.status).toBe(200);
     expect((await last.json()).myEntry).toEqual({ rank: 4, nickname: "Three tries", attempts: 3, stars: 1, topIndex: 3 });
   });

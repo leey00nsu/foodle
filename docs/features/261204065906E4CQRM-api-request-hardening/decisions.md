@@ -66,39 +66,16 @@ canonical docs surface 밖의 unmanaged docs 산출물(예: `docs/plans/*`, `doc
 
 ## Spec 결정 확인
 
-질문은 첫 ADR 추가 시에도 보존되도록 D001 ADR 섹션 앞에 기록합니다. 실제 `## SC-01: 제목`(`###`도 허용)을 사용하고 D001 번호와 독립적으로 SC-02부터 이어갑니다. 아래 fenced 예시는 안내일 뿐 seed의 실제 OPEN 질문이 아닙니다. 실제 질문이 있을 때만 fence 밖으로 복사합니다. 두 언어 모두 필드명과 상태 값은 영문 그대로 유지합니다.
+- 사용자는 기존 보안 검토에서 다룬 Zod, 본문 상한, 관리자 로그인 IP 제한, 랭킹 등록 IP 제한을 한 기능으로 요청했다. 어드민의 공유 한도가 정상 운영자에게 영향을 주는 이유를 확인하고 IP별로 분리하는 제안에 반영했다.
+- 후속 검토에서 공개 요청 본문 상한은 제외하고 Zod 패치, 로그인과 랭킹의 IP 제한으로 범위를 좁혔다. 공개 JSON 파싱의 요청당 자원 상한은 별도로 검토한다. IP별 로그인 10회/15분과 랭킹 10회/60초는 이번 Spec의 제안 수치다. 랭킹에서 공유 네트워크의 서로 다른 정상 세션은 계속 받아들이며 현재 서버 채점과 세션당 등록 계약을 보존한다.
+- 현재 운영 응답에서 Cloudflare 프록시를 확인했다. Foodle 원본의 직접 접근 제한과 신뢰된 IPv6 전달은 배포 전에 검증할 사실이며, 현재 확인 결과에 포함하지 않는다.
+- [변경 전후 비교](artifacts/change-report.html)
 
-Status 값은 OPEN | RESOLVED | DELEGATED | DEFERRED입니다. OPEN은 Spec 결정 확인 완료를 막습니다. 모든 종결 기록의 Answer, Decision, Spec Refs에는 자리표시자가 아닌 구체적인 내용이 필요합니다. RESOLVED는 실제 사용자 답변과 그에 따른 결정을 기록합니다. DELEGATED는 사용자의 명시적 위임과 에이전트가 내린 선택·적용 범위를 기록합니다. DEFERRED는 사용자의 명시적 보류 합의, 제외 범위와 구체적인 후속 조치를 기록하고 Spec Refs로 해당 범위·인수 조건을 연결합니다. 침묵·기본값·시간 초과·리뷰 maxRounds 소진을 동의로 간주하지 않습니다.
+## D001: IP별 공유 제한과 원본 신뢰 경계 (2026-12-04)
 
-질문 전에 사실을 조사하고 기존 답변을 재사용합니다. 제품·범위·인수 조건·호환성에 관한 독립적인 선택을 한 번에 clarificationPolicy.maxQuestionsPerRound개까지(설정 workflow.specClarification.maxQuestionsPerRound, 기본 3) 선택지·권고안·장단점과 함께 질문하고 필요한 답변을 기다린 뒤 종속 질문을 이어갑니다. 일상적인 구현 세부사항은 묻지 않습니다. 답변과 Spec 범위·인수 조건은 같은 턴에 반영합니다. 새 범위·동작의 중대한 변경은 관련 선택을 다시 열고 이전 답변을 이력으로 보존하며 Spec의 Clarification Status를 Pending으로 되돌립니다. 모든 기록이 유효한 종결 상태이고, 질문이 불필요한 이유나 결정 반영 내용을 실질적으로 설명하는 Spec의 Clarification Summary가 있을 때만 Complete로 바꿉니다.
-
-```markdown
-## SC-01: {제품 또는 범위 선택}
-
-- **Status**: OPEN
-- **Question**: {사용자 입력이 필요한 선택}
-- **Options**: {대안과 각 장단점}
-- **Recommendation**: {권고안과 이유}
-- **Answer**: -
-- **Decision**: -
-- **Spec Refs**: -
-```
-
----
-
-## D001: api-request-hardening 결정 (2026-12-04)
-
-- **Context**: 문제 상황 또는 배경
-- **Constraints**: 제약 조건 (시간/기술/운영/호환성)
-- **Options**: 고려한 대안들
-- **Decision**: 최종 선택
-- **Rationale**: 선택 이유
-- **Trace**:
-  - **DOING 시작 시점**: 초기 판단/가설
-  - **DONE 전 확정 시점**: 선택 근거 최종화
-  - **머지 후 확인**: 실제 결과/영향
-- **Evidence**:
-  - **Commit**: 커밋 해시 또는 링크
-  - **PR**: PR 링크
-  - **Test/Log**: 테스트 결과/로그/스크린샷 경로
-- **Consequences**: 결과 및 영향 (선택사항)
+- **Context**: 관리자 로그인 제한은 운영자 전체 공용이다. 랭킹 중복은 세션 단위이므로 IP별 요청 폭주를 제어할 수 없다.
+- **Options**: 앱의 IP별 공유 카운터, 외부 엣지 규칙만 사용, 닉네임 또는 IP당 일일 등록 건수 제한을 비교한다.
+- **Decision**: 앱 저장소에서 엔드포인트별 단기 카운터를 제어한다. 운영에서는 Cloudflare가 지정된 Foodle POST의 경유 인증 헤더를 덮어쓰고, 원본이 전용 런타임 키와 일치하는 요청의 클라이언트 IP만 사용한다. 경유 인증 키와 IP 저장용 HMAC 키는 독립적으로 설정한다. 만료된 카운터는 기존 워커에서 정리한다. 리뷰를 반영해 제한 카운터 트랜잭션의 SQL 문에 2초 제한을 적용하고, 웹과 워커를 함께 롤백할 때는 새 웹을 종료한 뒤 전용 카운터 테이블의 행만 삭제한다.
+- **Rationale**: 여러 웹 인스턴스에서 제한 경계를 일관되게 적용하고, 공유 IP의 여러 성공 플레이를 받아들일 수 있다.
+- **Trace**: 기존 [어드민 로그인 제한](../../../src/server/admin/session.ts)과 [랭킹 등록](../../../src/server/leaderboard/leaderboard-service.ts)을 확인했다. 카운터 경합과 만료 뒤 갱신, IPv4·IPv6 정규화, 로컬 경유 인증, 원본의 누락·위조 헤더 거절을 확인했다. 추가 마이그레이션은 이전 앱에서 발급한 세션과 공개 게임·랭킹 데이터가 있는 격리 DB에 적용했다.
+- **Evidence**: [운영 비교와 인수 조건](artifacts/change-report.html). [공유 카운터](../../../src/server/rate-limit/store.ts), [개인정보처리방침](../../../src/widgets/foodle-navigation/ui/privacy-policy-dialog.tsx), [운영 전환과 삭제 절차](../../prd/runtime-contract.md#foodle-요청-제한의-배포-경계), [테스트·롤백 기록](tasks.md#테스트-실행-기록). 실제 운영 Cloudflare 설정과 확인은 배포 작업에서 진행한다.
