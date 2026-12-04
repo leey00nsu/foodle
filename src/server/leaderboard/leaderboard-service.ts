@@ -29,7 +29,7 @@ export async function getLeaderboard(
   // Keep the aggregate, top entries and private row on one PostgreSQL snapshot.
   const { rows } = await database.execute<LeaderboardRow>(sql`
     with puzzle as (
-      select id from ${dailyPuzzles} where puzzle_date = ${date} and status = 'published'
+      select id from ${dailyPuzzles} where puzzle_date = ${date} and status = 'published' for share
     ), completed_sessions as (
       select s.id, s.token_hash, s.success, s.attempt_count, s.stars, s.updated_at
       from ${gameSessions} s join puzzle p on p.id = s.puzzle_id

@@ -1,0 +1,16 @@
+{
+  "executor": "subagent",
+  "reviewer": "Euler / 01a23fa8-fdfa-7923-9fb7-aff2cb956822",
+  "reviewRound": 1,
+  "decision": "changes_requested",
+  "specHash": "069b177a0bae4e232a3a7dfc5c3d7bd82e2e63344bb457abe4378579dac37f6b",
+  "planHash": "57889bfea585a3c32f3e9e680de3916803f8681d386e3120e171ffc7a0fbe6eb",
+  "findings": [
+    "검증에 8분류의 빈 월·부분 편성·기존 빈도와 최근 공개 동률, 분류별 부분 실패, 이미지 요청 0건을 포함한다.",
+    "중복 경계와 서로 다른 날짜의 별칭 경합, 공급자 대기 중 잠금 미보유를 별도 PostgreSQL 연결로 대조한다.",
+    "레시피 출처가 저장된 편성, 공급자 요청 중인 출제, 게시 퍼즐과 플레이 기록의 호환성을 확인한다.",
+    "기존 보류·게시·복구 경로의 자정 경합, 확인 대상 개정·장수, 이전 공급자 응답을 회귀 확인한다."
+  ],
+  "remediation": "Plan의 검증 조건에 고정 입력, 관찰값, 실패 시 불변 조건을 추가했다.",
+  "remainingRisk": "설정된 리뷰 한 번을 사용했다. 보완된 계획 해시는 리뷰 대상과 다르며 추가 조건은 구현 검증에서 확인한다."
+}

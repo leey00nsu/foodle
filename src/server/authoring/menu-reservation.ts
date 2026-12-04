@@ -2,9 +2,10 @@ import { sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 
 import type { FoodleDatabase } from "@/server/db/client";
-import { dailyPuzzleAuthoring as jobs, dailyPuzzles, type DailyPuzzleAuthoring } from "@/server/db/schema";
+import { dailyMenuPlanRevisions as revisions, dailyMenuPlans as plans,
+  dailyPuzzleAuthoring as jobs, dailyPuzzleReviews as reviews, dailyPuzzles, type DailyPuzzleAuthoring } from "@/server/db/schema";
 
-import type { BlueprintRecipeSource } from "./blueprint-recipe-sources";
+import { blueprintRecipeSources, type DailyBlueprintSource } from "./blueprint-recipe-sources";
 import { normalizedMenuName, sourceNames } from "./recipe-source-names";
 import { groundedRecipeSources, type GroundedRecipeSource } from "./recipe-sources";
 import { hasStaticRecipeIngredients } from "./static-ingredient-catalog";
@@ -22,10 +23,14 @@ function inReservationWindow(column: AnyPgColumn, date: string) {
 
 type MenuSource = Pick<GroundedRecipeSource, "id" | "menuName" | "aliases">;
 
-export async function findAvailableRecipeSources<T extends MenuSource>(
-  tx: FoodleDatabase, job: DailyPuzzleAuthoring, sources: readonly T[],
-): Promise<T[]> {
+export async function readMenuReservations(
+  tx: FoodleDatabase, job: Pick<DailyPuzzleAuthoring, "puzzleDate" | "rejectedDrafts">,
+  planning = false,
+) {
   const date = job.puzzleDate;
+  const window = (column: AnyPgColumn) => sql`${column} <> ${date}::date and
+    (${inReservationWindow(column, date)}
+      or (${planning} and ${column} between ${date}::date - 30 and ${date}::date + 30))`;
   // Read committed puzzles and active reservations in the same statement snapshot.
   const { rows } = await tx.execute<{
     menuName: string | null;
@@ -37,17 +42,29 @@ export async function findAvailableRecipeSources<T extends MenuSource>(
     from ${dailyPuzzles}
     left join ${jobs} on ${jobs.puzzleDate} = ${dailyPuzzles.puzzleDate}
       and ${jobs.puzzleId} = ${dailyPuzzles.id} and ${jobs.status} in ('draft', 'published')
-    where ${inReservationWindow(dailyPuzzles.puzzleDate, date)}
+    where ${window(dailyPuzzles.puzzleDate)}
     union all
-    select null, ${jobs.recipe}->'answerRecipe'->>'title', ${jobs.recipeSource}
+    select case when ${planning} then ${jobs.blueprintRecovery}->'current'->>'menuId' end,
+           ${jobs.recipe}->'answerRecipe'->>'title', ${jobs.recipeSource}
     from ${jobs}
-    where ${inReservationWindow(jobs.puzzleDate, date)} and ${jobs.status} in ('pending', 'failed')
+    where ${window(jobs.puzzleDate)} and ${jobs.status} in ('pending', 'failed')
+    union all
+    select ${reviews.backup}->'puzzle'->>'internalMenuName', null, ${reviews.backup}->'job'->'recipeSource'
+    from ${reviews}
+    where ${window(reviews.puzzleDate)} and ${reviews.backup} is not null
+    union all
+    select ${revisions.menuId}, ${revisions.menuName}, ${revisions.source}
+    from ${plans} join ${revisions} on ${plans.puzzleDate} = ${revisions.puzzleDate}
+      and ${plans.revision} = ${revisions.revision}
+    where ${plans.puzzleDate} <> ${date}::date and
+      (${inReservationWindow(plans.puzzleDate, date)}
+        or ${plans.puzzleDate} between ${date}::date - 30 and ${date}::date + 30)
   `);
 
   const usedIds = new Set<string>();
-  const usedNames = new Set<string>();
+  const usedNames = new Map<string, string>();
   const addName = (name: string | null) => {
-    if (name) usedNames.add(normalizedMenuName(name));
+    if (name) usedNames.set(normalizedMenuName(name), name);
   };
   const addReservation = (source: MenuSource | null | undefined, title: string | null) => {
     addName(title);
@@ -66,12 +83,26 @@ export async function findAvailableRecipeSources<T extends MenuSource>(
     addReservation(rejection.recipeSource, rejection.recipe.answerRecipe.title);
   }
 
-  return sources.filter((source) => !usedIds.has(source.id) &&
-    !sourceNames(source).some((name) => usedNames.has(normalizedMenuName(name))));
+  const isUsed = (source: MenuSource) => usedIds.has(source.id) ||
+    sourceNames(source).some((name) => usedNames.has(normalizedMenuName(name)));
+  if (planning) {
+    for (const source of blueprintRecipeSources) {
+      if (isUsed(source)) addReservation(source, null);
+    }
+  }
+  return { isUsed, names: [...usedNames.values()] };
+}
+
+export async function findAvailableRecipeSources<T extends MenuSource>(
+  tx: FoodleDatabase, job: Pick<DailyPuzzleAuthoring, "puzzleDate" | "rejectedDrafts">, sources: readonly T[],
+  planning = false,
+): Promise<T[]> {
+  const { isUsed } = await readMenuReservations(tx, job, planning);
+  return sources.filter((source) => !isUsed(source));
 }
 
 export async function findAvailableBlueprintSources(
-  tx: FoodleDatabase, job: DailyPuzzleAuthoring, sources: readonly BlueprintRecipeSource[],
+  tx: FoodleDatabase, job: DailyPuzzleAuthoring, sources: readonly DailyBlueprintSource[],
 ) {
   const excluded = new Set(job.blueprintRecovery?.excludedMenuIds);
   return findAvailableRecipeSources(tx, job, sources.filter(({ id }) => !excluded.has(id)));

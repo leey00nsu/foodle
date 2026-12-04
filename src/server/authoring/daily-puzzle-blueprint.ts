@@ -4,7 +4,7 @@ import type { PuzzlePublicData } from "@/entities/puzzle";
 import { buildIngredientPool } from "@/server/ingredient-pool";
 
 import { blueprintIngredientMentions } from "./blueprint-ingredient-mentions";
-import type { BlueprintRecipeSource } from "./blueprint-recipe-sources";
+import type { DailyBlueprintSource } from "./blueprint-recipe-sources";
 import { authoringDateSchema, INGREDIENT_ICON_COUNT, type AuthoredRecipe } from "./recipe-contract";
 import { staticIngredientCatalog, staticIngredientForKey, staticIngredientIcons } from "./static-ingredient-catalog";
 
@@ -109,7 +109,7 @@ function duplicateIndex(keys: readonly string[]) {
 }
 
 export function diagnoseDailyPuzzleBlueprint(
-  payload: unknown, date: string, sources: readonly BlueprintRecipeSource[],
+  payload: unknown, date: string, sources: readonly DailyBlueprintSource[],
 ): BlueprintValidation {
   if (!sources.length) return schemaFailure("no_menu_candidates", ["sourceId"]);
   if (!authoringDateSchema.safeParse(date).success) return schemaFailure("invalid_date", ["puzzleDate"]);
@@ -142,10 +142,11 @@ export function diagnoseDailyPuzzleBlueprint(
   if (duplicateBase >= 0) return contentFailure("duplicate_base_key", ["baseIngredientKeys", duplicateBase]);
 
   const candidates = new Set(ingredientKeys);
-  const groundedKeys = new Set(source.ingredientEvidence.map(({ canonicalKey }) => canonicalKey));
+  const groundedKeys = "ingredientEvidence" in source
+    ? new Set(source.ingredientEvidence.map(({ canonicalKey }) => canonicalKey)) : undefined;
   for (const [index, key] of correctKeys.entries()) {
     if (!candidates.has(key)) return contentFailure("correct_key_not_candidate", ["correctKeys", index]);
-    if (!groundedKeys.has(key)) return contentFailure("correct_key_not_grounded", ["correctKeys", index]);
+    if (groundedKeys && !groundedKeys.has(key)) return contentFailure("correct_key_not_grounded", ["correctKeys", index]);
   }
   const baseCandidate = baseIngredientKeys.findIndex((key) => candidates.has(key));
   if (baseCandidate >= 0) return contentFailure("base_key_is_candidate", ["baseIngredientKeys", baseCandidate]);
@@ -184,7 +185,7 @@ export function diagnoseDailyPuzzleBlueprint(
 }
 
 export function validateDailyPuzzleBlueprint(
-  payload: unknown, date: string, sources: readonly BlueprintRecipeSource[],
+  payload: unknown, date: string, sources: readonly DailyBlueprintSource[],
 ): DailyPuzzleBlueprint | undefined {
   const result = diagnoseDailyPuzzleBlueprint(payload, date, sources);
   return result.success ? result.blueprint : undefined;

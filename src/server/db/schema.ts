@@ -26,6 +26,7 @@ import type { DailyImageOutput, ImageOutputProfile, OptionPrompts, PRECOMPUTED_I
 import type { COMBINATION_PROMPT_VERSION, CombinationPromptMap } from "@/server/generation/combination-prompts";
 import type { AuthoredRecipe, ReviewEvidence } from "@/server/authoring/recipe-contract";
 import type { DAILY_PUZZLE_BLUEPRINT_VERSION, DailyBlueprintDiagnostic, DailyPuzzleBlueprint } from "@/server/authoring/daily-puzzle-blueprint";
+import type { LlmMenuSource } from "@/server/authoring/llm-menu-source";
 import type { BlueprintRecipeSource } from "@/server/authoring/blueprint-recipe-sources";
 import type { STATIC_INGREDIENT_CATALOG_VERSION } from "@/server/authoring/static-ingredient-catalog";
 import type { GroundedRecipeSource } from "@/server/authoring/recipe-sources";
@@ -230,7 +231,7 @@ type RejectedAuthoringDraft = {
   generationId?: string;
   startBody?: string;
   recipe: AuthoredRecipe;
-  recipeSource?: GroundedRecipeSource;
+  recipeSource?: GroundedRecipeSource | LlmMenuSource;
   blueprint?: DailyPuzzleBlueprint;
   blueprintVersion?: typeof DAILY_PUZZLE_BLUEPRINT_VERSION;
   reason: string;
@@ -253,6 +254,46 @@ export type BlueprintRecoveryState = {
 export type ImageBatchRetryItem = { comboKey: string; attempt: number };
 export type ImageBatchRetry = { key: string; items: ImageBatchRetryItem[] };
 
+export type MenuSelectionMethod = "automatic" | "recommended" | "direct" | "existing";
+
+export const dailyMenuPlans = pgTable("daily_menu_plans", {
+  puzzleDate: date("puzzle_date", { mode: "string" }).primaryKey(),
+  revision: integer("revision").notNull().default(0),
+  failure: text("failure").$type<"menu_unavailable">(),
+  workerAttemptedAt: timestamp("worker_attempted_at", { withTimezone: true }),
+}, (table) => [
+  check("daily_menu_plans_revision_check", sql`${table.revision} >= 0`),
+  check("daily_menu_plans_failure_check", sql`${table.failure} is null or
+    (${table.revision} = 0 and ${table.failure} = 'menu_unavailable')`),
+]);
+
+export const dailyMenuPlanRevisions = pgTable("daily_menu_plan_revisions", {
+  puzzleDate: date("puzzle_date", { mode: "string" }).notNull()
+    .references(() => dailyMenuPlans.puzzleDate, { onDelete: "cascade" }),
+  revision: integer("revision").notNull(),
+  menuId: text("menu_id"),
+  menuName: text("menu_name").notNull(),
+  source: jsonb("source").$type<GroundedRecipeSource | BlueprintRecipeSource | LlmMenuSource>(),
+  selectedBy: text("selected_by").$type<MenuSelectionMethod>().notNull(),
+  selectedAt: timestamp("selected_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  primaryKey({ columns: [table.puzzleDate, table.revision] }),
+  check("daily_menu_plan_revisions_value_check", sql`${table.revision} > 0 and
+    ${table.selectedBy} in ('automatic', 'recommended', 'direct', 'existing') and
+    (${table.selectedBy} = 'existing' or (${table.source} is not null and ${table.menuId} is not null))`),
+]);
+
+export const dailyPuzzleReadiness = pgTable("daily_puzzle_readiness", {
+  puzzleDate: date("puzzle_date", { mode: "string" }).primaryKey(),
+  checkedAt: timestamp("checked_at", { withTimezone: true }).notNull(),
+  status: text("status").$type<"pending" | "failed" | "draft" | "published" | "occupied" | "missing">().notNull(),
+  reason: text("reason"),
+}, (table) => [
+  check("daily_puzzle_readiness_status_check", sql`${table.status} in
+    ('pending', 'failed', 'draft', 'published', 'occupied', 'missing') and
+    (${table.status} = 'published') = (${table.reason} is null)`),
+]);
+
 export const dailyPuzzleAuthoring = pgTable(
   "daily_puzzle_authoring",
   {
@@ -261,8 +302,9 @@ export const dailyPuzzleAuthoring = pgTable(
       .notNull().default("pending"),
     puzzleId: uuid("puzzle_id").references(() => dailyPuzzles.id),
     openaiModel: text("openai_model").notNull(),
+    menuPlanRevision: integer("menu_plan_revision"),
     recipe: jsonb("recipe").$type<AuthoredRecipe>(),
-    recipeSource: jsonb("recipe_source").$type<GroundedRecipeSource | BlueprintRecipeSource>(),
+    recipeSource: jsonb("recipe_source").$type<GroundedRecipeSource | BlueprintRecipeSource | LlmMenuSource>(),
     ingredientCatalogVersion: text("ingredient_catalog_version").$type<typeof STATIC_INGREDIENT_CATALOG_VERSION>(),
     combinationPromptVersion: text("combination_prompt_version").$type<typeof COMBINATION_PROMPT_VERSION>(),
     combinationPrompts: jsonb("combination_prompts").$type<CombinationPromptMap>(),
@@ -280,6 +322,7 @@ export const dailyPuzzleAuthoring = pgTable(
     imageBatchRetry: jsonb("image_batch_retry").$type<ImageBatchRetry>(),
     imageNextSubmitAt: timestamp("image_next_submit_at", { withTimezone: true }),
     startedAt: timestamp("started_at", { withTimezone: true }),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
     blueprintSavedAt: timestamp("blueprint_saved_at", { withTimezone: true }),
     imageBatchReadyAt: timestamp("image_batch_ready_at", { withTimezone: true }),
     generationSeed: integer("generation_seed").notNull(),
@@ -296,6 +339,7 @@ export const dailyPuzzleAuthoring = pgTable(
     leaseUntil: timestamp("lease_until", { withTimezone: true }),
     reviewEvidence: jsonb("review_evidence").$type<ReviewEvidence>(),
     reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    adminPublishedAt: timestamp("admin_published_at", { withTimezone: true }),
     autoPublishedAt: timestamp("auto_published_at", { withTimezone: true }),
     rejectedDrafts: jsonb("rejected_drafts").$type<RejectedAuthoringDraft[]>()
       .notNull().default(sql`'[]'::jsonb`),
@@ -313,9 +357,9 @@ export const dailyPuzzleAuthoring = pgTable(
       and (${table.imageBatchProviderId} is null or ${table.imageBatchSubmitBody} is not null)
       and (${table.imageBatchRetry} is null or ${table.imageBatchProviderId} is not null)`),
     check("daily_puzzle_authoring_review_check", sql`(${table.status} = 'published') =
-      (${table.reviewEvidence} is not null or ${table.autoPublishedAt} is not null)
-      and (${table.reviewEvidence} is null) = (${table.reviewedAt} is null)
-      and (${table.reviewEvidence} is null or ${table.autoPublishedAt} is null)`),
+      (num_nonnulls(${table.reviewEvidence}, ${table.autoPublishedAt}, ${table.adminPublishedAt}) = 1)
+      and num_nonnulls(${table.reviewEvidence}, ${table.autoPublishedAt}, ${table.adminPublishedAt}) <= 1
+      and (${table.reviewEvidence} is null) = (${table.reviewedAt} is null)`),
     check("daily_puzzle_authoring_icon_jobs_check", sql`(${table.targetImageUrl} is null
       or ((${table.pixelModel} is not null or ${table.ingredientCatalogVersion} is not null)
         and ${table.providerRequestId} is not null))
@@ -337,6 +381,8 @@ export const dailyPuzzleCombinationImages = pgTable(
     generationId: uuid("generation_id").notNull(),
     generation: integer("generation").notNull().default(1),
     batchRetryAttempt: integer("batch_retry_attempt"),
+    confirmedMissing: boolean("confirmed_missing").notNull().default(false),
+    replacementBatchId: uuid("replacement_batch_id"),
     submitAttempts: integer("submit_attempts").notNull().default(0),
     firstSubmittedAt: timestamp("first_submitted_at", { withTimezone: true }),
     lastSubmittedAt: timestamp("last_submitted_at", { withTimezone: true }),
@@ -349,6 +395,8 @@ export const dailyPuzzleCombinationImages = pgTable(
   },
   (table) => [
     primaryKey({ columns: [table.puzzleDate, table.comboKey] }),
+    check("daily_puzzle_combination_images_missing_check", sql`not ${table.confirmedMissing}
+      or (${table.failure} is not distinct from 'leesfield_failed' and ${table.imageUrl} is null)`),
     check("daily_puzzle_combination_images_ready_check", sql`(${table.imageUrl} is null) = (${table.readyAt} is null)
       and (${table.imageUrl} is null or (${table.providerRequestId} is not null and ${table.failure} is null))`),
   ],
@@ -394,3 +442,74 @@ export const ingredientCatalog = pgTable(
       and ${table.pixelPrompt} ~ '^[a-z]+([ -][a-z]+)*$'`),
   ],
 );
+
+export const adminSessions = pgTable(
+  "admin_sessions",
+  {
+    id: uuid("id").primaryKey(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [index("admin_sessions_expires_at_idx").on(table.expiresAt)],
+);
+
+export const adminLoginLimits = pgTable("admin_login_limits", {
+  scope: text("scope").primaryKey(),
+  attempts: integer("attempts").notNull(),
+  resetsAt: timestamp("resets_at", { withTimezone: true }).notNull(),
+});
+
+export type PuzzleAssetCheck = {
+  comboKey: string;
+  imageUrl: string;
+  status: "reachable" | "missing" | "unverified";
+  checkedAt: string;
+};
+
+export type PuzzleImageRepair = {
+  id: string;
+  generationId: string;
+  body: string;
+  key: string;
+  comboKeys: string[];
+  replacement: boolean;
+  deadlineAt: string;
+  batchId?: string;
+  retry?: ImageBatchRetry;
+  attempts?: Record<string, number>;
+  failure?: AuthoringFailure;
+};
+
+export const dailyPuzzleReviews = pgTable("daily_puzzle_reviews", {
+  puzzleDate: date("puzzle_date", { mode: "string" }).primaryKey(),
+  version: uuid("version").notNull().defaultRandom(),
+  held: boolean("held").notNull().default(false),
+  backup: jsonb("backup").$type<PuzzleReviewBackup>(),
+  repair: jsonb("repair").$type<PuzzleImageRepair>(),
+  assetChecks: jsonb("asset_checks").$type<PuzzleAssetCheck[]>(),
+  nextCheckAt: timestamp("next_check_at", { withTimezone: true }),
+  leaseToken: uuid("lease_token"),
+  leaseUntil: timestamp("lease_until", { withTimezone: true }),
+}, (table) => [
+  check("daily_puzzle_reviews_hold_check", sql`${table.held} or (${table.backup} is null and ${table.repair} is null)`),
+  check("daily_puzzle_reviews_lease_check", sql`(${table.leaseToken} is null) = (${table.leaseUntil} is null)
+    and (${table.repair} is not null or (${table.leaseToken} is null and ${table.nextCheckAt} is null))`),
+]);
+
+type JsonDates<T> = { [K in keyof T]: T[K] extends Date | null ? Exclude<T[K], Date> | string : T[K] };
+export type PuzzleReviewBackup = {
+  job: JsonDates<DailyPuzzleAuthoring>;
+  puzzle: JsonDates<DailyPuzzle>;
+  images: JsonDates<DailyPuzzleCombinationImage>[];
+  cache: JsonDates<typeof imageCache.$inferSelect>[];
+};
+
+export const dailyPuzzleReviewEvents = pgTable("daily_puzzle_review_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  puzzleDate: date("puzzle_date", { mode: "string" }).notNull()
+    .references(() => dailyPuzzleReviews.puzzleDate, { onDelete: "cascade" }),
+  action: text("action").notNull(),
+  success: boolean("success").notNull(),
+  reason: text("reason"),
+  generationId: uuid("generation_id"),
+  occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [index("daily_puzzle_review_events_date_time").on(table.puzzleDate, table.occurredAt)]);

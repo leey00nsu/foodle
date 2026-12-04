@@ -1,4 +1,4 @@
-import { and, desc, eq, exists, lt, lte, sql } from "drizzle-orm";
+import { and, desc, eq, exists, lte, sql } from "drizzle-orm";
 
 import type { ArchiveDetail, CookbookSnapshot } from "@/entities/puzzle";
 import { findCookbookMenu } from "@/server/cookbook-catalog";
@@ -18,33 +18,32 @@ const dishFields = {
 export async function getCookbookSnapshot(database: FoodleDatabase, now = new Date()): Promise<CookbookSnapshot> {
   const date = toKstDate(now);
 
-  return database.transaction(async (tx) => {
-    const rows = await tx.select({
-      ...dishFields,
-      puzzleId: dailyPuzzles.id,
-      internalMenuName: dailyPuzzles.internalMenuName,
-    })
-      .from(dailyPuzzles)
-      .where(and(published, lt(dailyPuzzles.puzzleDate, date)))
-      .orderBy(desc(dailyPuzzles.puzzleDate));
-    const [current] = await tx.select({ puzzleId: dailyPuzzles.id }).from(dailyPuzzles)
-      .where(and(published, eq(dailyPuzzles.puzzleDate, date)));
+  const rows = await database.select({
+    ...dishFields,
+    puzzleId: dailyPuzzles.id,
+    internalMenuName: dailyPuzzles.internalMenuName,
+  })
+    .from(dailyPuzzles)
+    .where(and(published, lte(dailyPuzzles.puzzleDate, date)))
+    .orderBy(desc(dailyPuzzles.puzzleDate))
+    .for("share");
+  const current = rows.find((dish) => dish.date === date);
 
-    return {
-      date,
-      currentPuzzleId: current?.puzzleId ?? null,
-      dishes: rows.map(({ internalMenuName, ...dish }) => ({
-        ...dish,
-        category: findCookbookMenu(internalMenuName, dish.title)?.category,
-      })),
-    };
-  }, { isolationLevel: "repeatable read", accessMode: "read only" });
+  return {
+    date,
+    currentPuzzleId: current?.puzzleId ?? null,
+    dishes: rows.filter((dish) => dish.date < date).map(({ internalMenuName, ...dish }) => ({
+      ...dish,
+      category: findCookbookMenu(internalMenuName, dish.title)?.category,
+    })),
+  };
 }
 
 export async function getPublishedDates(database: FoodleDatabase, now = new Date()) {
   const rows = await database.select({ date: dailyPuzzles.puzzleDate })
     .from(dailyPuzzles)
-    .where(and(published, lte(dailyPuzzles.puzzleDate, toKstDate(now))));
+    .where(and(published, lte(dailyPuzzles.puzzleDate, toKstDate(now))))
+    .for("share");
   return rows.map(({ date }) => date);
 }
 
@@ -54,7 +53,7 @@ export async function getArchiveDetail(
   const today = toKstDate(now);
   if (date > today) return null;
 
-  // Read the dish, completion check and ranking from the same snapshot.
+  // Wait for any overlapping hold before opening the published puzzle.
   return database.transaction(async (tx) => {
     const completedSession = tx.select({ id: gameSessions.id }).from(gameSessions).where(and(
       eq(gameSessions.puzzleId, dailyPuzzles.id),
@@ -63,7 +62,8 @@ export async function getArchiveDetail(
     ));
     const canReveal = date === today ? sql<boolean>`${exists(completedSession)}` : sql<boolean>`true`;
     const [access] = await tx.select({ id: dailyPuzzles.id, canReveal }).from(dailyPuzzles)
-      .where(and(published, eq(dailyPuzzles.puzzleDate, date)));
+      .where(and(published, eq(dailyPuzzles.puzzleDate, date)))
+      .for("share");
     if (!access) return null;
 
     const leaderboard = await getLeaderboard(tx, date, tokenHash);
@@ -94,5 +94,5 @@ export async function getArchiveDetail(
       ...(ingredientIconUrls && { ingredientIconUrls }),
       leaderboard: archiveLeaderboard,
     };
-  }, { isolationLevel: "repeatable read", accessMode: "read only" });
+  }, { isolationLevel: "read committed" });
 }

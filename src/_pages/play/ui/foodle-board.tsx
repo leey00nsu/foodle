@@ -12,6 +12,7 @@ import { useReducedMotionPreference } from "@/shared/lib/use-reduced-motion-pref
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import type { CookResult, DailyPuzzle, PuzzleProgress } from "@/entities/puzzle";
+import { slotIcon } from "@/entities/puzzle/ui";
 import { HomeLogo, PageControls } from "@/widgets/foodle-navigation";
 import {
   correctSelections, LOAD_ERROR, missedIngredientIds, requiredSelectionCount, type useFoodleGame, type usePlaySession,
@@ -34,7 +35,6 @@ import { IngredientSprite } from "@/shared/ui/ingredient-sprite";
 import { ScoreMark } from "@/shared/ui/score-mark";
 import { AttemptResultDialog, CookingDialog } from "./play-dialogs";
 import { FailureDialog, HelpDialog, HelpTrigger } from "./play-guidance";
-import { slotIcon } from "./play-icons";
 import { Reveal } from "./play-motion";
 import { useFoodleRoutes } from "./foodle-routes";
 

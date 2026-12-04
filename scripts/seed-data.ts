@@ -1,5 +1,7 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
+import { lockMenuPlanningDate } from "@/server/authoring/menu-planning";
+import { getPuzzleReview } from "@/server/authoring/puzzle-review-state";
 import type { FoodleDatabase } from "@/server/db/client";
 import { dailyPuzzles } from "@/server/db/schema";
 import { composeFoodTagPrompt } from "@/server/generation/food-tag-prompt";
@@ -138,31 +140,39 @@ export async function seedDailyPuzzle(database: FoodleDatabase, puzzleDate: stri
   const generationPrompt = composeFoodTagPrompt(fixturePublicData.slots, fixtureRecipe.slots, fixtureOptionPrompts);
   if (!generationPrompt) throw new Error("검수 문제의 정답 음식 태그를 확인해 주세요.");
 
-  const inserted = await database
-    .insert(dailyPuzzles)
-    .values({
-      puzzleDate,
-      status: "published",
-      targetImageUrl: "/fixture-target.svg",
-      publicData: fixturePublicData,
-      answerRecipe: fixtureRecipe,
-      internalMenuName: "fixture-beef-bibimbap",
-      generationPrompt,
-      generationModel: process.env.LEESFIELD_MODEL?.trim() || DEFAULT_LEESFIELD_MODEL,
-      generationOutput: fixtureGenerationOutput,
-      optionPrompts: fixtureOptionPrompts,
-      generationSeed: 20261128,
-    })
-    .onConflictDoNothing({ target: dailyPuzzles.puzzleDate })
-    .returning({ id: dailyPuzzles.id });
+  return database.transaction(async (tx) => {
+    await lockMenuPlanningDate(tx, puzzleDate);
+    const { rows: [schema] } = await tx.execute<{ hasReviews: boolean }>(
+      sql`select to_regclass('daily_puzzle_reviews') is not null as "hasReviews"`,
+    );
+    if (schema.hasReviews && (await getPuzzleReview(tx, puzzleDate))?.held) throw new Error("review_held");
 
-  const puzzle = await database.query.dailyPuzzles.findFirst({
-    where: eq(dailyPuzzles.puzzleDate, puzzleDate),
+    const inserted = await tx
+      .insert(dailyPuzzles)
+      .values({
+        puzzleDate,
+        status: "published",
+        targetImageUrl: "/fixture-target.svg",
+        publicData: fixturePublicData,
+        answerRecipe: fixtureRecipe,
+        internalMenuName: "fixture-beef-bibimbap",
+        generationPrompt,
+        generationModel: process.env.LEESFIELD_MODEL?.trim() || DEFAULT_LEESFIELD_MODEL,
+        generationOutput: fixtureGenerationOutput,
+        optionPrompts: fixtureOptionPrompts,
+        generationSeed: 20261128,
+      })
+      .onConflictDoNothing({ target: dailyPuzzles.puzzleDate })
+      .returning({ id: dailyPuzzles.id });
+
+    const puzzle = await tx.query.dailyPuzzles.findFirst({
+      where: eq(dailyPuzzles.puzzleDate, puzzleDate),
+    });
+
+    if (!puzzle) {
+      throw new Error("검수 문제를 확인할 수 없습니다.");
+    }
+
+    return { id: puzzle.id, inserted: inserted.length === 1 };
   });
-
-  if (!puzzle) {
-    throw new Error("검수 문제를 확인할 수 없습니다.");
-  }
-
-  return { id: puzzle.id, inserted: inserted.length === 1 };
 }

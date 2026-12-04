@@ -1,0 +1,11 @@
+{
+  "executor": "subagent",
+  "reviewer": "Kepler / 01a23d1e-6f6e-74c2-bbe5-21341b5b455e",
+  "reviewRound": 1,
+  "decision": "changes_requested",
+  "specHash": "cfac805d86ac8e58daed0b085b6a6a93664f4a69b9a7300b7c700d17950b9993",
+  "planHash": "46581d11d1e00906a3e7896849bc72e84d34e52acd18ff499b44f9477bf4a510",
+  "review": "High: verify hold and rollback across today, archive, and direct play around midnight, reject invalid 220-key sets and edits after publication. High: model lost provider response, restart idempotency, stale leases, transient/failed/unrecoverable asset states. High: verify missing credentials, exact auth statuses and headers, Back after logout, and response/log confidentiality. Medium: use fixed-clock 30-day window, tail refill, zero-provider fallback failure, independent 220-key/profile oracle and legacy profile preservation. Medium: manual catalog and navigation evidence, including all entries, read-only controls and keyboard focus; name updated suites.",
+  "remediation": "Plan Verification Contract now defines the observable assertions and existing test suites behind these findings.",
+  "remainingRisk": "한 번의 리뷰 한도를 사용했다. 보완된 계획 해시는 1차 검토 대상과 다르며 후속 구현 검증에서 보완 조건을 확인한다."
+}

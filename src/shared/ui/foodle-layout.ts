@@ -12,12 +12,13 @@ export const foodlePageClassName = [
 
 export const foodleLoadingRegionClassName = "foodle-loading-region grid min-h-20 place-items-center";
 
-export const foodleHeaderClassName = [
-  "foodle-header grid min-h-[3.55rem] grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-[.45rem]",
+export const foodleHeaderSurfaceClassName = [
+  "foodle-header min-h-[3.55rem] items-center gap-[.45rem]",
   "[border-bottom:1px_solid_#efd9c5] bg-[#ffefe1] px-[.95rem] py-[.34rem] [box-shadow:0_2px_.4rem_#5c30190d]",
-  "[@media(max-width:600px)]:grid-cols-[auto_minmax(0,1fr)]",
   "[@media(max-width:520px)]:min-h-12 [@media(max-width:520px)]:px-[.4rem] [@media(max-width:520px)]:py-[.33rem]",
 ].join(" ");
+
+export const foodleHeaderClassName = `${foodleHeaderSurfaceClassName} grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] [@media(max-width:600px)]:grid-cols-[auto_minmax(0,1fr)]`;
 
 const foodleHeaderGroupClassName = "row-start-1 flex min-w-0 items-center gap-[.38rem] [@media(max-width:520px)]:gap-1";
 
@@ -25,11 +26,16 @@ export const foodleHeaderLogoClassName = `foodle-header-logo col-start-1 justify
 export const foodleHeaderControlsClassName = `foodle-header-meta col-start-3 justify-self-end [@media(max-width:600px)]:col-start-2 ${foodleHeaderGroupClassName}`;
 export const foodleHeaderLogoImageClassName = "h-[2.58rem] w-auto flex-none [@media(max-width:520px)]:h-[2.05rem]";
 
-export const foodlePageTitleClassName = [
-  "foodle-page-title col-start-2 row-start-1 flex min-w-0 items-center justify-center justify-self-center gap-[.42em] whitespace-nowrap",
+export const foodlePageTitlePillClassName = [
+  "foodle-page-title flex min-w-0 items-center justify-center gap-[.42em] whitespace-nowrap",
   "rounded-[999px] border border-[#67372a] px-[clamp(.7rem,2vw,1.55rem)] py-[.42rem]",
   "bg-[linear-gradient(#874e3e,#642f24)] [box-shadow:inset_0_1px_#ffffff52,0_2px_4px_#67372a29]",
   "font-brand text-[clamp(1rem,2.35vw,1.34rem)]/[1.2] font-extrabold text-[#fff9ee] [&>svg]:size-[1.25em] [&>svg]:flex-none",
+].join(" ");
+
+export const foodlePageTitleClassName = [
+  foodlePageTitlePillClassName,
+  "col-start-2 row-start-1 justify-self-center",
   "[@media(max-width:600px)]:col-span-full [@media(max-width:600px)]:row-start-2 [@media(max-width:600px)]:mt-[.12rem] [@media(max-width:600px)]:mb-[.18rem]",
 ].join(" ");
 

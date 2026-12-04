@@ -45,6 +45,7 @@ const batchItem = z.object({
   requestId: z.string().optional(),
   images: z.array(z.object({ url: z.string() })).optional(),
   retryable: z.boolean(),
+  failureCode: z.string().optional(),
 });
 const batchStatus = batchReceipt.extend({
   summary: z.partialRecord(batchItemStatus, z.number().int().nonnegative()),
@@ -84,6 +85,11 @@ export class LeesfieldError extends Error {
 }
 
 export const LEESFIELD_POLL_INTERVAL_MS = 2_000;
+
+export function isConfirmedMissingBatchImage(item: z.infer<typeof batchItem>) {
+  return item.status === "failed" && !item.retryable &&
+    (item.failureCode === "IMAGE_BATCH_RESULT_UNAVAILABLE" || item.failureCode === "IMAGE_OUTPUT_UNAVAILABLE");
+}
 
 function retryTime(header: string | null): Date | undefined {
   if (!header) return undefined;

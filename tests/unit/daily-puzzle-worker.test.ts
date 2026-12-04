@@ -64,6 +64,29 @@ describe("daily puzzle worker", () => {
     expect(worker.log).not.toHaveBeenCalled();
   });
 
+  it("checks a held draft at 22:00 and continues its repair after KST midnight without auto-publishing", async () => {
+    const inspect: Dependencies["inspect"] = async (date) => date === targetDate
+      ? { date, status: "draft", puzzleId, held: true }
+      : { date, status: "published", puzzleId };
+    const recordReadiness = vi.fn<NonNullable<Dependencies["recordReadiness"]>>(async () => true);
+    const repair = vi.fn<NonNullable<Dependencies["repair"]>>(async () => {});
+    const before = startWorker("2032-06-10T13:00:00Z", { inspect, repair, recordReadiness });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(recordReadiness).toHaveBeenCalledWith(targetDate,
+      { date: targetDate, status: "draft", puzzleId, held: true }, new Date("2032-06-10T13:00:00Z"));
+    expect(before.log).toHaveBeenCalledWith({
+      event: "authoring_readiness", date: targetDate, status: "draft", ready: false, reason: "review_held",
+    });
+    expect(before.publish).not.toHaveBeenCalled();
+    before.shutdown.abort();
+    await before.done;
+
+    const after = startWorker("2032-06-10T15:00:00Z", { inspect, repair });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(repair.mock.calls).toEqual([[targetDate], [targetDate]]);
+    expect(after.publish).not.toHaveBeenCalled();
+  });
+
   it("publishes a recovered draft directly and leaves an occupied date alone", async () => {
     const at = "2032-06-10T01:00:00Z";
     const inspect: Dependencies["inspect"] = async (date) => ({

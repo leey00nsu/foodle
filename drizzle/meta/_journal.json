@@ -169,6 +169,27 @@
       "when": 1796280163584,
       "tag": "0023_remove_player_generation_limits",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796322086459,
+      "tag": "0024_admin_auth",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796322629679,
+      "tag": "0025_daily_menu_planning",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796324073097,
+      "tag": "0026_admin_puzzle_review",
+      "breakpoints": true
     }
   ]
 }

@@ -276,7 +276,8 @@ export async function getTodayPuzzle(
       eq(dailyPuzzles.puzzleDate, toKstDate(now)),
       eq(dailyPuzzles.status, "published"),
     ))
-    .orderBy(asc(cookAttempts.attemptNumber));
+    .orderBy(asc(cookAttempts.attemptNumber))
+    .for("share", { of: dailyPuzzles });
 
   if (rows.length === 0) {
     return { status: "unavailable" as const };
@@ -319,13 +320,13 @@ export async function submitCook(
   const tokenHash = hashSessionToken(sessionToken);
 
   const result = await database.transaction(async (tx) => {
-    const puzzle = await tx.query.dailyPuzzles.findFirst({
-      where: eq(dailyPuzzles.id, input.puzzleId),
-    });
-    if (!puzzle) throw new GameError("PUZZLE_NOT_FOUND", "문제를 찾을 수 없습니다.");
+    const [puzzle] = await tx.select().from(dailyPuzzles).where(eq(dailyPuzzles.id, input.puzzleId)).for("share");
+    if (!puzzle || puzzle.status !== "published") {
+      throw new GameError("PUZZLE_NOT_FOUND", "문제를 찾을 수 없습니다.");
+    }
 
     const isToday = puzzle.puzzleDate === toKstDate(now);
-    if (isToday && puzzle.status === "published") {
+    if (isToday) {
       await tx.insert(gameSessions)
         .values({ puzzleId: puzzle.id, tokenHash })
         .onConflictDoNothing({ target: [gameSessions.puzzleId, gameSessions.tokenHash] });
@@ -338,9 +339,6 @@ export async function submitCook(
       if (existing) return existing;
     }
 
-    if (puzzle.status !== "published") {
-      throw new GameError("PUZZLE_NOT_FOUND", "문제를 찾을 수 없습니다.");
-    }
     if (!isToday) {
       throw new GameError(
         "PUZZLE_EXPIRED",

@@ -17,7 +17,7 @@ function digest(value: string) {
 export async function handlePuzzleAuthoringRequest(
   request: Request,
   database: FoodleDatabase,
-  now = new Date(),
+  now?: Date,
   openai?: Parameters<typeof advancePuzzleAuthoring>[3],
 ) {
   const secret = process.env.FOODLE_AUTHORING_SECRET?.trim();

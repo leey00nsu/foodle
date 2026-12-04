@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Foodle 월간 요리 편성 제안</title>
+<style>
+:root{color-scheme:light;font:16px/1.6 system-ui,sans-serif;color:#261a15;background:#fbf7f1}
+*{box-sizing:border-box}body{margin:0}main{max-width:1360px;margin:auto;padding:clamp(1rem,4vw,3rem)}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(1.75rem,3.5vw,2.5rem);letter-spacing:-.04em}h2{font-size:1.22rem}h3{font-size:1.06rem}p{margin-top:.4rem}
+a{color:#754025}code{overflow-wrap:anywhere}button,input{font:inherit}button{border:1px solid #987862;border-radius:.6rem;background:#fff;padding:.4rem .65rem;color:#39281f}input{width:100%;padding:.45rem;border:1px solid #987862;border-radius:.5rem}
+section{margin-top:1.4rem}.note{color:#654c40}.columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.8fr);gap:1rem}
+.panel{background:#fffdf9;border:1px solid #dfcdbf;border-radius:1rem;padding:1rem;min-width:0}
+.panel pre{white-space:pre-wrap;font-size:.86rem;color:#5e3a27}.header,.tools,.dialog-actions{display:flex;align-items:center;justify-content:space-between;gap:.45rem;flex-wrap:wrap}
+.header{border-bottom:1px solid #dfcdbf;padding-bottom:.75rem;margin-bottom:.75rem}.header strong{color:#633a26}
+.admin-shell{display:grid;grid-template-columns:8rem minmax(0,1fr);gap:1rem}.admin-nav{border-right:1px solid #dfcdbf;padding-right:.75rem}.admin-nav a,.admin-menu a{display:block;padding:.42rem .5rem;text-decoration:none;border-radius:.4rem}.admin-nav [aria-current],.admin-menu [aria-current]{background:#ffefd9;color:#492716;font-weight:700}.admin-menu summary{cursor:pointer;font-weight:650}.admin-menu{display:none}.admin-content{min-width:0}
+@media(max-width:980px){.admin-shell{grid-template-columns:minmax(0,1fr);gap:.5rem}.admin-nav{display:none}.admin-menu{display:block;margin-bottom:.25rem}.admin-menu nav{display:grid;gap:.2rem;margin-top:.35rem}}
+.summary{display:flex;flex-wrap:wrap;gap:.5rem;margin:.75rem 0}.state{display:inline-block;background:#f3eee8;border-radius:.45rem;padding:.12rem .42rem;font-size:.85rem}.ready{background:#e4f1e7;color:#204b30}.hold{background:#ffebce;color:#6b3f10}
+.scroll{overflow-x:auto;margin:.65rem 0}.month{width:100%;min-width:28rem;table-layout:fixed;border-spacing:.15rem;text-align:left}.month th,.month td{padding:.27rem .32rem;vertical-align:top}.month td{height:3.2rem;border:1px solid #e0d2c7;border-radius:.3rem;font-size:.76rem;background:#fff}.month td b,.month td span{display:block}.month td.active{border:2px solid #82502d;background:#ffefd9}.month td.empty{background:transparent;border-color:transparent}.details,.sign-in{margin-top:.8rem;background:#fcf4e7;border:1px solid #d8b99d;border-radius:.75rem;padding:.8rem}.details label,.sign-in label{display:block;margin-top:.6rem}.primary{background:#693c26;color:#fff;border-color:#693c26}.details summary{cursor:pointer;font-weight:650}.times{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.55rem;margin:.75rem 0}.times div{background:#f6ede4;padding:.6rem;border-radius:.5rem}ol{padding-left:1.25rem}
+@media(max-width:760px){.columns{grid-template-columns:1fr}.times{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#menu-selection-revision .columns{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:760px){#menu-selection-revision .columns{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>Foodle 관리자의 월간 요리 편성</h1>
+<p class="note">월간 편성 수정안을 먼저 보여 준다. 이어지는 최초 어드민 목업과 검증 결과는 이전 변경 이력이다.</p>
+</header>
+
+<section class="panel" id="menu-selection-revision">
+<h2>월간 메뉴 편성 수정안</h2>
+<p>같은 날짜의 직접 입력과 자동 편성 흐름을 비교한다. 오른쪽은 승인한 화면 목업이다. 검증 결과는 아래에 이어진다.</p>
+<div class="columns">
+<article class="details">
+<h3>현재 동작</h3>
+<p>자동 편성은 등록 메뉴 41개 중 첫 적격 메뉴를 선택한다. 로컬 30일은 한식 29개와 중식 1개로 편성됐다.</p>
+<p>AI 추천은 등록 목록 안의 후보 ID를 고른다.</p>
+<div class="sign-in">
+<h3>12월 12일 직접 편성</h3>
+<label for="before-name">요리명 또는 별칭</label><input id="before-name" value="베트남 반쎄오" readonly>
+<label for="before-url">레시피 출처</label><input id="before-url" type="url" placeholder="공개 레시피 HTTPS 주소" readonly>
+<p><button type="button" disabled>직접 편성 저장</button></p>
+<p class="note">새 메뉴에는 출처 주소가 필요하다.</p>
+</div>
+<p class="note">관찰 근거는 <code>menu-planning.ts</code>의 첫 적격 메뉴 선택, <code>openai-recipe.ts</code>의 후보 ID 제한과 <code>planning-actions.tsx</code>의 직접 입력 폼이다.</p>
+</article>
+<article class="details">
+<h3>제안 동작 · FR-2·3</h3>
+<p>자동 편성은 빈 날짜마다 드물게 나온 분류를 먼저 배정하고 LLM에 새로운 실존 요리를 요청한다.</p>
+<p><strong>분류 예시</strong> · 멕시코 치킨 팅가, 베트남 반쎄오, 기타 태국 팟시유.</p>
+<div class="sign-in">
+<h3>12월 12일 직접 편성</h3>
+<label for="after-name">요리명</label><input id="after-name" value="베트남 반쎄오" readonly>
+<p><button class="primary" type="button">직접 편성 저장</button></p>
+<p class="note">중복이면 사유를 표시하고, 유효하면 요리명과 분류를 편성표에 표시한다.</p>
+</div>
+<p>전날 10시 KST에 편성된 요리명으로 베이스와 12개 재료 후보를 설계하고 조합 사진 220장을 생성한다.</p>
+</article>
+</div>
+<p><strong>구현 검증</strong> · 실제 OpenAI로 빈 30일을 채워 8개 분류를 각각 3~4회 배정했다. 메뉴 제안과 저장에는 13.7초가 걸렸고 이미지 작업은 0건이었다. PostgreSQL 통합 테스트에서 분류 부분 실패, 최근 이력·별칭 중복, 동시에 저장한 편성과 기존 예약 보존을 확인했다.</p>
+<p>로컬 화면의 직접 편성에서 요리명 필드 하나를 확인했다. 실제 AI 추천과 베트남 반쎄오의 정답 3개·재료 후보 12개 설계도를 검증했다.</p>
+</section>
+
+<section class="columns" aria-label="현재 흐름과 제안 화면 비교">
+<article class="panel">
+<h2>현재 운영</h2>
+<ol>
+<li>전날 10시에 워커가 적격 메뉴를 고른다.</li>
+<li>워커가 설계도와 이미지 220장을 준비한다.</li>
+<li>필요한 날은 CLI에서 상태와 검수 단서, 정답을 확인한다.</li>
+<li>준비된 문제는 해당 날짜 자정부터 공개된다.</li>
+</ol>
+<p>출제 전에는 월 단위로 날짜별 메뉴를 볼 수 있는 페이지가 없다.</p>
+<pre>pnpm puzzle:daily hints YYYY-MM-DD
+pnpm puzzle:daily answer YYYY-MM-DD</pre>
+<p class="note">근거는 <a href="../../../prd/runtime-contract.md">Foodle 런타임 계약</a>의 기존 워커와 관리 CLI다.</p>
+<div class="sign-in">
+<h3>제안 로그인 화면 · FR-1</h3>
+<p><code>/admin</code>에서 로그인 후 편성표로 이동</p>
+<label for="password">관리자 비밀번호</label>
+<input id="password" type="password" placeholder="목업 입력란" disabled>
+<p><button class="primary" type="button">로그인</button></p>
+</div>
+</article>
+
+<article class="panel">
+<div class="header"><strong>푸들 운영 · 제안 목업</strong><button type="button">로그아웃</button></div>
+<div class="admin-shell">
+<nav class="admin-nav" aria-label="관리자 메뉴">
+<a href="#schedule" aria-current="page">월간 편성</a>
+<a href="#ingredients">재료 조회</a>
+</nav>
+<details class="admin-menu">
+<summary>관리자 메뉴</summary>
+<nav aria-label="모바일 관리자 메뉴">
+<a href="#schedule" aria-current="page">월간 편성</a>
+<a href="#ingredients">재료 조회</a>
+</nav>
+</details>
+<div class="admin-content" id="schedule">
+<div class="tools"><h2>2026년 12월 · 월간 편성</h2><div><button type="button">이전 달</button> <button type="button">다음 달</button></div></div>
+<div class="summary"><span class="state ready">오늘 공개됨</span><span class="state ready">내일 공개 예약</span><span class="state">향후 30일 편성</span></div>
+<div class="scroll">
+<table class="month" aria-label="12월 월간 요리 편성 예시">
+<thead><tr><th>일</th><th>월</th><th>화</th><th>수</th><th>목</th><th>금</th><th>토</th></tr></thead>
+<tbody>
+<tr><td class="empty"></td><td class="empty"></td><td><b>1</b></td><td><b>2</b></td><td><b>3</b></td><td><b>4</b><span>공개됨</span></td><td><b>5</b><span>양저우 볶음밥</span></td></tr>
+<tr><td><b>6</b><span>비빔밥</span></td><td><b>7</b><span>제육볶음</span></td><td><b>8</b><span>된장찌개</span></td><td><b>9</b><span>김치전</span></td><td><b>10</b><span>키츠네 우동</span></td><td><b>11</b><span>잡채</span></td><td class="active"><b>12</b><span>순두부찌개</span></td></tr>
+<tr><td><b>13</b><span>딸기 파르페</span></td><td><b>14</b><span>떡볶이</span></td><td><b>15</b><span>콩나물국</span></td><td><b>16</b><span>BLT 피자</span></td><td><b>17</b><span>닭갈비</span></td><td><b>18</b><span>감자전</span></td><td><b>19</b><span>미편성 예시</span></td></tr>
+<tr><td><b>20</b></td><td><b>21</b></td><td><b>22</b></td><td><b>23</b></td><td><b>24</b></td><td><b>25</b></td><td><b>26</b></td></tr>
+<tr><td><b>27</b></td><td><b>28</b></td><td><b>29</b></td><td><b>30</b></td><td><b>31</b></td><td class="empty"></td><td class="empty"></td></tr>
+</tbody>
+</table>
+</div>
+<div class="details">
+<div class="tools"><h3>12월 12일 · 순두부찌개</h3><span class="state">메뉴 편성됨</span></div>
+<p>12월 11일 오전 10시 KST부터 설계도와 사진을 준비해요.</p>
+<p class="dialog-actions"><button type="button">AI로 다른 요리 추천</button><button type="button">메뉴 직접 입력</button></p>
+<details>
+<summary>직접 입력 폼 예시 · FR-2</summary>
+<label for="menu">요리명</label><input id="menu" type="text" placeholder="요리명 또는 별칭">
+<label for="source">새 요리의 레시피 출처</label><input id="source" type="url" placeholder="https://…">
+<p><button type="button">검증 후 저장</button></p>
+</details>
+</div>
+</div>
+</div>
+</article>
+</section>
+
+<section class="panel" id="ingredients">
+<h2>재료 조회 · FR-6</h2>
+<label for="ingredient-search">재료명 또는 키 검색</label>
+<input id="ingredient-search" type="search" placeholder="예: 대파">
+<p><strong>대파</strong> · green onion · <code>green_onion</code></p>
+</section>
+<section class="panel">
+<h2>후속 운영 메뉴 · FR-7</h2>
+<p>월간 편성과 재료 조회가 같은 관리자 탐색, 화면 제목, 로그아웃을 사용한다. 모니터링은 후속 기능에서 독립 주소와 메뉴로 추가할 수 있다.</p>
+</section>
+
+<section class="panel">
+<h2>한 날짜가 공개되기까지 · FR-3~5</h2>
+<div class="times">
+<div><strong>메뉴 편성</strong><p>날짜와 이름·출처 저장</p></div>
+<div><strong>전날 10:00</strong><p>설계도와 512×512 WebP 220장 생성</p></div>
+<div><strong>전날 22:00</strong><p>진행·실패·준비 상태 기록</p></div>
+<div><strong>당일 00:00</strong><p>준비 완료이고 보류가 없으면 공개</p></div>
+</div>
+<div class="details">
+<div class="tools"><h3>날짜 상세 · 검수 보류 예시</h3><span class="state hold">검수 보류</span></div>
+<p>목표 사진과 정답 3개를 화면 상단에서 확인한다. 아래에서 조합을 열고 누락, 실패, 교체 중인 항목을 찾는다.</p>
+<p class="dialog-actions"><span>기존 준비본 220장 · 새 개정본 생성 중</span><button type="button">기존 준비본 복구</button><button type="button" disabled>공개 확정</button></p>
+<p class="note">보류한 채 자정이 되면 플레이 화면에 준비 중이 표시된다. 운영자가 검증된 준비본을 확정하면 공개된다.</p>
+</div>
+</section>
+<section class="panel">
+<h2>기존 어드민 구현 검증</h2>
+<p>로컬 브라우저에서 직접 접속과 로그아웃, 30일 편성·월 이동·날짜 상세, 공식 식재료 120종과 한·영 이름·키 검색을 확인했다. 모바일 메뉴와 검수 확인창은 키보드로 닫을 수 있으며 원래 버튼으로 초점이 복귀했다.</p>
+<p>격리 PostgreSQL과 공급자 대역으로 220장의 512×512 WebP 품질 80 요청, 자정 이후 보류, 정답·조합 이미지 참조의 일치, 단건 교체·누락 보충·원본 복구를 검증했다. 날짜 상세 화면은 동일한 테스트용 준비본으로 열었다. 위 화면은 최초 검토 목업이다.</p>
+<p>사용자 재검토 후 로그인, 월간 편성, 날짜 상세, 재료 조회를 Foodle의 크림 표면, 초콜릿 제목, Paperlogy, 공용 버튼과 Reicon Filled로 정리했다. 기존 셰프·로고, 1:1 사진 프레임, 준비 장수 요약과 재료 목록은 제공된 디자인 레퍼런스를 현재 화면에 적용했다.</p>
+<p>추가 디자인 검토에서는 데스크톱과 모바일 모두 로고 헤더 아래 같은 가로 메뉴를 표시하도록 변경했다. 날짜 상세는 월간 편성 메뉴의 활성 상태를 사용한다.</p>
+<p>상세는 요리명과 준비 상태, 목표 사진, 정답과 후보 재료, 생성 현황을 먼저 보여 주고 전체 조합을 24개씩 기본 표시한다. 브라우저에서 1:1 사진 프레임, 정답 3종·오답 9종과 재료 번호 1~120을 확인했다.</p>
+</section>
+<p><a href="../spec.md">명세와 인수 조건</a> · <a href="../decisions.md">합의한 공개·수정 정책</a></p>
+</main>
+</body>
+</html>

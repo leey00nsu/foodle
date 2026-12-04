@@ -9,10 +9,10 @@ import {
 
 import { getTodayPuzzle } from "./game-service";
 
-export async function handleTodayPuzzleRequest(request: Request, database: FoodleDatabase) {
+export async function handleTodayPuzzleRequest(request: Request, database: FoodleDatabase, now = new Date()) {
   const existingToken = readSessionToken(request);
   const sessionToken = existingToken || createSessionToken();
-  const payload = await getTodayPuzzle(database, sessionToken);
+  const payload = await getTodayPuzzle(database, sessionToken, now);
   const response = NextResponse.json(payload, {
     headers: { "Cache-Control": "private, no-store" },
   });

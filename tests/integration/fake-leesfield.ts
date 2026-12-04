@@ -53,6 +53,7 @@ type BatchItem = {
   status: "waiting" | "queued" | "running" | "completed" | "failed" | "reconciliation_required";
   retryable: boolean;
   requestId?: string;
+  failureCode?: string;
   images?: { url: string }[];
 };
 type Batch = { batchId: string; items: BatchItem[] };

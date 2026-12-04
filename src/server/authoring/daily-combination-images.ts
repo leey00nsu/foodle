@@ -23,9 +23,10 @@ import {
   PRECOMPUTED_IMAGE_MODE,
   type DailyImageOutput,
 } from "@/server/generation/image-profile";
-import { LEESFIELD_POLL_INTERVAL_MS, Leesfield, LeesfieldError, type DailyParams } from "@/server/generation/leesfield";
+import { isConfirmedMissingBatchImage, LEESFIELD_POLL_INTERVAL_MS, Leesfield, LeesfieldError, type DailyParams } from "@/server/generation/leesfield";
 
 import { activeAuthoringLease, dbAfter, type AuthoringLease } from "./authoring-lease";
+import { getPuzzleReview } from "./puzzle-review-state";
 import type { DailyPuzzleBlueprint } from "./daily-puzzle-blueprint";
 
 const combinationCount = 220;
@@ -41,21 +42,26 @@ type ReadyImage = ImageWork & { providerRequestId: string; imageUrl: string };
 type ImageUpdate = Partial<ImageWork>;
 type ProviderUpdate = { image: ImageWork; update: ImageUpdate; halt?: AuthoringFailure; deferSubmissionsUntil?: Date };
 
-function planImages(blueprint: DailyPuzzleBlueprint) {
+export function planImages(blueprint: DailyPuzzleBlueprint) {
   const keys = blueprint.ingredients.map(({ canonicalKey }) => canonicalKey).sort();
   const prompts = new Map<string, string>();
+  const ingredients = new Map<string, string[]>();
   for (const [firstIndex, first] of keys.entries()) {
     for (let secondIndex = firstIndex + 1; secondIndex < keys.length; secondIndex++) {
       for (const third of keys.slice(secondIndex + 1)) {
         const combination = assembleBlueprintPrompt(blueprint, [first, keys[secondIndex], third]);
-        if (combination) prompts.set(blueprintImageComboKey(combination.key), combination.prompt);
+        if (combination) {
+          const comboKey = blueprintImageComboKey(combination.key);
+          prompts.set(comboKey, combination.prompt);
+          ingredients.set(comboKey, [first, keys[secondIndex], third]);
+        }
       }
     }
   }
   const answer = assembleBlueprintPrompt(blueprint, blueprint.correctKeys);
   const answerKey = answer && blueprintImageComboKey(answer.key);
   if (!answerKey || !prompts.has(answerKey) || prompts.size !== combinationCount) return undefined;
-  return { prompts, answerKey };
+  return { prompts, answerKey, ingredients };
 }
 
 function supportedOutput(output: DailyPuzzleAuthoring["generationOutput"]): DailyImageOutput | undefined {
@@ -76,7 +82,7 @@ function batchBody(model: string, projectId: string, items: { comboKey: string; 
   return { type: "image", model, projectIds: [projectId], items };
 }
 
-function submissionKey(date: string, generationId: string, body: string) {
+export function submissionKey(date: string, generationId: string, body: string) {
   const payloadHash = createHash("sha256").update(JSON.stringify([date, generationId, body])).digest("hex");
   return `foodle-batch-${payloadHash}`;
 }
@@ -149,7 +155,7 @@ export async function initializeCombinationImages(
   }
 }
 
-function isReady(image: ImageWork): image is ReadyImage {
+export function isReadyCombinationImage(image: ImageWork): image is ReadyImage {
   return !!image.readyAt && !image.failure && !!image.providerRequestId?.trim() &&
     isLeesfieldAssetUrl(image.imageUrl, process.env.LEESFIELD_ASSET_HOST || DEFAULT_LEESFIELD_ASSET_HOST);
 }
@@ -175,29 +181,46 @@ export function sealedCombinationImages(job: DailyPuzzleAuthoring, blueprint: Da
     }
   }
 
+  const valid = validCombinationInputs(job, blueprint, rows);
+  if (valid.size !== plan.prompts.size) return undefined;
   const assets = new Map<string, ReadyImage>();
   const requestIds = new Set<string>();
   const urls = new Set<string>();
   for (const row of rows) {
-    const prompt = plan.prompts.get(row.comboKey);
-    if (!prompt || !isReady(row) || assets.has(row.comboKey) ||
+    if (!isReadyCombinationImage(row) || assets.has(row.comboKey) ||
         requestIds.has(row.providerRequestId) || urls.has(row.imageUrl)) return undefined;
-    const expected = {
-      type: "image",
-      model: imageBatchModelId,
-      dynamicParams: dailyParams(output, generationSeed, prompt),
-      projectIds: [imageProjectId],
-    };
-    try {
-      if (!isDeepStrictEqual(JSON.parse(row.startBody), expected)) return undefined;
-    } catch {
-      return undefined;
-    }
     assets.set(row.comboKey, row);
     requestIds.add(row.providerRequestId);
     urls.add(row.imageUrl);
   }
   return { assets, answer: assets.get(plan.answerKey)! };
+}
+
+export function validCombinationInputs(job: DailyPuzzleAuthoring, blueprint: DailyPuzzleBlueprint, rows: ImageWork[]) {
+  const plan = planImages(blueprint);
+  const output = supportedOutput(job.generationOutput);
+  const { imageBatchModelId: model, imageProjectId: project } = job;
+  const inputs = new Map<string, DailyParams>();
+  if (!plan || !output || !model || !project) return inputs;
+  for (const row of rows) {
+    const prompt = plan.prompts.get(row.comboKey);
+    if (!prompt) continue;
+    const dynamicParams = dailyParams(output, job.generationSeed, prompt);
+    try {
+      if (isDeepStrictEqual(JSON.parse(row.startBody), { type: "image", model, dynamicParams, projectIds: [project] })) {
+        inputs.set(row.comboKey, dynamicParams);
+      }
+    } catch {
+      // An invalid stored request is excluded from progress and repair.
+    }
+  }
+  return inputs;
+}
+
+export function buildRepairBatchBody(job: DailyPuzzleAuthoring, inputs: Map<string, DailyParams>, keys: string[]) {
+  return JSON.stringify(batchBody(job.imageBatchModelId!, job.imageProjectId!, keys.map((comboKey) => ({
+    comboKey, dynamicParams: inputs.get(comboKey)!,
+  }))));
 }
 
 export function loadCombinationImages(database: FoodleDatabase, date: string) {
@@ -380,6 +403,10 @@ async function retryFailedBatchItems(
   database: FoodleDatabase, lease: AuthoringLease, provider: Leesfield,
   batchId: string, plan: ImageBatchRetry, signal: AbortSignal,
 ) {
+  const owner = await database.query.dailyPuzzleAuthoring.findFirst({
+    where: activeAuthoringLease(lease), columns: { puzzleDate: true },
+  });
+  if (!owner) return;
   const results = await provider.retryBatch(batchId, plan.items.map(({ comboKey }) => comboKey), plan.key, signal);
   const acceptedKeys = new Set(results.filter(({ status }) => status === "accepted").map(({ comboKey }) => comboKey));
   const accepted = plan.items.filter(({ comboKey }) => acceptedKeys.has(comboKey));
@@ -402,24 +429,30 @@ async function pollBatch(
 ) {
   const byKey = new Map(rows.map((row) => [row.comboKey, row]));
   const items = await provider.inspectBatch(batchId, new Set(byKey.keys()), signal);
-  const ready = rows.filter(isReady);
-  const requestIds = new Set(ready.map(({ providerRequestId }) => providerRequestId));
-  const urls = new Set(ready.map(({ imageUrl }) => imageUrl));
+  const ready = rows.filter(isReadyCombinationImage);
+  const backup = (await getPuzzleReview(database, lease.puzzleDate))?.backup;
+  const original = backup?.job.generationId === lease.generationId ? [] : backup?.images ?? [];
+  const requestIds = new Set([...ready, ...original].map(({ providerRequestId }) => providerRequestId));
+  const urls = new Set([...ready, ...original].map(({ imageUrl }) => imageUrl));
   const completed: { comboKey: string; attempt: number; requestId: string; imageUrl: string }[] = [];
   const failedKeys: string[] = [];
+  const missingKeys: string[] = [];
+  const recoveredKeys: string[] = [];
   const retries: ImageBatchRetryItem[] = [];
   let halt: AuthoringFailure | undefined;
   const assetHost = process.env.LEESFIELD_ASSET_HOST || DEFAULT_LEESFIELD_ASSET_HOST;
 
-  for (const { comboKey, status, attempt, requestId, images: outputs, retryable } of items) {
+  for (const item of items) {
+    const { comboKey, status, attempt, requestId, images: outputs, retryable } = item;
     const saved = byKey.get(comboKey)!;
+    if (saved.replacementBatchId) continue;
     if (status === "completed") {
       const imageUrl = outputs?.find(({ url }) => isLeesfieldAssetUrl(url, assetHost))?.url;
       if (!imageUrl || !requestId?.trim()) {
         halt ??= imageUrl ? "leesfield_status" : "leesfield_url";
         continue;
       }
-      if (isReady(saved)) {
+      if (isReadyCombinationImage(saved)) {
         if (saved.generation !== attempt || saved.providerRequestId !== requestId || saved.imageUrl !== imageUrl) {
           throw new LeesfieldError();
         }
@@ -429,25 +462,25 @@ async function pollBatch(
       requestIds.add(requestId);
       urls.add(imageUrl);
       completed.push({ comboKey, attempt, requestId, imageUrl });
-    } else if (isReady(saved)) {
+    } else if (isReadyCombinationImage(saved)) {
       throw new LeesfieldError();
-    } else if (status === "failed") {
-      if (!retryable || attempt >= maxGenerations) {
-        failedKeys.push(comboKey);
-      } else if (attempt > (saved.batchRetryAttempt ?? 0)) {
-        retries.push({ comboKey, attempt });
-      }
+    } else if (status === "failed" && (!retryable || attempt >= maxGenerations)) {
+      failedKeys.push(comboKey);
+      if (isConfirmedMissingBatchImage(item)) missingKeys.push(comboKey);
+    } else {
+      if (saved.failure) recoveredKeys.push(comboKey);
+      if (status === "failed" && attempt > (saved.batchRetryAttempt ?? 0)) retries.push({ comboKey, attempt });
     }
   }
 
   const stopped = failedKeys.length ? "leesfield_failed" : halt;
-  const retry = !stopped && retries.length
+  const retry = !halt && retries.length
     ? { key: `foodle-retry-${randomUUID()}`, items: retries.sort((a, b) => a.comboKey.localeCompare(b.comboKey)) }
     : null;
   const due = retry || ready.length + completed.length === rows.length ? 0 : LEESFIELD_POLL_INTERVAL_MS;
   await database.transaction(async (tx) => {
     const [owner] = await tx.update(jobs).set({
-      ...(stopped ? failure(stopped) : { nextCheckAt: dbAfter(due) }),
+      ...(stopped && !retry ? failure(stopped) : { nextCheckAt: dbAfter(due) }),
       imageBatchRetry: retry,
       ...clearLease,
     }).where(activeAuthoringLease(lease)).returning({ date: jobs.puzzleDate });
@@ -456,15 +489,23 @@ async function pollBatch(
       await tx.execute(sql`
         update ${images} as image
         set provider_request_id = result."requestId", image_url = result."imageUrl",
-            ready_at = clock_timestamp(), generation = result.attempt
+            ready_at = clock_timestamp(), generation = result.attempt, failure = null, confirmed_missing = false
         from jsonb_to_recordset(${JSON.stringify(completed)}::jsonb)
           as result("comboKey" text, attempt integer, "requestId" text, "imageUrl" text)
         where image.puzzle_date = ${owner.date} and image.combo_key = result."comboKey"
       `);
     }
+    if (recoveredKeys.length) {
+      await tx.update(images).set({ failure: null, confirmedMissing: false })
+        .where(and(byDate(owner.date), inArray(images.comboKey, recoveredKeys)));
+    }
     if (failedKeys.length) {
-      await tx.update(images).set({ failure: "leesfield_failed" })
+      await tx.update(images).set({ failure: "leesfield_failed", confirmedMissing: false })
         .where(and(byDate(owner.date), inArray(images.comboKey, failedKeys)));
+    }
+    if (missingKeys.length) {
+      await tx.update(images).set({ confirmedMissing: true })
+        .where(and(byDate(owner.date), inArray(images.comboKey, missingKeys)));
     }
   });
 }

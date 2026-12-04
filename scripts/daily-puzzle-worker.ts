@@ -3,8 +3,11 @@ import {
   advancePuzzleAuthoring,
   autoPublishPuzzleAuthoring,
   inspectPuzzleAuthoringStatus,
+  recordPuzzleReadiness,
 } from "@/server/authoring/authoring-service";
+import { fillMenuPlanningHorizon } from "@/server/authoring/menu-planning";
 import { nextCombinationBatchDelay } from "@/server/authoring/daily-combination-images";
+import { heldPuzzleDates, progressPuzzleImageRepair } from "@/server/authoring/puzzle-image-repair";
 import { runDailyPuzzleWorker } from "@/server/authoring/daily-puzzle-worker";
 
 import { loadLocalEnvironment } from "./load-env";
@@ -41,8 +44,12 @@ async function main() {
   try {
     await runDailyPuzzleWorker({
       inspect: (date) => inspectPuzzleAuthoringStatus(db, date),
-      advance: (date, now) => advancePuzzleAuthoring(db, date, now),
-      publish: (date, now) => autoPublishPuzzleAuthoring(db, date, now),
+      advance: (date) => advancePuzzleAuthoring(db, date, undefined, undefined, true),
+      refreshPlanning: (now) => fillMenuPlanningHorizon(db, now, { clock: () => new Date(), signal: shutdown.signal }),
+      recordReadiness: (date, result, now) => recordPuzzleReadiness(db, date, result, now),
+      heldDates: (today) => heldPuzzleDates(db, today),
+      repair: (date) => progressPuzzleImageRepair(db, date),
+      publish: (date) => autoPublishPuzzleAuthoring(db, date),
       nextBatchDelay: (dates) => nextCombinationBatchDelay(db, dates),
       log,
     }, shutdown.signal);

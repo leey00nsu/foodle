@@ -21,7 +21,7 @@ const usage = [
   'pnpm puzzle:daily publish YYYY-MM-DD --blind --reviewer "이름" --attempts 1 --evidence "검수 기록"',
 ].join("\n");
 
-export async function runDailyPuzzleCommand(database: FoodleDatabase, args: string[], now = new Date()) {
+export async function runDailyPuzzleCommand(database: FoodleDatabase, args: string[], now?: Date) {
   const { positionals, values } = parseArgs({
     args,
     allowPositionals: true,
@@ -45,7 +45,7 @@ export async function runDailyPuzzleCommand(database: FoodleDatabase, args: stri
 
   switch (command) {
     case "retry":
-      return retryPuzzleAuthoring(database, date);
+      return retryPuzzleAuthoring(database, date, { now });
     case "reject":
       return rejectPuzzleAuthoring(database, date, values.reason, now);
     case "hints":

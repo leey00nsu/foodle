@@ -1,0 +1,38 @@
+{
+  "executor": "subagent",
+  "reviewer": "Curie / 01a23d4e-25e6-7570-a86c-7c1fe96efe7f",
+  "reviewRound": 1,
+  "decision": "changes_requested",
+  "baseSha": "80cad912a63ac46373e80b409e7bfe1a5c672948",
+  "targetSha": "a90ec08cd911100a30c3795a15d21d37647b4bc5",
+  "targetTree": "be338a0395eae5cecd690fd1d54dbe0b4ef740e5",
+  "findings": [
+    {
+      "severity": "P1",
+      "detail": "A scheduled puzzle can appear at KST midnight while the hold is still uncommitted. Serialize public today and archive reads and verify an in-flight hold."
+    },
+    {
+      "severity": "P1",
+      "detail": "Manual recovery of already planned dates fails if the worker missed yesterday and never created an authoring job. Resolve the documented agreement without changing the automatic window."
+    },
+    {
+      "severity": "P2",
+      "detail": "The pinned tree lacked the final verification results. Retain the full unit, build, and isolated integration results with the verified revision."
+    }
+  ],
+  "checks": "Reviewer verified the pinned head and tree, git diff --check, required docs, comparison HTML, and inspected existing tests. Application suites were independently executed by the primary agent.",
+  "remediation": [
+    "Public today, archive, cookbook, published-date and leaderboard reads wait on the puzzle row. The integration test blocks the final write of the real hold transaction until the next KST day's public reads begin.",
+    "Authenticated manual authoring can recover today's missing job from the pinned plan. The automatic worker still starts new jobs at 10:00 KST for the following date.",
+    "Final test results now identify the tested source revision."
+  ],
+  "verifiedRevision": "a3f1d4f512cb5ba79a4e9b00430ba917596a9b3d",
+  "verification": {
+    "unit": 229,
+    "integration": 128,
+    "productionBuild": "passed",
+    "typeCheck": "passed"
+  },
+  "remainingFindings": [],
+  "residualRisk": "The remediated revision differs from the round-one review target. Two focused regressions and all local suites were run on the remediated source; no second independent review was run under the one-round review policy. Live provider and deployment verification remain outside the local evidence."
+}

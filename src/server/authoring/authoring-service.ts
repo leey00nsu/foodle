@@ -7,6 +7,7 @@ import type { FoodleDatabase } from "@/server/db/client";
 import {
   dailyPuzzleAuthoring as jobs,
   dailyPuzzles,
+  dailyPuzzleReadiness,
   imageCache,
   type AuthoringFailure,
   type BlueprintRecoveryFailure,
@@ -32,8 +33,9 @@ import {
 } from "@/server/generation/image-profile";
 import { LEESFIELD_POLL_INTERVAL_MS, Leesfield, LeesfieldError } from "@/server/generation/leesfield";
 import { publicPuzzleOptions, publicPuzzleRecipe } from "@/server/public-puzzle-slots";
-import { toKstDate } from "@/shared/lib/kst-date";
+import { startOfKstDay, toKstDate } from "@/shared/lib/kst-date";
 
+import { getPuzzleReview } from "./puzzle-review-state";
 import { activeAuthoringLease as activeLease, dbAfter, type AuthoringLease as Lease } from "./authoring-lease";
 import {
   combinationCacheMatches,
@@ -43,7 +45,7 @@ import {
   progressCombinationImages,
   sealedCombinationImages,
 } from "./daily-combination-images";
-import { blueprintRecipeSources, type BlueprintCuisine, type BlueprintRecipeSource } from "./blueprint-recipe-sources";
+import { blueprintRecipeSources, type BlueprintCuisine, type DailyBlueprintSource } from "./blueprint-recipe-sources";
 import {
   buildBlueprintRecipe,
   DAILY_PUZZLE_BLUEPRINT_VERSION,
@@ -59,6 +61,9 @@ import {
   retryIngredientIconJobs,
 } from "./ingredient-icon-jobs";
 import { findAvailableBlueprintSources, findAvailableRecipeSource, lockMenuReservations } from "./menu-reservation";
+import {
+  currentMenuPlan, isBlueprintMenu, lockMenuPlanningDate, markWorkerMenuAttempt, proposeAutomaticMenuForDate, readMenuPlanRevision,
+} from "./menu-planning";
 import {
   DEFAULT_OPENAI_MODEL, OpenAIBlueprintValidationError, OpenAIRecipeClient, OpenAIRecipeError,
 } from "./openai-recipe";
@@ -99,12 +104,13 @@ type AuthoringStatus =
   | { date: string; status: "pending" }
   | { date: string; status: "failed"; reason: AuthoringFailure }
   | { date: string; status: "draft" | "published" | "occupied"; puzzleId: string };
-type AuthoringReadiness = AuthoringStatus
+type AuthoringReadiness = (AuthoringStatus
   | { date: string; status: "pending"; expired: true }
-  | { date: string; status: "missing" };
+  | { date: string; status: "missing" }) & { held?: true };
 type Claim =
+  | { needsMenuProposal: true }
   | { summary: AuthoringStatus; job?: DailyPuzzleAuthoring }
-  | { lease: Lease; timeoutMs: number; blueprintCandidates?: readonly BlueprintRecipeSource[] };
+  | { lease: Lease; timeoutMs: number; blueprintCandidates?: readonly DailyBlueprintSource[] };
 
 type BlueprintClient = Pick<OpenAIRecipeClient, "createDailyBlueprint" | "correctDailyBlueprint">;
 type BlueprintReservationOptions = { date?: string; previewCategory?: BlueprintCuisine };
@@ -117,7 +123,8 @@ type BlueprintReservation = AuthoringStatus | {
 };
 
 export class AuthoringInputError extends Error {
-  constructor(readonly code: "invalid_date" | "past_date" | "invalid_review" | "invalid_rejection" | "draft_unavailable") {
+  constructor(readonly code: "invalid_date" | "past_date" | "invalid_review" | "invalid_rejection" | "draft_unavailable" |
+    "outside_preparation_window" | "replacement_required" | "review_held") {
     super(code);
   }
 }
@@ -136,7 +143,7 @@ function puzzleFilter(date: string) {
   return eq(dailyPuzzles.puzzleDate, date);
 }
 
-function newDeadline(ingredientCatalogVersion: DailyPuzzleAuthoring["ingredientCatalogVersion"]) {
+export function newDeadline(ingredientCatalogVersion: DailyPuzzleAuthoring["ingredientCatalogVersion"]) {
   return dbAfter(ingredientCatalogVersion === STATIC_INGREDIENT_CATALOG_VERSION ? staticDeadlineMs : deadlineMs);
 }
 
@@ -189,6 +196,13 @@ async function findPuzzle(database: FoodleDatabase, date: string) {
 }
 
 export async function inspectPuzzleAuthoringStatus(database: FoodleDatabase, input: string): Promise<AuthoringReadiness> {
+  return database.transaction(async (tx) => {
+    const result = await inspectAuthoringStatus(tx, input);
+    return (await getPuzzleReview(tx, input))?.held ? { ...result, held: true } : result;
+  }, { isolationLevel: "repeatable read", accessMode: "read only" });
+}
+
+async function inspectAuthoringStatus(database: FoodleDatabase, input: string): Promise<AuthoringReadiness> {
   const date = requiredDate(input);
   const puzzle = database.select({ id: dailyPuzzles.id, status: dailyPuzzles.status, date: dailyPuzzles.puzzleDate })
     .from(dailyPuzzles).where(puzzleFilter(date)).as("scheduled_puzzle");
@@ -216,15 +230,31 @@ export async function inspectPuzzleAuthoringStatus(database: FoodleDatabase, inp
     return row.expired ? { date, status: "pending", expired: true } : { date, status: "pending" };
   }
   if (row?.jobStatus === "failed" && row.failure) return { date, status: "failed", reason: row.failure };
-  return { date, status: "missing" };
+  const plan = await currentMenuPlan(database, date);
+  return plan?.workerAttemptedAt && plan.failure
+    ? { date, status: "failed", reason: plan.failure }
+    : { date, status: "missing" };
+}
+
+export async function recordPuzzleReadiness(
+  database: FoodleDatabase, date: string, result: AuthoringReadiness, checkedAt: Date,
+) {
+  const expired = result.status === "pending" && "expired" in result;
+  const status = expired ? "failed" : result.status;
+  const reason = expired ? "deadline" : result.status === "failed" ? result.reason : result.held ? "review_held" : status;
+  const [inserted] = await database.insert(dailyPuzzleReadiness).values({
+    puzzleDate: date, checkedAt, status, reason: status === "published" ? null : reason,
+  }).onConflictDoNothing().returning({ date: dailyPuzzleReadiness.puzzleDate });
+  return !!inserted;
 }
 
 async function claimStage(
-  database: FoodleDatabase, date: string, today: string,
-  blueprintSources: readonly BlueprintRecipeSource[], reservationOnly = false,
+  database: FoodleDatabase, date: string, clock: () => Date,
+  blueprintSources: readonly DailyBlueprintSource[], reservationOnly = false, scheduled = false,
 ): Promise<Claim> {
   // The candidate query must see reservations committed while this transaction waits for the lock.
   return database.transaction(async (tx) => {
+    await lockMenuPlanningDate(tx, date);
     const existing = await findPuzzle(tx, date);
     if (existing) {
       if (!existing.authoringStatus) {
@@ -234,16 +264,37 @@ async function claimStage(
       return { summary: summarizePuzzle(existing, existing.authoringStatus === "draft") };
     }
 
-    if (date >= today) {
-      await tx.insert(jobs).values({
+    let [job] = await tx.select().from(jobs).where(jobFilter(date)).for("update");
+    if (!job && date >= toKstDate(clock())) {
+      await lockMenuReservations(tx);
+      const now = clock();
+      const today = toKstDate(now);
+      if (date < today) throw new AuthoringInputError("past_date");
+      const preparationWindow = date === defaultAuthoringDate(now) && now.getTime() - startOfKstDay(now) >= 10 * 60 * 60_000;
+      const plan = await currentMenuPlan(tx, date);
+      const fixed = plan?.selection?.selectedBy !== "existing" && plan?.selection;
+      const manualRecovery = !scheduled && date === today;
+      if ((fixed || scheduled) && !preparationWindow && !manualRecovery) {
+        throw new AuthoringInputError("outside_preparation_window");
+      }
+      const selection = fixed || (scheduled ? plan?.selection : undefined);
+      if (scheduled && !selection) {
+        if (plan?.workerAttemptedAt) return { summary: { date, status: "failed", reason: "menu_unavailable" } };
+        await markWorkerMenuAttempt(tx, date, now);
+        return { needsMenuProposal: true };
+      }
+
+      [job] = await tx.insert(jobs).values({
         puzzleDate: date,
         ...newGenerationSettings(),
-      }).onConflictDoNothing({ target: jobs.puzzleDate });
+        menuPlanRevision: selection?.selectedBy === "existing" ? null : selection?.revision,
+      }).returning();
     }
 
-    const [job] = await tx.select().from(jobs).where(jobFilter(date)).for("update");
     if (!job) throw new AuthoringInputError("past_date");
     if (job.status !== "pending") return { summary: summarize(job) };
+    if (date < toKstDate(clock())) throw new AuthoringInputError("past_date");
+    if ((await getPuzzleReview(tx, date))?.repair) return { summary: summarize(job) };
 
     // The row lock serializes acquisition. The database clock also fences writes after expiration.
     const current = await findPuzzle(tx, date);
@@ -260,6 +311,7 @@ async function claimStage(
     }
     const needsSource = !usesBlueprint && !job.recipe && !job.recipeSource;
     if (needsSource || needsBlueprint) await lockMenuReservations(tx);
+    if (date < toKstDate(clock())) throw new AuthoringInputError("past_date");
     const { rows: [{ nowMs }] } = await tx.execute<{ nowMs: number }>(
       sql`select (extract(epoch from clock_timestamp()) * 1000)::double precision as "nowMs"`,
     );
@@ -273,7 +325,12 @@ async function claimStage(
       return { summary: summarize(job) };
     }
 
-    const available = needsBlueprint ? await findAvailableBlueprintSources(tx, job, blueprintSources) : undefined;
+    const fixedSource = needsBlueprint && job.menuPlanRevision !== null
+      ? (await readMenuPlanRevision(tx, date, job.menuPlanRevision))?.source ?? null
+      : null;
+    const available = !needsBlueprint ? undefined : job.menuPlanRevision !== null
+      ? isBlueprintMenu(fixedSource) ? [fixedSource] : []
+      : await findAvailableBlueprintSources(tx, job, blueprintSources);
     const recipeSource = needsSource ? await findAvailableRecipeSource(tx, job) : job.recipeSource;
     if ((needsSource && !recipeSource) || available?.length === 0) {
       await tx.update(jobs).set({ status: "failed", failure: "menu_unavailable", ...clearLease })
@@ -325,7 +382,7 @@ function failed(reason: AuthoringFailure): StageResult {
 function pixelModelFor(job: DailyPuzzleAuthoring) {
   // Existing queued jobs have no pixel model. Non-pool sources retain their slot contract.
   return job.ingredientCatalogVersion === null &&
-    (job.recipeSource?.mode === "ingredient-pool" || job.recipe?.publicData.ingredientPool)
+    ((job.recipeSource && "slots" in job.recipeSource && job.recipeSource.mode === "ingredient-pool") || job.recipe?.publicData.ingredientPool)
     ? job.pixelModel
     : null;
 }
@@ -346,11 +403,11 @@ function sealedPhotoModel(job: DailyPuzzleAuthoring, prompt: string): string | u
   }
 }
 
-function sealedBlueprint(job: DailyPuzzleAuthoring): DailyPuzzleBlueprint | undefined {
+export function sealedBlueprint(job: DailyPuzzleAuthoring): DailyPuzzleBlueprint | undefined {
   if (job.blueprintVersion !== DAILY_PUZZLE_BLUEPRINT_VERSION ||
       job.ingredientCatalogVersion !== STATIC_INGREDIENT_CATALOG_VERSION ||
       job.combinationPromptVersion !== null || job.combinationPrompts !== null ||
-      !job.recipe?.publicData.ingredientPool || !job.recipeSource || !("ingredientEvidence" in job.recipeSource)) {
+      !job.recipe?.publicData.ingredientPool || !isBlueprintMenu(job.recipeSource)) {
     return undefined;
   }
   const blueprint = validateDailyPuzzleBlueprint(job.blueprint, job.puzzleDate, [job.recipeSource]);
@@ -392,6 +449,7 @@ async function runStage(
     }
     if (!job.recipe) {
       if (!job.recipeSource) throw new Error("Missing stored authoring recipe source.");
+      if (!("slots" in job.recipeSource)) return failed("openai_invalid");
       if (usesStaticIcons && !hasStaticRecipeIngredients(job.recipeSource)) return failed("openai_invalid");
       const catalog = usesStaticIcons ? staticIngredientCatalog
         : pixelModel && job.recipeSource.slots.some(({ answer }) => answer.ingredientKey !== undefined)
@@ -592,11 +650,18 @@ async function saveStage(database: FoodleDatabase, lease: Lease, result: StageRe
 export async function advancePuzzleAuthoring(
   database: FoodleDatabase,
   date?: string,
-  now = new Date(),
+  now?: Date,
   openai = new OpenAIRecipeClient(),
+  scheduled = false,
 ): Promise<AuthoringStatus> {
-  const targetDate = requiredDate(date ?? defaultAuthoringDate(now));
-  const claim = await claimStage(database, targetDate, toKstDate(now), blueprintRecipeSources);
+  const clock = () => now ?? new Date();
+  const targetDate = requiredDate(date ?? defaultAuthoringDate(clock()));
+  let claim = await claimStage(database, targetDate, clock, blueprintRecipeSources, false, scheduled);
+  if ("needsMenuProposal" in claim) {
+    await proposeAutomaticMenuForDate(database, targetDate, clock, openai);
+    claim = await claimStage(database, targetDate, clock, blueprintRecipeSources, false, scheduled);
+  }
+  if ("needsMenuProposal" in claim) throw new Error("Missing scheduled menu attempt.");
   if ("summary" in claim) return claim.summary;
   if (claim.blueprintCandidates) {
     const result = await runBlueprintReservation(database, claim, blueprintRecipeSources, openai);
@@ -639,7 +704,7 @@ function savedBlueprintReservation(job: DailyPuzzleAuthoring): BlueprintReservat
 
 async function saveBlueprintReservation(
   database: FoodleDatabase, lease: Lease, blueprint: DailyPuzzleBlueprint, recipe: AuthoredRecipe,
-  sources: readonly BlueprintRecipeSource[],
+  sources: readonly DailyBlueprintSource[],
 ): Promise<BlueprintReservation> {
   const updated = await database.transaction(async (tx) => {
     // Use the same lock order as the legacy reservation and rejection paths.
@@ -648,7 +713,12 @@ async function saveBlueprintReservation(
     await lockMenuReservations(tx);
 
     const puzzle = await findPuzzle(tx, lease.puzzleDate);
-    const available = puzzle ? [] : await findAvailableBlueprintSources(tx, job, sources);
+    const fixedSource = job.menuPlanRevision !== null
+      ? (await readMenuPlanRevision(tx, lease.puzzleDate, job.menuPlanRevision))?.source ?? null
+      : null;
+    const available = puzzle ? [] : job.menuPlanRevision !== null
+      ? isBlueprintMenu(fixedSource) ? [fixedSource] : []
+      : await findAvailableBlueprintSources(tx, job, sources);
     const recipeSource = available.find(({ id }) => id === blueprint.sourceId);
     const recovery = job.blueprintRecovery;
     const [row] = await tx.update(jobs).set({
@@ -672,21 +742,23 @@ async function saveBlueprintReservation(
 export async function reserveDailyPuzzleBlueprint(
   database: FoodleDatabase,
   { date, previewCategory }: BlueprintReservationOptions = {},
-  now = new Date(),
+  now?: Date,
   openai: BlueprintClient = new OpenAIRecipeClient(),
 ): Promise<BlueprintReservation> {
-  const targetDate = requiredDate(date ?? defaultAuthoringDate(now));
+  const clock = () => now ?? new Date();
+  const targetDate = requiredDate(date ?? defaultAuthoringDate(clock()));
   const sources = previewCategory
     ? blueprintRecipeSources.filter(({ category }) => category === previewCategory)
     : blueprintRecipeSources;
-  const claim = await claimStage(database, targetDate, toKstDate(now), sources, true);
+  const claim = await claimStage(database, targetDate, clock, sources, true);
+  if ("needsMenuProposal" in claim) throw new Error("Unexpected scheduled menu attempt.");
   if ("summary" in claim) return claim.job ? savedBlueprintReservation(claim.job) : claim.summary;
   return runBlueprintReservation(database, claim, sources, openai);
 }
 
 async function runBlueprintReservation(
   database: FoodleDatabase, claim: Extract<Claim, { lease: Lease }>,
-  sources: readonly BlueprintRecipeSource[], openai: BlueprintClient,
+  sources: readonly DailyBlueprintSource[], openai: BlueprintClient,
 ): Promise<BlueprintReservation> {
   const { lease, timeoutMs, blueprintCandidates } = claim;
   const targetDate = lease.puzzleDate;
@@ -718,20 +790,30 @@ async function runBlueprintReservation(
     const blueprintRecovery = phase === "initial"
       ? { ...recovery, current: { menuId, phase: "correction" as const }, attempt: recovery.attempt + 1 }
       : { ...recovery, current: null, excludedMenuIds: [...recovery.excludedMenuIds, menuId] };
+    const fixedMenuFailed = phase === "correction" && lease.menuPlanRevision !== null;
     return saveStage(database, lease, {
-      update: { ...update, blueprintRecovery: { ...blueprintRecovery, lastFailure: blueprintFailure } },
+      update: {
+        ...(fixedMenuFailed ? { status: "failed" as const, failure: "openai_invalid" as const } : update),
+        blueprintRecovery: { ...blueprintRecovery, lastFailure: blueprintFailure },
+      },
       blueprintFailure,
     });
   }
 }
 
-export async function retryPuzzleAuthoring(database: FoodleDatabase, input: string): Promise<AuthoringStatus> {
+export async function retryPuzzleAuthoring(
+  database: FoodleDatabase, input: string, { fixedMenuOnly = false, now }: { fixedMenuOnly?: boolean; now?: Date } = {},
+): Promise<AuthoringStatus> {
   const date = requiredDate(input);
   return database.transaction(async (tx) => {
+    await lockMenuPlanningDate(tx, date);
     const [job] = await tx.select().from(jobs).where(jobFilter(date)).for("update");
+    if (date < toKstDate(now ?? new Date())) throw new AuthoringInputError("past_date");
+    if ((await getPuzzleReview(tx, date))?.held) throw new AuthoringInputError("review_held");
     const existing = await findPuzzle(tx, date);
     if (existing) return summarizePuzzle(existing, job?.status === "draft" && job.puzzleId === existing.id);
     if (!job) throw new AuthoringInputError("draft_unavailable");
+    if (fixedMenuOnly && job.menuPlanRevision === null) throw new AuthoringInputError("replacement_required");
     if (job.status !== "failed") return summarize(job);
     if (job.imageMode === PRECOMPUTED_IMAGE_MODE &&
         (await loadCombinationImages(tx, date)).some((image) => image.failure)) return summarize(job);
@@ -749,7 +831,8 @@ export async function retryPuzzleAuthoring(database: FoodleDatabase, input: stri
       nextCheckAt: job.imageBatchSubmitBody ? sql`greatest(${jobs.nextCheckAt}, clock_timestamp())` : dbAfter(0),
       ...(job.imageMode === PRECOMPUTED_IMAGE_MODE && !job.imageBatchModelId
         ? { generationModel: dailyImageModel() } : {}),
-      ...(job.failure === "deadline" && job.imageMode === PRECOMPUTED_IMAGE_MODE && !job.blueprint && job.blueprintRecovery
+      ...((job.failure === "deadline" || job.menuPlanRevision !== null) &&
+        job.imageMode === PRECOMPUTED_IMAGE_MODE && !job.blueprint && job.blueprintRecovery
         ? { blueprintRecovery: { ...job.blueprintRecovery, excludedMenuIds: [] } } : {}),
       // A lost/ambiguous response keeps its exact key, body and any known provider ID.
       ...(confirmedPhotoFailure ? { generationId: randomUUID(), providerRequestId: null } : {}),
@@ -770,22 +853,25 @@ export async function rejectPuzzleAuthoring(
   database: FoodleDatabase,
   input: string,
   reasonInput: string | undefined,
-  now = new Date(),
+  now?: Date,
 ): Promise<AuthoringStatus> {
   const date = requiredDate(input);
   const reason = reasonInput?.trim();
   if (!reason || reason.length > 1000) throw new AuthoringInputError("invalid_rejection");
-  if (date < toKstDate(now)) throw new AuthoringInputError("past_date");
-
   return database.transaction(async (tx) => {
+    await lockMenuPlanningDate(tx, date);
     const [job] = await tx.select().from(jobs).where(jobFilter(date)).for("update");
+    if (date < toKstDate(now ?? new Date())) throw new AuthoringInputError("past_date");
+    if ((await getPuzzleReview(tx, date))?.held) throw new AuthoringInputError("review_held");
     if (!job || job.status !== "draft" || !job.recipe || !job.providerRequestId || !job.startBody) {
       throw new AuthoringInputError("draft_unavailable");
     }
+    if (job.menuPlanRevision !== null) throw new AuthoringInputError("replacement_required");
     await lockMenuReservations(tx);
     const [draft] = await tx.select().from(dailyPuzzles)
       .where(and(ownedPuzzleFilter(date, job), eq(dailyPuzzles.status, "draft"))).for("update");
     if (!draft) throw new AuthoringInputError("draft_unavailable");
+    if (date < toKstDate(now ?? new Date())) throw new AuthoringInputError("past_date");
 
     if (job.imageMode === PRECOMPUTED_IMAGE_MODE) await deleteCombinationImages(tx, date);
     await tx.update(jobs).set({
@@ -825,7 +911,7 @@ export async function rejectPuzzleAuthoring(
         ...(job.blueprint && job.blueprintVersion
           ? { blueprint: job.blueprint, blueprintVersion: job.blueprintVersion } : {}),
         reason,
-        rejectedAt: now.toISOString(),
+        rejectedAt: (now ?? new Date()).toISOString(),
       }],
     }).where(jobFilter(date));
     await tx.delete(dailyPuzzles).where(eq(dailyPuzzles.id, draft.id));
@@ -854,7 +940,9 @@ export async function inspectPuzzleAuthoring(database: FoodleDatabase, input: st
     foodTags: puzzle.optionPrompts,
     generationPrompt: puzzle.generationPrompt,
     providerRequestId: job.providerRequestId,
-    ...(job.recipeSource ? { source: { id: job.recipeSource.id, sourceUrl: job.recipeSource.sourceUrl } } : {}),
+    ...(job.recipeSource ? { source: { id: job.recipeSource.id,
+      ...("sourceUrl" in job.recipeSource ? { sourceUrl: job.recipeSource.sourceUrl } : { policy: job.recipeSource.policy }),
+    } } : {}),
   };
 }
 
@@ -862,7 +950,7 @@ export async function publishPuzzleAuthoring(
   database: FoodleDatabase,
   input: string,
   evidence: unknown,
-  now = new Date(),
+  now?: Date,
 ): Promise<AuthoringStatus> {
   const date = requiredDate(input);
   const review = reviewEvidenceSchema.safeParse(evidence);
@@ -873,7 +961,7 @@ export async function publishPuzzleAuthoring(
 export async function autoPublishPuzzleAuthoring(
   database: FoodleDatabase,
   input: string,
-  now = new Date(),
+  now?: Date,
 ): Promise<AuthoringStatus> {
   return publishOwnedPuzzle(database, requiredDate(input), { kind: "automatic" }, now);
 }
@@ -882,9 +970,10 @@ async function publishOwnedPuzzle(
   database: FoodleDatabase,
   date: string,
   publication: { kind: "manual"; evidence: ReviewEvidence } | { kind: "automatic" },
-  now: Date,
+  now?: Date,
 ): Promise<AuthoringStatus> {
   return database.transaction(async (tx) => {
+    await lockMenuPlanningDate(tx, date);
     const [job] = await tx.select().from(jobs).where(jobFilter(date)).for("update");
     if (!job) throw new AuthoringInputError("draft_unavailable");
     const [puzzle] = await tx.select().from(dailyPuzzles).where(ownedPuzzleFilter(date, job)).for("update");
@@ -892,8 +981,12 @@ async function publishOwnedPuzzle(
     if (!puzzle || (automatic && job.status !== puzzle.status)) {
       throw new AuthoringInputError("draft_unavailable");
     }
+    if ((await getPuzzleReview(tx, date))?.held) {
+      if (automatic) return summarizePuzzle(puzzle, true);
+      throw new AuthoringInputError("review_held");
+    }
     if (puzzle.status === "published") return summarizePuzzle(puzzle, true);
-    if (date < toKstDate(now)) throw new AuthoringInputError("past_date");
+    if (date < toKstDate(now ?? new Date())) throw new AuthoringInputError("past_date");
 
     const assetHost = process.env.LEESFIELD_ASSET_HOST || DEFAULT_LEESFIELD_ASSET_HOST;
     const usesBlueprint = job.blueprintVersion !== null || job.blueprint !== null ||
@@ -907,6 +1000,7 @@ async function publishOwnedPuzzle(
     if (!isLeesfieldAssetUrl(puzzle.targetImageUrl, assetHost) || !sealed) {
       throw new AuthoringInputError("draft_unavailable");
     }
+    if (date < toKstDate(now ?? new Date())) throw new AuthoringInputError("past_date");
     await tx.update(dailyPuzzles).set({ status: "published", updatedAt: dbAfter(0) })
       .where(eq(dailyPuzzles.id, puzzle.id));
     await tx.update(jobs).set({
@@ -930,7 +1024,7 @@ function hasSealedBlueprint(job: DailyPuzzleAuthoring, puzzle: DailyPuzzle) {
   return !!prompt && matchesBlueprintDraft(job, puzzle) && matchesSealedPhoto(job, puzzle, prompt);
 }
 
-async function hasSealedBatch(database: FoodleDatabase, job: DailyPuzzleAuthoring, puzzle: DailyPuzzle) {
+export async function hasSealedBatch(database: FoodleDatabase, job: DailyPuzzleAuthoring, puzzle: DailyPuzzle) {
   const blueprint = sealedBlueprint(job);
   if (!blueprint || !job.imageBatchReadyAt || !matchesBlueprintDraft(job, puzzle)) return false;
   const batch = sealedCombinationImages(job, blueprint, await loadCombinationImages(database, job.puzzleDate));
@@ -973,7 +1067,7 @@ function hasSealedCombinationPrompts(job: DailyPuzzleAuthoring, puzzle: DailyPuz
 function hasSealedIngredientIcons(job: DailyPuzzleAuthoring, puzzle: DailyPuzzle) {
   if (!job.recipe || job.targetImageUrl !== puzzle.targetImageUrl) return false;
   if (job.ingredientCatalogVersion !== null) {
-    return job.ingredientCatalogVersion === STATIC_INGREDIENT_CATALOG_VERSION && !!job.recipeSource &&
+    return job.ingredientCatalogVersion === STATIC_INGREDIENT_CATALOG_VERSION && !!job.recipeSource && "slots" in job.recipeSource &&
       matchesStaticRecipeAnswers(job.recipeSource, job.recipe, puzzle.answerRecipe) &&
       matchesStaticIngredientIcons(job.recipe, job.recipe.publicData) &&
       matchesStaticIngredientIcons(job.recipe, puzzle.publicData);

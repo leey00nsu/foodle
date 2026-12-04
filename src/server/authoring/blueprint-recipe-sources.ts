@@ -1,15 +1,20 @@
+import type { BlueprintCuisine } from "@/shared/lib/blueprint-cuisine";
+
+import type { LlmMenuSource } from "./llm-menu-source";
 import type { GroundedRecipeSource } from "./recipe-sources";
 import { hasStaticRecipeIngredients } from "./static-ingredient-catalog";
 import { staticRecipeSources } from "./static-recipe-sources";
 
-export const blueprintCuisineCategories = ["korean", "chinese", "western", "japanese", "dessert"] as const;
-export type BlueprintCuisine = typeof blueprintCuisineCategories[number];
+export { blueprintCuisineCategories, type BlueprintCuisine } from "@/shared/lib/blueprint-cuisine";
 
 export type BlueprintRecipeSource = GroundedRecipeSource & {
   category: BlueprintCuisine;
   baseDetailsEn: readonly string[];
+  recipeEvidence?: { title: string; base: string; ingredients: readonly string[] };
   ingredientEvidence: readonly { canonicalKey: string; dishDetailEn: string }[];
 };
+
+export type DailyBlueprintSource = BlueprintRecipeSource | LlmMenuSource;
 
 type IngredientEvidence = readonly [canonicalKey: string, dishDetailEn: string];
 
