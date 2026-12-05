@@ -1,0 +1,45 @@
+{
+  "decision": "changes_requested",
+  "reviewRound": 1,
+  "featureRef": "261205131530DDVXSM-blueprint-structural-validation",
+  "executor": "subagent",
+  "reviewer": "Aristotle / 01a2466c-bec3-7e23-a866-35dee9b27bf8",
+  "baseSha": "9c4a74d8c6d95249113dfcb9805b2ebb2543239e",
+  "targetSha": "493ef1774c7bc1cd74af912dc923259ae96b1a6e",
+  "targetTree": "95815a22d13484058990adaac5836ce01eb3631c",
+  "reviewTarget": {
+    "baseSha": "9c4a74d8c6d95249113dfcb9805b2ebb2543239e",
+    "targetSha": "493ef1774c7bc1cd74af912dc923259ae96b1a6e",
+    "targetTree": "95815a22d13484058990adaac5836ce01eb3631c"
+  },
+  "findings": [
+    {
+      "severity": "medium",
+      "location": "src/server/authoring/daily-puzzle-blueprint.ts:24",
+      "finding": "널 문자와 단독 UTF-16 surrogate를 받은 설계도는 PostgreSQL JSONB 저장 시 실패하여 교정 단계나 관리자 입력 오류로 전달되지 않는다."
+    },
+    {
+      "severity": "low",
+      "location": "docs/prd/runtime-contract.md:195",
+      "finding": "편성 확정 메뉴는 개정을 읽고 미편성 후보 선택만 저장 직전에 최근 중복을 다시 확인한다. 문장이 두 경로를 구분하지 않는다."
+    }
+  ],
+  "verification": [
+    "정확한 코드 SHA와 트리를 읽어 검토했다.",
+    "모의 요청으로 단일·복수 메뉴의 스키마와 공개 응답의 불투명 ID를 확인했다.",
+    "격리 PostgreSQL 통합 검사와 빌드의 기록을 읽었다."
+  ],
+  "remediation": [
+    "공통 프롬프트 검증에서 JSONB에 저장할 수 없는 NUL과 단독 surrogate를 필드별 입력 오류로 처리한다. 유효한 Unicode는 그대로 저장한다.",
+    "확정 편성의 개정 읽기와 자동 후보의 예약 중복 검사 시점을 운영 문서에 구분했다."
+  ],
+  "remainingFindings": [],
+  "residualRisk": "독립 검토 1회 이후 코드가 변경됐다. 변경 후 전체 단위·통합과 타입·프로덕션 빌드를 다시 통과했다. 운영 API와 실제 생성은 이번 검증 범위에 없다.",
+  "verifiedRevision": "6a82d11ab5128041e15da5f094991ca5c66cd620",
+  "verificationAfterRemediation": {
+    "unitTests": 267,
+    "isolatedPostgreSQLIntegration": 154,
+    "typeCheck": "passed",
+    "productionBuild": "passed"
+  }
+}

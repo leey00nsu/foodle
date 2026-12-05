@@ -1,3 +1,4 @@
+import type { DailyPuzzleBlueprint } from "@/entities/puzzle/model/blueprint";
 import type { GroundedRecipeSource } from "@/server/authoring/recipe-sources";
 import { baseImagePrompt } from "@/server/generation/food-tag-prompt";
 
@@ -105,5 +106,19 @@ export function chineseBlueprint(puzzleDate: string) {
       ["bell_pepper", "Diced sweet peppers are folded into the grains."],
       ["enoki_mushroom", "Small tufts of tender enoki mushrooms are mixed in."],
     ].map(([canonicalKey, dishPromptEn]) => ({ canonicalKey, dishPromptEn })),
+  };
+}
+
+export function blueprintResponsePayload({ basePromptEn, scenePromptEn, correctKeys, ingredients }: DailyPuzzleBlueprint) {
+  const byKey = new Map(ingredients.map((ingredient) => [ingredient.canonicalKey, ingredient]));
+  return {
+    basePromptEn,
+    scenePromptEn,
+    answerIngredients: correctKeys.map((key) => {
+      const ingredient = byKey.get(key);
+      if (!ingredient) throw new Error(`Missing fixture answer ${key}`);
+      return ingredient;
+    }),
+    distractorIngredients: ingredients.filter(({ canonicalKey }) => !correctKeys.includes(canonicalKey)),
   };
 }

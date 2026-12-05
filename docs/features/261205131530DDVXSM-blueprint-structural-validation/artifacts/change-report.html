@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Foodle 출제 설계도 변경 전후</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #fbf3e8; color: #39271d; font: 1rem/1.6 system-ui, sans-serif; }
+    main { max-width: 62rem; margin: auto; padding: clamp(1.2rem, 4vw, 3rem); }
+    h1, h2, p { margin: 0 0 .65rem; }
+    h1 { line-height: 1.25; font-size: clamp(1.7rem, 5vw, 2.45rem); }
+    h2 { line-height: 1.35; font-size: 1.2rem; }
+    a { color: #793d19; font-weight: 650; }
+    code { overflow-wrap: anywhere; }
+    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin: 1.35rem 0; }
+    article { padding: 1.2rem; border: 1px solid #dac4b0; border-radius: 1rem; background: #fffaf4; }
+    .proposed { border-color: #a9bc95; background: #f9fbf1; }
+    ol, ul { padding-left: 1.25rem; margin: .7rem 0 0; }
+    li + li { margin-top: .5rem; }
+    section { margin: 1.4rem 0; }
+    @media (max-width: 40rem) { .grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Foodle 출제 설계도 변경 전후</h1>
+    <p>정답·오답을 응답 구조로 구분하면 Foodle은 게임에 필요한 데이터만 검사할 수 있다.</p>
+    <div class="grid">
+      <article aria-labelledby="as-is">
+        <h2 id="as-is">현재 · 가츠동 출제</h2>
+        <ol>
+          <li>편성 메뉴와 카탈로그를 모델에 전달한다.</li>
+          <li>후보 12개와 별도 정답 키 3개를 받는다.</li>
+          <li>키를 검사하고 영문 필드를 단어와 수동 별칭 목록으로 판정한다.</li>
+          <li>12월 6일 출제는 교정 후에도 <code>scene_in_food_prompt</code>로 중단됐다.</li>
+        </ol>
+      </article>
+      <article class="proposed" aria-labelledby="to-be">
+        <h2 id="to-be">변경 제안 · 응답 계약</h2>
+        <ol>
+          <li>같은 메뉴와 카탈로그를 전달한다.</li>
+          <li>공통 음식·촬영 묘사, 정답 객체 3개와 오답 객체 9개를 받는다.</li>
+          <li>공식 키, 개수, 중복과 필수 묘사를 확인하고 편성 값을 붙인다.</li>
+          <li>기존 저장 형식으로 변환하고 정답을 포함한 220장 배치를 준비한다.</li>
+        </ol>
+      </article>
+    </div>
+    <section aria-labelledby="examples">
+      <h2 id="examples">검증 예시</h2>
+      <ul>
+        <li><code>Japanese rice bowl</code>이 포함된 유효한 설계도는 이미지 생성 단계로 넘어간다. 현재 검증기에서 같은 문구가 실패하는 것을 재현했다. 실제 가츠동 실패 응답 원문은 확인할 수 없다. AC-03.</li>
+        <li>정답과 오답에 같은 공식 키가 들어가면 배치 전에 구조 오류로 처리한다. AC-02.</li>
+        <li>생성 중인 기존 문제는 기존 이미지 요청과 조합 키를 사용해 이어 간다. 최종 실패한 문제는 현행 재개 경로를 통해 다시 연다. AC-05·06.</li>
+      </ul>
+    </section>
+    <section aria-labelledby="verification">
+      <h2 id="verification">구현 검증</h2>
+      <p>격리 PostgreSQL과 모의 공급자에서 가츠동 설계도에 위 세 문구를 넣어 저장에 성공했고, 조합 이미지 220개의 배치를 접수했다.</p>
+      <p>구형 배치는 같은 요청으로 재개했다. 관리자 재생성, 저장 불가 문자열의 구조 오류 처리와 KST 자정 공개를 포함한 PostgreSQL 통합 테스트 154개가 통과했다.</p>
+    </section>
+    <p><a href="../spec.md">전체 명세와 인수 조건</a> · <a href="../decisions.md">두 독립 검토 기록</a></p>
+  </main>
+</body>
+</html>

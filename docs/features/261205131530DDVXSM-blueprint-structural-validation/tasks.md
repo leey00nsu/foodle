@@ -23,22 +23,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: foodle
 - **브랜치**: `feat/261205131530DDVXSM-blueprint-structural-validation`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: docs/features/261205131530DDVXSM-blueprint-structural-validation/artifacts/feature-review.json
+- **Feature 리뷰 Decision**: 결정: changes_requested · 저장할 수 없는 문자열과 편성 중복 검사 설명 보완
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: 493ef1774c7bc1cd74af912dc923259ae96b1a6e
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: 95815a22d13484058990adaac5836ce01eb3631c
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -77,6 +77,35 @@
 
 ---
 
+- [DONE][PRD-FR-008] T-261205131530DDVXSM-blueprint-structural-validation-01 정답과 오답의 응답 구조 분리 및 문장 차단 제거
+  - Date: 2026-12-05
+  - Acceptance:
+    - 최초와 교정 요청은 정답 3개와 오답 9개의 카탈로그 키와 묘사를 받는다. 지정 메뉴를 서버 값으로 붙이고 기존 저장 형태로 변환한다. 잘못된 구조만 차단한다.
+  - Checklist:
+    - [x] AC-01~03의 정상 문구·수량·중복·미등록·빈 묘사와 같은 메뉴 교정을 확인했다. 단위 265개와 격리 출제 통합 77개가 통과했고 모의 가츠동 배치의 220개 조합을 확인했다.
+  - Docs:
+    - docs:prd/foodle-prd.md
+    - docs:prd/architecture-overview.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-FR-008] T-261205131530DDVXSM-blueprint-structural-validation-02 기존 배치·관리자 복구·KST 게시 호환 검증
+  - Date: 2026-12-05
+  - Acceptance:
+    - 기존 요청 본문, 조합 식별자와 저장·채점 데이터가 유지된다. 관리자와 워커에서 문장 필터가 다시 적용되지 않고 구형 교정 이력과 최종 실패의 운영 재개 계약을 지킨다.
+  - Checklist:
+    - [x] 관리자 재생성과 구조 오류 보존, 구형 배치의 동일 본문·멱등 키 재개, 구형 교정 기록과 KST 공개를 확인했다. 모의 가츠동을 포함한 집중 통합 7개와 전체 통합 152개가 통과했다.
+  - Docs:
+    - docs:prd/runtime-contract.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Repository Knowledge (완료 비차단)
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -89,9 +118,11 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+
+- 구현 결과 승인 (2026-12-05 KST) — 사용자가 `A`를 선택했다. 로컬 `main` 병합은 별도 승인 단계에서 결정한다.
 
 ### 테스트 실행 기록
 
@@ -100,6 +131,14 @@
 
 | 명령어                   | 마지막 실행(로컬, YYYY-MM-DD) | 결과               |
 | ------------------------ | ----------------------------- | ------------------ |
-| `{실행한 테스트 명령어}` | `-`                           | `{PASS/FAIL 요약}` |
+| `pnpm test` | 2026-12-05 | 단위 267개 통과 |
+| `pnpm test:integration` | 2026-12-05 | 격리 PostgreSQL 17.10과 모의 공급자에서 154개 통과 |
+| `pnpm exec tsc --noEmit --incremental false` | 2026-12-05 | 타입 검사 통과 |
+| `pnpm build` | 2026-12-05 | 프로덕션 빌드 통과 |
+| `git diff --check` | 2026-12-05 | 통과 |
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.
+
+- 독립 리뷰 이후 `6a82d11`에서 저장 불가 문자를 공급자 교정과 관리자 입력 오류로 처리했다. 유효한 Unicode 문장과 이전 배치 재개를 포함해 전체 검증을 다시 통과했다.
+
+<!-- lee-spec-kit:workflow-sync sha256:268fab898bed54afbb86c3a683c916fa642a4b3c45898a3e45b13b227f4e9c55 -->

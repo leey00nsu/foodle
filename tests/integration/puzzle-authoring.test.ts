@@ -8,15 +8,19 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { runDailyPuzzleCommand } from "../../scripts/daily-puzzle";
 import { migrateDatabase } from "../../scripts/migrate";
 import { seedDailyPuzzle } from "../../scripts/seed-data";
+import type { DailyPuzzleBlueprint } from "@/entities/puzzle/model/blueprint";
 import type { CookSelection, PuzzlePublicData, RecipeAnswer } from "@/entities/puzzle/model/contracts";
 import { advancePuzzleAuthoring, autoPublishPuzzleAuthoring, reserveDailyPuzzleBlueprint } from "@/server/authoring/authoring-service";
 import { handlePuzzleAuthoringRequest } from "@/server/authoring/authoring-http";
-import { DAILY_PUZZLE_BLUEPRINT_VERSION, type DailyBlueprintDiagnostic } from "@/server/authoring/daily-puzzle-blueprint";
+import {
+  buildBlueprintRecipe, DAILY_PUZZLE_BLUEPRINT_VERSION, type DailyBlueprintDiagnostic,
+} from "@/server/authoring/daily-puzzle-blueprint";
 import { inspectPuzzleAuthoringStatus, recordPuzzleReadiness } from "@/server/authoring/authoring-service";
 import { nextCombinationBatchDelay } from "@/server/authoring/daily-combination-images";
 import { runDailyPuzzleWorker } from "@/server/authoring/daily-puzzle-worker";
 import { loadIngredientCatalog } from "@/server/authoring/ingredient-catalog";
 import type { IngredientIconJob } from "@/server/authoring/ingredient-icon-jobs";
+import { createLlmMenuSource } from "@/server/authoring/llm-menu-source";
 import { catalogMenu, commitMenuSelection, getDateMenuPlanning, proposeMenuEdit } from "@/server/authoring/menu-planning";
 import { progressPuzzleImageRepair } from "@/server/authoring/puzzle-image-repair";
 import { switchStartedPuzzleMenu, updatePuzzleReview, type PuzzleReviewAction } from "@/server/authoring/puzzle-review";
@@ -35,7 +39,6 @@ import { COMBINATION_PROMPT_VERSION } from "@/server/generation/combination-prom
 import { baseImagePrompt } from "@/server/generation/food-tag-prompt";
 import {
   DAILY_IMAGE_OUTPUT, DEFAULT_IMAGE_OUTPUT, DEFAULT_LEESFIELD_MODEL, LEGACY_DAILY_IMAGE_OUTPUT, PRECOMPUTED_IMAGE_MODE,
-  type DailyImageOutput,
 } from "@/server/generation/image-profile";
 import { ingredientLabels } from "@/server/public-puzzle-slots";
 import { handleCookRequest, handleCookStatus } from "@/server/play/cook-http";
@@ -48,6 +51,7 @@ import {
   authoredAnswerPrompt,
   authoredPayload,
   authoredSource,
+  blueprintResponsePayload,
   canonicalKimchiPayload,
   chineseBlueprint,
   completedRecipe,
@@ -2884,8 +2888,12 @@ describe("daily puzzle blueprint reservation", () => {
   const secondDate = "2032-06-12";
   const menuA = "young-chow-fried-rice";
   const menuB = "blt-pizza";
-  const contentDiagnostic = { stage: "content", code: "candidate_in_base", fieldPath: ["basePromptEn"] };
-  const schemaDiagnostic = { stage: "schema", code: "invalid_value", fieldPath: ["sourceId"] };
+  const contentDiagnostic = {
+    stage: "content", code: "duplicate_ingredient", fieldPath: ["distractorIngredients", 0, "canonicalKey"],
+  };
+  const schemaDiagnostic = {
+    stage: "schema", code: "invalid_value", fieldPath: ["answerIngredients", 0, "canonicalKey"],
+  };
   const rawMarker = "RawMarkerNeverLog";
   const providerPromptMarker = "PromptMarkerNeverLog";
   const answerMarker = "AnswerMarkerNeverLog";
@@ -2915,13 +2923,25 @@ describe("daily puzzle blueprint reservation", () => {
     return log.mock.calls.map(([entry]) => JSON.parse(entry));
   }
 
-  function invalidContent(date: string) {
-    const blueprint = chineseBlueprint(date);
-    return completedRecipe({
-      ...blueprint,
-      basePromptEn: `${blueprint.basePromptEn} Scallions remain in every serving. ${rawMarker}.`,
-      scenePromptEn: `${blueprint.scenePromptEn} ${providerPromptMarker}.`,
-    });
+  function completedBlueprint(blueprint: DailyPuzzleBlueprint) {
+    return completedRecipe(blueprintResponsePayload(blueprint));
+  }
+
+  function expectedReservedBlueprint(blueprint: DailyPuzzleBlueprint) {
+    const { answerIngredients, distractorIngredients } = blueprintResponsePayload(blueprint);
+    return { ...blueprint, ingredients: [...answerIngredients, ...distractorIngredients] };
+  }
+
+  function duplicateKeyResponse(date: string) {
+    const payload = blueprintResponsePayload(chineseBlueprint(date));
+    payload.distractorIngredients[0] = { ...payload.answerIngredients[0], dishPromptEn: providerPromptMarker };
+    return completedRecipe(payload);
+  }
+
+  function unknownKeyResponse(date: string) {
+    const payload = blueprintResponsePayload(chineseBlueprint(date));
+    payload.answerIngredients[0] = { canonicalKey: rawMarker, dishPromptEn: answerMarker };
+    return completedRecipe(payload);
   }
 
   function pizzaBlueprint(date: string) {
@@ -2964,12 +2984,9 @@ describe("daily puzzle blueprint reservation", () => {
     return { status: "completed" as const, retryable: false, requestId, images: [{ url: imageUrlFor({ requestId }) }] };
   }
 
-  async function initializeBatch(date = firstDate, output: DailyImageOutput = DAILY_IMAGE_OUTPUT) {
-    blueprintResponse = () => completedRecipe(chineseBlueprint(date));
+  async function initializeBatch(date = firstDate) {
+    blueprintResponse = () => completedBlueprint(chineseBlueprint(date));
     await expect(reserve(date)).resolves.toMatchObject({ status: "reserved" });
-    if (output !== DAILY_IMAGE_OUTPUT) {
-      await testDb.pool.query("update daily_puzzle_authoring set generation_output = $2 where puzzle_date = $1", [date, output]);
-    }
     await expect(advance(date)).resolves.toEqual({ date, status: "pending" });
   }
 
@@ -2991,7 +3008,7 @@ describe("daily puzzle blueprint reservation", () => {
     const source = await proposeMenuEdit(testDb.db, { date, revision: 0, menuName }, now, new OpenAIRecipeClient(planningRequest));
     const blueprint = { ...chineseBlueprint(date), sourceId: source.id, dishNameKo: menuName,
       correctKeys: ["whole_shrimp", "green_onion", "carrot"] };
-    blueprintResponse = () => completedRecipe(blueprint);
+    blueprintResponse = () => completedBlueprint(blueprint);
     await commitMenuSelection(testDb.db, date, 0, source, "direct", () => now);
     expect((await getDateMenuPlanning(testDb.db, date)).history[0].source).toEqual({
       policy: "llm-menu-v1", id: source.id, menuName, category: "chinese", aliases: ["Cantonese shrimp fried rice"],
@@ -3253,19 +3270,44 @@ describe("daily puzzle blueprint reservation", () => {
   it("lets a protected same-day command recover a missed planned date with its fixed menu", async () => {
     const date = firstDate;
     const midnight = new Date("2032-06-10T15:00:00Z");
-    const source = catalogMenu("양주 볶음밥")!;
+    const source = createLlmMenuSource({ menuName: "가츠동", category: "japanese", aliases: ["Katsudon"] })!;
+    const payload = {
+      ...blueprintResponsePayload(chineseBlueprint(date)),
+      basePromptEn: "A Japanese rice bowl with steamed rice, soft-set egg and dashi.",
+      scenePromptEn: "Soft window light against a rice-paper backdrop.",
+      answerIngredients: [
+        { canonicalKey: "pork_cutlet", dishPromptEn: "Golden slices of breaded pork cutlet with crisp edges." },
+        { canonicalKey: "onion", dishPromptEn: "Translucent ribbons of sautéed onion." },
+        { canonicalKey: "green_onion", dishPromptEn: "Bright green scallion rings scattered on top." },
+      ],
+    };
     const before = requests.length;
     await commitMenuSelection(testDb.db, date, 0, source, "direct", () => now);
-    blueprintResponse = () => completedRecipe(chineseBlueprint(date));
+    blueprintResponse = () => completedRecipe(payload);
 
     await runWorkerTick(true, midnight);
     expect((await testDb.pool.query("select 1 from daily_puzzle_authoring where puzzle_date = $1", [date])).rowCount).toBe(0);
     await expect(advancePuzzleAuthoring(testDb.db, date, midnight, undefined, true)).rejects.toThrow("outside_preparation_window");
     const result = await request(date, undefined, midnight);
     expect(result.status).toBe(202);
-    expect(await jobFor(date)).toMatchObject({ menu_plan_revision: 1, recipe_source: source });
+    expect(await jobFor(date)).toMatchObject({
+      menu_plan_revision: 1, recipe_source: source,
+      blueprint: {
+        puzzleDate: date, sourceId: source.id, dishNameKo: "가츠동",
+        baseIngredientKeys: [], basePromptEn: payload.basePromptEn, scenePromptEn: payload.scenePromptEn,
+        correctKeys: ["pork_cutlet", "onion", "green_onion"],
+        ingredients: [...payload.answerIngredients, ...payload.distractorIngredients],
+      },
+    });
     expect(blueprintInputs(before).map(({ menuCandidates }) => menuCandidates.map(({ sourceId }) => sourceId)))
       .toEqual([[source.id]]);
+    const submitted = provider.batchStarts.length;
+    await advancePuzzleAuthoring(testDb.db, date, midnight, openai);
+    await advancePuzzleAuthoring(testDb.db, date, midnight, openai);
+    expect(provider.batchStarts).toHaveLength(submitted + 1);
+    const batch = provider.batches.get(provider.batchStarts.at(-1)!.key)!;
+    expect(batch.items).toHaveLength(220);
+    expect(JSON.stringify(provider.batchStarts.at(-1)!.body)).toContain(payload.basePromptEn);
   });
 
   it("holds an auto-registered date through midnight and seals one replacement with the original input", async () => {
@@ -3354,19 +3396,39 @@ describe("daily puzzle blueprint reservation", () => {
     const oldRows = await batchRows(date);
     await review(date, { action: "hold" });
     const blueprint = chineseBlueprint(date);
-    await expect(review(date, { action: "regenerate", blueprint: { ...blueprint, correctKeys: [] }, seed: 126 }))
-      .rejects.toThrow("invalid_blueprint");
-    await review(date, { action: "regenerate", blueprint: {
-      ...blueprint, scenePromptEn: blueprint.scenePromptEn + " Use a dark studio backdrop.",
-    }, seed: 126 });
+    const heldJob = await jobFor(date);
+    const heldPuzzles = await puzzleRows(date);
+    const heldVersion = (await getPuzzleReviewDetail(testDb.db, date, now)).version;
+    const submissions = provider.batchStarts.length;
+    for (const malformed of [
+      { ...blueprint, correctKeys: [] },
+      { ...blueprint, basePromptEn: blueprint.basePromptEn + "\u0000" },
+      { ...blueprint, scenePromptEn: blueprint.scenePromptEn + "\uD800" },
+    ]) {
+      await expect(review(date, { action: "regenerate", blueprint: malformed, seed: 126 }))
+        .rejects.toThrow("invalid_blueprint");
+    }
+    expect(await jobFor(date)).toEqual(heldJob);
+    expect(await puzzleRows(date)).toEqual(heldPuzzles);
+    expect(await batchRows(date)).toEqual(oldRows);
+    expect((await getPuzzleReviewDetail(testDb.db, date, now)).version).toBe(heldVersion);
+    expect(provider.batchStarts).toHaveLength(submissions);
+
+    const scenePromptEn = "Soft window light against a rice-paper backdrop.";
+    const editedBlueprint = { ...blueprint, scenePromptEn };
+    await review(date, { action: "regenerate", blueprint: editedBlueprint, seed: 126 });
     await advance(date);
     const revision = await jobFor(date);
-    expect(revision).toMatchObject({ status: "pending", generation_seed: 126 });
+    expect(revision).toMatchObject({ status: "pending", generation_seed: 126, blueprint: editedBlueprint });
+    expect(revision.generation_id).not.toBe(heldJob.generation_id);
     const body = JSON.parse(revision.image_batch_submit_body);
     expect(body.items).toHaveLength(220);
     expect(body.items.every(({ dynamicParams }: { dynamicParams: { prompt: string; seed: number } }) =>
-      dynamicParams.seed === 126 && dynamicParams.prompt.includes("dark studio backdrop"))).toBe(true);
+      dynamicParams.seed === 126 && dynamicParams.prompt.endsWith(`\n${scenePromptEn}`))).toBe(true);
     await advance(date);
+    expect(provider.batchStarts.slice(submissions)).toEqual([{
+      key: revision.image_batch_submit_key, body, serialized: revision.image_batch_submit_body,
+    }]);
     const changed = provider.batches.get(revision.image_batch_submit_key)!;
     changed.items.forEach((item) => {
       const asset = { requestId: randomUUID() };
@@ -3469,43 +3531,79 @@ describe("daily puzzle blueprint reservation", () => {
       .toMatchObject({ image_url: imageUrlFor(replacement), confirmed_missing: false, replacement_batch_id: repairBatch.batchId });
   });
 
-  it("preserves a stored 256px profile through batch retry, KST publication, and cooking", async () => {
+  it("replays a pre-existing 256px batch and preserves its data through KST publication and cooking", async () => {
     const date = firstDate;
     const blueprint = chineseBlueprint(date);
     const midnight = new Date("2032-06-10T15:00:00Z");
-    const starts = provider.starts.length;
-    await initializeBatch(date, LEGACY_DAILY_IMAGE_OUTPUT);
-    const reserved = await jobFor(date);
-    expect(reserved.generation_output).toEqual(LEGACY_DAILY_IMAGE_OUTPUT);
-
-    await advance(date);
-    const batch = provider.batches.get(reserved.image_batch_submit_key)!;
-    expect(batch.items).toHaveLength(220);
-    const submission = provider.batchStarts.at(-1)!;
+    const before = { starts: provider.starts.length, openai: requests.length, projects: provider.projectCalls.length };
+    const seed = 123456;
+    const generationId = randomUUID();
+    const source = catalogMenu(blueprint.sourceId)!;
     const candidates = blueprint.ingredients.map(({ canonicalKey }) => canonicalKey);
+    const options = candidates.map((key, index) => ({
+      id: `option-${index}`, label: staticIngredientCatalog.find((entry) => entry.key === key)!.label,
+    }));
+    const recipe = buildBlueprintRecipe(blueprint, {
+      slots: [{ id: "ingredients", label: "재료", options }],
+      ingredientPool: [...options].reverse().map(({ id }) => ({
+        id: randomUUID(), slotId: "ingredients", optionId: id,
+      })),
+    })!;
     const descriptions = new Map(blueprint.ingredients.map(({ canonicalKey, dishPromptEn }) => [canonicalKey, dishPromptEn]));
     const keyFor = (keys: string[]) => createHash("sha256")
       .update(JSON.stringify(["daily-blueprint-v1", [...keys].sort().join("+")])).digest("hex");
-    const expectedLegacyBody = JSON.stringify({
+    const legacyBatch = {
       type: "image", model: dailyModelId, projectIds: [foodleProjectId],
       items: Array.from({ length: 1 << candidates.length }, (_, mask) => {
         const chosen = candidates.filter((_, index) => mask & (1 << index)).sort();
         return chosen.length === 3 ? {
           comboKey: keyFor(chosen),
           dynamicParams: {
-            seed: reserved.generation_seed, width: 256, height: 256,
+            seed, width: 256, height: 256,
             prompt: [blueprint.basePromptEn, ...chosen.map((key) => descriptions.get(key)), blueprint.scenePromptEn].join("\n"),
             advanced__cfg: 1, advanced__steps: 8,
           },
         } : undefined;
       }).filter((item): item is NonNullable<typeof item> => item !== undefined).sort((left, right) =>
         left.comboKey.localeCompare(right.comboKey)),
+    };
+    expect(legacyBatch.items).toHaveLength(220);
+    const body = JSON.stringify(legacyBatch);
+    const key = `foodle-batch-${createHash("sha256").update(JSON.stringify([date, generationId, body])).digest("hex")}`;
+    const legacyItems = legacyBatch.items.map(({ comboKey, dynamicParams }) => ({
+      comboKey, generationId: randomUUID(),
+      startBody: JSON.stringify({ type: "image", model: dailyModelId, dynamicParams, projectIds: [foodleProjectId] }),
+    }));
+    // Model a batch accepted before the upgrade whose receipt never reached the date row.
+    await seedRecoveryJob(date);
+    await testDb.pool.query(`
+      update daily_puzzle_authoring
+      set generation_id = $2, generation_seed = $3, generation_output = $4, blueprint = $5, recipe = $6,
+        recipe_source = $7, image_project_id = $8, image_batch_model_id = $9,
+        image_batch_submit_body = $10, image_batch_submit_key = $11
+      where puzzle_date = $1
+    `, [date, generationId, seed, LEGACY_DAILY_IMAGE_OUTPUT, blueprint, recipe, source, foodleProjectId, dailyModelId, body, key]);
+    await testDb.pool.query(`
+      insert into daily_puzzle_combination_images
+        (puzzle_date, combo_key, generation_id, start_body, submit_attempts, first_submitted_at, last_submitted_at)
+      select $1, item."comboKey", item."generationId", item."startBody", 1, now(), now()
+      from jsonb_to_recordset($2::jsonb) as item("comboKey" text, "generationId" uuid, "startBody" text)
+    `, [date, JSON.stringify(legacyItems)]);
+    const accepted = await fetch(`${provider.url}/api/external/generations/batches`, {
+      method: "POST", headers: { "x-api-key": fakeApiKey, "content-type": "application/json", "idempotency-key": key }, body,
     });
-    expect(reserved.image_batch_submit_body).toBe(expectedLegacyBody);
-    expect(submission).toEqual({ key: reserved.image_batch_submit_key, body: JSON.parse(expectedLegacyBody), serialized: expectedLegacyBody });
-    expect(reserved.image_batch_submit_key).toBe(`foodle-batch-${createHash("sha256")
-      .update(JSON.stringify([date, reserved.generation_id, expectedLegacyBody])).digest("hex")}`);
-    expect((await jobFor(date)).image_batch_provider_id).toBe(batch.batchId);
+    expect(accepted.status).toBe(202);
+    const batch = provider.batches.get(key)!;
+    await expect(accepted.json()).resolves.toEqual({ batchId: batch.batchId });
+    expect((await jobFor(date)).image_batch_provider_id).toBeNull();
+    const submissions = provider.batchStarts.length;
+    const batchCount = provider.batches.size;
+    vi.stubEnv("LEESFIELD_PROJECT_ID", "changed-after-legacy-submission");
+
+    await runWorkerTick(true);
+    expect(provider.batchStarts.slice(submissions)).toEqual([{ key, body: legacyBatch, serialized: body }]);
+    expect(provider.batches.size).toBe(batchCount);
+    expect(await jobFor(date)).toMatchObject({ generation_id: generationId, image_batch_provider_id: batch.batchId });
     const [failed] = batch.items;
     Object.assign(failed, { status: "failed", retryable: true });
     await makeDue(date);
@@ -3514,8 +3612,7 @@ describe("daily puzzle blueprint reservation", () => {
     const retry = (await jobFor(date)).image_batch_retry!;
     await advance(date);
     expect(provider.batchRetries.at(-1)).toEqual({ batchId: batch.batchId, key: retry.key, comboKeys: [failed.comboKey] });
-    expect(provider.batchStarts.filter(({ key }) => key === reserved.image_batch_submit_key))
-      .toEqual([submission]);
+    expect(provider.batchStarts).toHaveLength(submissions + 1);
 
     for (const item of batch.items) Object.assign(item, completeBatchItem(item));
     await makeDue(date);
@@ -3523,15 +3620,38 @@ describe("daily puzzle blueprint reservation", () => {
     await makeDue(date);
     await expect(advance(date)).resolves.toMatchObject({ status: "draft" });
     const [draft] = await puzzleRows(date);
-    const answer = (await batchRows(date)).find(({ combo_key }) => combo_key === keyFor(blueprint.correctKeys))!;
-    expect(draft.target_image_url).toBe(answer.image_url);
-    expect((await testDb.pool.query("select * from image_cache where puzzle_id = $1", [draft.id])).rowCount).toBe(220);
+    const completed = await batchRows(date);
+    expect(completed.map(({ combo_key, generation_id, start_body }) => ({
+      comboKey: combo_key, generationId: generation_id, startBody: start_body,
+    }))).toEqual(legacyItems);
+    const answer = completed.find(({ combo_key }) => combo_key === keyFor(blueprint.correctKeys))!;
+    expect(draft).toMatchObject({ target_image_url: answer.image_url, generation_seed: seed });
+    expect(draft.public_data).toEqual(recipe.publicData);
+    expect(draft.answer_recipe).toEqual(recipe.answerRecipe);
+    const { rows: cached } = await testDb.pool.query(
+      "select combo_key, image_url, provider_request_id from image_cache where puzzle_id = $1 order by combo_key", [draft.id],
+    );
+    expect(cached).toEqual(completed.map(({ combo_key, image_url, provider_request_id }) => ({
+      combo_key, image_url, provider_request_id,
+    })));
     await expect(autoPublishPuzzleAuthoring(testDb.db, date, now)).resolves.toMatchObject({ status: "published" });
+    expect(await jobFor(date)).toMatchObject({
+      status: "published", generation_id: answer.generation_id, generation_output: LEGACY_DAILY_IMAGE_OUTPUT,
+      blueprint, recipe, image_batch_submit_body: body, image_batch_submit_key: key, image_batch_provider_id: batch.batchId,
+    });
     expect(await getTodayPuzzle(testDb.db, "legacy-guess", new Date(midnight.getTime() - 1))).toEqual({ status: "unavailable" });
     const available = await getTodayPuzzle(testDb.db, "legacy-guess", midnight);
-    expect(available).toMatchObject({ status: "available", puzzle: { id: draft.id } });
+    expect(available).toMatchObject({
+      status: "available", puzzle: {
+        id: draft.id, targetImageUrl: answer.image_url,
+        ingredients: recipe.publicData.ingredientPool!.map(({ id }) => ({
+          id, iconUrl: recipe.publicData.ingredientIcons![id],
+        })),
+      },
+    });
+    expect(available).not.toHaveProperty("progress.recipe");
 
-    const ids = new Map(Object.entries(reserved.recipe.ingredientKeys).map(([id, key]) => [key, id]));
+    const ids = new Map(Object.entries(recipe.ingredientKeys!).map(([id, key]) => [key, id]));
     const response = await handleCookRequest(new Request("http://foodle.test/api/cook", {
       method: "POST", headers: { cookie: "foodle_session=legacy-guess", "content-type": "application/json" },
       body: JSON.stringify({ puzzleId: draft.id, submissionId: randomUUID(), selections: blueprint.correctKeys.map((key) => ({
@@ -3540,14 +3660,17 @@ describe("daily puzzle blueprint reservation", () => {
     }), testDb.db, midnight);
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toMatchObject({ success: true, imageUrl: answer.image_url });
-    expect(provider.starts).toHaveLength(starts);
+    expect(provider.starts).toHaveLength(before.starts);
+    expect(provider.projectCalls).toHaveLength(before.projects);
+    expect(requests).toHaveLength(before.openai);
+    expect(provider.batchStarts).toHaveLength(submissions + 1);
   });
 
   it("resumes a stored 256px individual submission with its bytes and idempotency key", async () => {
     const date = firstDate;
     const blueprint = chineseBlueprint(date);
     const midnight = new Date("2032-06-10T15:00:00Z");
-    blueprintResponse = () => completedRecipe(blueprint);
+    blueprintResponse = () => completedBlueprint(blueprint);
     await expect(reserve(date)).resolves.toMatchObject({ status: "reserved" });
     const seed = 123456;
     const legacyOutput = { width: 256, height: 256, advanced__steps: 8, advanced__cfg: 1 };
@@ -3828,7 +3951,7 @@ describe("daily puzzle blueprint reservation", () => {
   it("recovers from project and model configuration errors only before preparing the batch", async () => {
     const starts = provider.batchStarts.length;
     const individualStarts = provider.starts.length;
-    blueprintResponse = () => completedRecipe(chineseBlueprint(firstDate));
+    blueprintResponse = () => completedBlueprint(chineseBlueprint(firstDate));
     await expect(reserve(firstDate)).resolves.toMatchObject({ status: "reserved" });
     const incorrectProjects = ["", "unknown-project", "wrong-name"];
     for (const [index, project] of incorrectProjects.entries()) {
@@ -3864,7 +3987,7 @@ describe("daily puzzle blueprint reservation", () => {
   it("resumes a historic single-target blueprint job and plays from stored images", async () => {
     const date = firstDate;
     const blueprint = chineseBlueprint(date);
-    blueprintResponse = () => completedRecipe(blueprint);
+    blueprintResponse = () => completedRecipe({ ...blueprintResponsePayload(blueprint), sourceId: blueprint.sourceId });
     const openaiBefore = requests.length;
     const startsBefore = provider.starts.length;
     const catalogBefore = provider.catalogQueries.length;
@@ -3882,7 +4005,7 @@ describe("daily puzzle blueprint reservation", () => {
     await expect(response.json()).resolves.toEqual({ date, status: "pending" });
     const reserved = await jobFor(date);
     expect(reserved).toMatchObject({
-      blueprint, blueprint_version: DAILY_PUZZLE_BLUEPRINT_VERSION, combination_prompts: null, start_body: null,
+      blueprint: expectedReservedBlueprint(blueprint), blueprint_version: DAILY_PUZZLE_BLUEPRINT_VERSION, combination_prompts: null, start_body: null,
     });
     const { text, input } = JSON.parse(requests[openaiBefore].body);
     expect(text.format.name).toBe("daily_food_puzzle_blueprint");
@@ -3923,11 +4046,11 @@ describe("daily puzzle blueprint reservation", () => {
     await expect(advance(date)).resolves.toMatchObject({ status: "draft" });
     const [draft] = await puzzleRows(date);
     expect(draft).toMatchObject({
-      blueprint, blueprint_version: DAILY_PUZZLE_BLUEPRINT_VERSION, combination_prompt_version: null,
+      blueprint: expectedReservedBlueprint(blueprint), blueprint_version: DAILY_PUZZLE_BLUEPRINT_VERSION, combination_prompt_version: null,
       combination_prompts: null, target_image_url: imageUrlFor(target), generation_model_id: viggleModelId,
       generation_prompt: expectedTarget.dynamicParams.prompt, public_data: reserved.recipe.publicData,
     });
-    expect((await jobFor(date)).blueprint).toEqual(blueprint);
+    expect((await jobFor(date)).blueprint).toEqual(expectedReservedBlueprint(blueprint));
     expect(provider.starts).toHaveLength(startsBefore + 2);
     expect(provider.catalogQueries).toHaveLength(catalogBefore + 1);
 
@@ -3935,7 +4058,7 @@ describe("daily puzzle blueprint reservation", () => {
       ...blueprint, scenePromptEn: "A different overhead shot.",
     }]);
     await expect(autoPublishPuzzleAuthoring(testDb.db, date, now)).rejects.toThrow("draft_unavailable");
-    await testDb.pool.query("update daily_puzzles set blueprint = $2 where id = $1", [draft.id, blueprint]);
+    await testDb.pool.query("update daily_puzzles set blueprint = $2 where id = $1", [draft.id, expectedReservedBlueprint(blueprint)]);
     await expect(autoPublishPuzzleAuthoring(testDb.db, date, now)).resolves.toMatchObject({ status: "published" });
     expect(await checkReadinessAt(new Date("2032-06-10T13:00:00Z"))).toEqual([{
       event: "authoring_readiness", date, status: "published", ready: true,
@@ -4008,7 +4131,7 @@ describe("daily puzzle blueprint reservation", () => {
     const prior = requests.length;
     const providerCounts = [provider.catalogQueries.length, provider.starts.length, provider.polls.length];
     const blueprint = chineseBlueprint(firstDate);
-    blueprintResponse = () => completedRecipe(blueprint);
+    blueprintResponse = () => completedBlueprint(blueprint);
     let release!: () => void;
     openaiHold = new Promise<void>((resolve) => { release = resolve; });
     const first = reserve(firstDate);
@@ -4020,13 +4143,13 @@ describe("daily puzzle blueprint reservation", () => {
       await Promise.allSettled([first]);
     }
     const reserved = await first;
-    expect(reserved).toMatchObject({ date: firstDate, status: "reserved", blueprint });
+    expect(reserved).toMatchObject({ date: firstDate, status: "reserved", blueprint: expectedReservedBlueprint(blueprint) });
     expect(await reserve(firstDate)).toEqual(reserved);
     const { text, input } = JSON.parse(requests[prior].body);
     expect(text.format).toMatchObject({ name: "daily_food_puzzle_blueprint", strict: true });
     expect(JSON.parse(input).menuCandidates).toMatchObject([{ sourceId: "young-chow-fried-rice" }]);
     expect(await jobFor(firstDate)).toMatchObject({
-      blueprint, blueprint_version: DAILY_PUZZLE_BLUEPRINT_VERSION,
+      blueprint: expectedReservedBlueprint(blueprint), blueprint_version: DAILY_PUZZLE_BLUEPRINT_VERSION,
       recipe_source: { id: "young-chow-fried-rice", sourceUrl: "https://thewoksoflife.com/young-chow-fried-rice/" },
       recipe: { publicData: { ingredientIcons: expect.any(Object) } },
       combination_prompt_version: null, combination_prompts: null, start_body: null,
@@ -4044,29 +4167,51 @@ describe("daily puzzle blueprint reservation", () => {
     expect(requests).toHaveLength(prior + 1);
   });
 
-  it("rejects invalid output before reserving a menu and retries the date with its pinned generation settings", async () => {
+  it.each([
+    ["wrong answer count", (payload: ReturnType<typeof blueprintResponsePayload>) => { payload.answerIngredients.pop(); },
+      { stage: "schema", code: "too_small", fieldPath: ["answerIngredients"] }],
+    ["a duplicate key", (payload: ReturnType<typeof blueprintResponsePayload>) => {
+      payload.distractorIngredients[0] = payload.answerIngredients[0];
+    }, contentDiagnostic],
+    ["an unregistered key", (payload: ReturnType<typeof blueprintResponsePayload>) => {
+      payload.answerIngredients[0].canonicalKey = rawMarker;
+    }, schemaDiagnostic],
+    ["a blank description", (payload: ReturnType<typeof blueprintResponsePayload>) => { payload.scenePromptEn = "  "; },
+      { stage: "schema", code: "invalid_format", fieldPath: ["scenePromptEn"] }],
+    ["a NUL character", (payload: ReturnType<typeof blueprintResponsePayload>) => { payload.basePromptEn += "\u0000"; },
+      { stage: "schema", code: "invalid_format", fieldPath: ["basePromptEn"] }],
+    ["an unpaired surrogate", (payload: ReturnType<typeof blueprintResponsePayload>) => {
+      payload.answerIngredients[0].dishPromptEn += "\uD800";
+    }, { stage: "schema", code: "invalid_format", fieldPath: ["answerIngredients", 0, "dishPromptEn"] }],
+  ] as const)("rejects %s before reserving a menu and corrects it with the pinned settings", async (_case, mutate, diagnostic) => {
     const prior = requests.length;
     const blueprint = chineseBlueprint(firstDate);
-    const invalid = { ...blueprint, basePromptEn: blueprint.basePromptEn + " Scallions remain in every serving." };
+    const submitted = provider.batchStarts.length;
+    const invalid = blueprintResponsePayload(chineseBlueprint(firstDate));
+    mutate(invalid);
     blueprintResponse = () => completedRecipe(invalid);
     await expect(reserve(firstDate)).resolves.toEqual({ date: firstDate, status: "pending" });
     const rejected = await jobFor(firstDate);
     expect(rejected).toMatchObject({ blueprint: null, recipe_source: null, recipe: null, start_body: null, lease_token: null });
     expect(rejected.next_check_at.getTime()).toBeGreaterThan(Date.now());
+    expect(await batchRows()).toEqual([]);
+    expect(provider.batchStarts).toHaveLength(submitted);
     await reserve(firstDate);
     expect(requests).toHaveLength(prior + 1);
     await makeDue(firstDate);
-    blueprintResponse = () => completedRecipe(blueprint);
-    await expect(reserve(firstDate)).resolves.toMatchObject({ date: firstDate, status: "reserved", blueprint });
+    blueprintResponse = () => completedBlueprint(blueprint);
+    await expect(reserve(firstDate)).resolves.toMatchObject({
+      date: firstDate, status: "reserved", blueprint: expectedReservedBlueprint(blueprint),
+    });
     expect(await jobFor(firstDate)).toMatchObject({
       generation_id: rejected.generation_id, generation_seed: rejected.generation_seed,
       generation_output: rejected.generation_output, openai_model: rejected.openai_model,
     });
     const [initial, correction] = blueprintInputs(prior);
-    expect(correction).toEqual({ ...initial, correction: contentDiagnostic });
+    expect(correction).toEqual({ ...initial, correction: diagnostic });
     expect((await jobFor(firstDate)).blueprint_recovery).toEqual({
       current: null, attempt: 2, excludedMenuIds: [],
-      lastFailure: { menuId: menuA, attempt: 1, diagnostic: contentDiagnostic },
+      lastFailure: { menuId: menuA, attempt: 1, diagnostic },
     });
   });
 
@@ -4077,7 +4222,7 @@ describe("daily puzzle blueprint reservation", () => {
     const start = requests.length;
     const submitted = provider.batchStarts.length;
     await commitMenuSelection(testDb.db, date, 0, source, "direct", clock);
-    blueprintResponse = () => invalidContent(date);
+    blueprintResponse = () => duplicateKeyResponse(date);
     await runWorkerTick(true);
     await makeDue(date);
     await runWorkerTick(true);
@@ -4092,7 +4237,7 @@ describe("daily puzzle blueprint reservation", () => {
     expect(provider.batchStarts).toHaveLength(submitted);
 
     await runDailyPuzzleCommand(testDb.db, ["retry", date], now);
-    blueprintResponse = () => completedRecipe(chineseBlueprint(date));
+    blueprintResponse = () => completedBlueprint(chineseBlueprint(date));
     await runWorkerTick(true);
     expect(blueprintInputs(start)[2].menuCandidates.map(({ sourceId }) => sourceId)).toEqual([source.id]);
     expect(await jobFor(date)).toMatchObject({ status: "pending", menu_plan_revision: 1, recipe_source: source });
@@ -4106,7 +4251,7 @@ describe("daily puzzle blueprint reservation", () => {
     const date = firstDate;
     try {
       await seedRecoveryJob(date);
-      blueprintResponse = () => invalidContent(date);
+      blueprintResponse = () => duplicateKeyResponse(date);
       const response = await request(date);
       expect(response.status).toBe(202);
       expect(await response.json()).toEqual({ date, status: "pending" });
@@ -4119,7 +4264,7 @@ describe("daily puzzle blueprint reservation", () => {
       });
 
       await makeDue(date);
-      blueprintResponse = () => completedRecipe({ ...chineseBlueprint(date), sourceId: rawMarker, correctKeys: [answerMarker] });
+      blueprintResponse = () => unknownKeyResponse(date);
       await runWorkerTick();
       const lastFailure = { menuId: menuA, attempt: 2, diagnostic: schemaDiagnostic };
       expect(await jobFor(date)).toMatchObject({
@@ -4150,7 +4295,7 @@ describe("daily puzzle blueprint reservation", () => {
 
       await makeDue(date);
       const blueprint = pizzaBlueprint(date);
-      blueprintResponse = () => completedRecipe(blueprint);
+      blueprintResponse = () => completedBlueprint(blueprint);
       await advance(date);
       const inputs = blueprintInputs(prior);
       expect(inputs.map(({ menuCandidates, correction }) => ({
@@ -4162,7 +4307,7 @@ describe("daily puzzle blueprint reservation", () => {
         { menus: [menuB], correction: decodeDiagnostic },
       ]);
       expect(await jobFor(date)).toMatchObject({
-        blueprint, blueprint_saved_at: expect.any(Date), recipe_source: { id: menuB },
+        blueprint: expectedReservedBlueprint(blueprint), blueprint_saved_at: expect.any(Date), recipe_source: { id: menuB },
         blueprint_recovery: { current: null, attempt: 4, excludedMenuIds: [menuA] },
         image_batch_submit_body: null,
       });
@@ -4187,7 +4332,7 @@ describe("daily puzzle blueprint reservation", () => {
     const resumed = createDatabase(isolatedDatabaseUrl(databaseName));
     try {
       await seedRecoveryJob(date);
-      blueprintResponse = () => invalidContent(date);
+      blueprintResponse = () => duplicateKeyResponse(date);
       await advance(date);
       const before = await jobFor(date);
       await makeDue(date);
@@ -4216,7 +4361,7 @@ describe("daily puzzle blueprint reservation", () => {
       await makeDue(date);
       openaiStatus = 200;
       const blueprint = chineseBlueprint(date);
-      blueprintResponse = () => completedRecipe(blueprint);
+      blueprintResponse = () => completedBlueprint(blueprint);
       await advance(date, resumed.db);
       const [first, retry] = requests.slice(prior);
       const resumedCorrection = requests.at(-1)!;
@@ -4224,7 +4369,7 @@ describe("daily puzzle blueprint reservation", () => {
       expect(failure === "timeout" ? timedOutBody : retry.body).toBe(resumedCorrection.body);
       expect(blueprintInputs(prior).at(-1)?.correction).toEqual(contentDiagnostic);
       expect(await jobFor(date)).toMatchObject({
-        blueprint, blueprint_recovery: { ...before.blueprint_recovery, current: null },
+        blueprint: expectedReservedBlueprint(blueprint), blueprint_recovery: { ...before.blueprint_recovery, current: null },
       });
       expect(await batchRows(date)).toEqual([]);
       expect(provider.batchStarts).toHaveLength(starts);
@@ -4243,7 +4388,7 @@ describe("daily puzzle blueprint reservation", () => {
     const restarted = createDatabase(isolatedDatabaseUrl(databaseName));
     try {
       await seedRecoveryJob(date);
-      blueprintResponse = () => invalidContent(date);
+      blueprintResponse = () => duplicateKeyResponse(date);
       await advance(date);
       await makeDue(date);
       let release!: () => void;
@@ -4259,7 +4404,7 @@ describe("daily puzzle blueprint reservation", () => {
 
         await makeDue(date, true);
         openaiHold = undefined;
-        blueprintResponse = () => completedRecipe({ ...chineseBlueprint(date), sourceId: rawMarker });
+        blueprintResponse = () => unknownKeyResponse(date);
         await advance(date, restarted.db);
       } finally {
         release();
@@ -4288,7 +4433,7 @@ describe("daily puzzle blueprint reservation", () => {
     const date = firstDate;
     const prior = requests.length;
     const starts = provider.batchStarts.length;
-    blueprintResponse = () => invalidContent(date);
+    blueprintResponse = () => duplicateKeyResponse(date);
     await reserve(date);
     await makeDue(date);
     await reserve(date);
@@ -4310,40 +4455,75 @@ describe("daily puzzle blueprint reservation", () => {
     if (reason === "deadline") {
       await runDailyPuzzleCommand(testDb.db, ["retry", date], now);
       expect((await jobFor(date)).blueprint_recovery).toEqual({ ...exhausted, excludedMenuIds: [] });
-      blueprintResponse = () => completedRecipe(chineseBlueprint(date));
+      blueprintResponse = () => completedBlueprint(chineseBlueprint(date));
       await expect(reserve(date)).resolves.toMatchObject({ date, status: "reserved" });
       expect(blueprintInputs(prior)[2]).not.toHaveProperty("correction");
       expect((await jobFor(date)).blueprint_recovery).toMatchObject({ attempt: 3, lastFailure: exhausted.lastFailure });
     }
   });
 
-  it("resumes the pending correction when an operator reopens a deadline failure", async () => {
+  it.each([
+    { label: "a current diagnostic", diagnostic: contentDiagnostic, forwarded: true },
+    { label: "an obsolete prose diagnostic", diagnostic: {
+      stage: "content", code: "food_in_scene", fieldPath: ["scenePromptEn"],
+    }, forwarded: false },
+    { label: "an old ingredients index", diagnostic: {
+      stage: "content", code: "duplicate_ingredient", fieldPath: ["ingredients", 3, "canonicalKey"],
+    }, forwarded: false },
+  ])("resumes the pinned correction with $label only after an operator reopens a deadline failure", async ({
+    diagnostic, forwarded,
+  }) => {
     const date = firstDate;
     const prior = requests.length;
-    blueprintResponse = () => invalidContent(date);
-    await reserve(date);
-    const pendingCorrection = (await jobFor(date)).blueprint_recovery;
-    await testDb.pool.query("update daily_puzzle_authoring set deadline_at = now() where puzzle_date = $1", [date]);
-    await expect(reserve(date)).resolves.toEqual({ date, status: "failed", reason: "deadline" });
-    expect(requests).toHaveLength(prior + 1);
-    await runDailyPuzzleCommand(testDb.db, ["retry", date], now);
-    expect((await jobFor(date)).blueprint_recovery).toEqual(pendingCorrection);
+    const starts = provider.batchStarts.length;
+    const source = catalogMenu(menuA)!;
+    const pendingCorrection = {
+      current: { menuId: menuA, phase: "correction" }, attempt: 2, excludedMenuIds: [],
+      lastFailure: { menuId: menuA, attempt: 1, diagnostic },
+    };
+    await commitMenuSelection(testDb.db, date, 0, source, "direct", () => now);
+    await seedRecoveryJob(date);
+    await testDb.pool.query(`
+      update daily_puzzle_authoring
+      set menu_plan_revision = 1, blueprint_recovery = $2, deadline_at = now()
+      where puzzle_date = $1
+    `, [date, pendingCorrection]);
+    const blueprint = { ...chineseBlueprint(date), scenePromptEn: "Soft window light against a rice-paper backdrop." };
+    blueprintResponse = () => completedBlueprint(blueprint);
 
-    blueprintResponse = () => completedRecipe(chineseBlueprint(date));
-    await expect(reserve(date)).resolves.toMatchObject({ status: "reserved" });
-    expect(blueprintInputs(prior)[1].correction).toEqual(contentDiagnostic);
+    await expect(advance(date)).resolves.toEqual({ date, status: "failed", reason: "deadline" });
+    const failed = await jobFor(date);
+    expect(failed).toMatchObject({ status: "failed", blueprint: null, blueprint_recovery: pendingCorrection });
+    await runWorkerTick(true);
+    expect(await jobFor(date)).toEqual(failed);
+    expect(requests).toHaveLength(prior);
+
+    await expect(runDailyPuzzleCommand(testDb.db, ["retry", date], now)).resolves.toEqual({ date, status: "pending" });
+    expect((await jobFor(date)).blueprint_recovery).toEqual(pendingCorrection);
+    await runWorkerTick(true);
+
+    const inputs = blueprintInputs(prior);
+    expect(inputs).toHaveLength(1);
+    expect(inputs[0].menuCandidates.map(({ sourceId }) => sourceId)).toEqual([source.id]);
+    if (forwarded) expect(inputs[0].correction).toEqual(diagnostic);
+    else expect(inputs[0]).not.toHaveProperty("correction");
+    expect(await jobFor(date)).toMatchObject({
+      status: "pending", failure: null, menu_plan_revision: 1, recipe_source: source,
+      blueprint: expectedReservedBlueprint(blueprint), generation_id: failed.generation_id,
+    });
     expect((await jobFor(date)).blueprint_recovery).toEqual({ ...pendingCorrection, current: null });
+    expect(provider.batchStarts).toHaveLength(starts);
   });
 
   it("selects another menu when a neighboring date reserves the pending correction menu", async () => {
     const prior = requests.length;
     await seedRecoveryJob();
-    blueprintResponse = () => invalidContent(firstDate);
+    blueprintResponse = () => duplicateKeyResponse(firstDate);
     await advance(firstDate);
-    blueprintResponse = (date) => completedRecipe(chineseBlueprint(date));
+    blueprintResponse = (date) => completedBlueprint(chineseBlueprint(date));
     await expect(reserve(secondDate)).resolves.toMatchObject({ status: "reserved" });
     await makeDue(firstDate);
-    blueprintResponse = () => completedRecipe(pizzaBlueprint(firstDate));
+    blueprintResponse = () => completedBlueprint(pizzaBlueprint(firstDate));
     await advance(firstDate);
 
     expect(blueprintInputs(prior).map(({ menuCandidates, correction }) => ({
@@ -4368,28 +4548,28 @@ describe("daily puzzle blueprint reservation", () => {
     const replacement = { ...old, scenePromptEn: "An overhead shot in soft light, on a ceramic plate." };
     let release!: () => void;
     openaiHold = new Promise<void>((resolve) => { release = resolve; });
-    blueprintResponse = () => completedRecipe(old);
+    blueprintResponse = () => completedBlueprint(old);
     const stale = reserve(firstDate);
     let winner;
     try {
       await vi.waitFor(() => expect(requests).toHaveLength(prior + 1));
       await makeDue(firstDate, true);
       openaiHold = undefined;
-      blueprintResponse = () => completedRecipe(replacement);
+      blueprintResponse = () => completedBlueprint(replacement);
       winner = await reserve(firstDate);
-      expect(winner).toMatchObject({ status: "reserved", blueprint: replacement });
+      expect(winner).toMatchObject({ status: "reserved", blueprint: expectedReservedBlueprint(replacement) });
     } finally {
       release();
       await Promise.allSettled([stale]);
     }
     expect(await stale).toEqual(winner);
-    expect(await jobFor(firstDate)).toMatchObject({ blueprint: replacement, lease_token: null });
+    expect(await jobFor(firstDate)).toMatchObject({ blueprint: expectedReservedBlueprint(replacement), lease_token: null });
     expect(requests).toHaveLength(prior + 2);
   });
 
   it("atomically rechecks availability when neighboring dates select the same menu concurrently", async () => {
     const prior = requests.length;
-    blueprintResponse = (date) => completedRecipe(chineseBlueprint(date));
+    blueprintResponse = (date) => completedBlueprint(chineseBlueprint(date));
     let release!: () => void;
     openaiHold = new Promise<void>((resolve) => { release = resolve; });
     const contenders = [reserve(firstDate), reserve(secondDate)];
@@ -4403,7 +4583,7 @@ describe("daily puzzle blueprint reservation", () => {
     expect(results.map(({ status }) => status).sort()).toEqual(["failed", "reserved"]);
     const won = results.find(({ status }) => status === "reserved")!;
     const lost = results.find(({ status }) => status === "failed")!;
-    expect(await jobFor(won.date)).toMatchObject({ blueprint: chineseBlueprint(won.date), lease_token: null });
+    expect(await jobFor(won.date)).toMatchObject({ blueprint: expectedReservedBlueprint(chineseBlueprint(won.date)), lease_token: null });
     expect(await jobFor(lost.date)).toMatchObject({
       failure: "menu_unavailable", blueprint: null, recipe_source: null, recipe: null, lease_token: null,
     });
@@ -4417,7 +4597,7 @@ describe("daily puzzle blueprint reservation", () => {
     const legacy = { ...authoredSource, id: "different-legacy-source-id", menuName: alias, aliases: [] };
     sourceCatalog[0] = legacy;
     openaiResponse = completedRecipe({ ...authoredPayload, menuName: alias });
-    blueprintResponse = () => completedRecipe(chineseBlueprint(firstDate));
+    blueprintResponse = () => completedBlueprint(chineseBlueprint(firstDate));
     await reserveLegacyJob(secondDate);
     let release!: () => void;
     openaiHold = new Promise<void>((resolve) => { release = resolve; });

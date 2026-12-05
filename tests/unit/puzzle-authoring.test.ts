@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { CookSelection } from "@/entities/puzzle/model/contracts";
 import { blueprintRecipeSources } from "@/server/authoring/blueprint-recipe-sources";
 import {
-  buildBlueprintRecipe, diagnoseDailyPuzzleBlueprint, validateDailyPuzzleBlueprint, type DailyBlueprintDiagnostic,
+  buildBlueprintRecipe, diagnoseDailyBlueprintResponse, diagnoseDailyPuzzleBlueprint, validateDailyPuzzleBlueprint,
+  type DailyBlueprintDiagnostic,
 } from "@/server/authoring/daily-puzzle-blueprint";
 import { assembleBlueprintPrompt } from "@/server/generation/blueprint-prompt";
 import { ingredientIconKey } from "@/server/authoring/ingredient-icon-key";
@@ -23,6 +24,7 @@ import {
   authoredAnswerPrompt,
   authoredPayload,
   authoredSource,
+  blueprintResponsePayload,
   canonicalKimchiPayload,
   chineseBlueprint,
   completedRecipe,
@@ -486,7 +488,6 @@ describe("authored daily puzzle", () => {
 describe("daily puzzle blueprint", () => {
   const date = "2032-06-11";
   const source = blueprintRecipeSources.find(({ id }) => id === "young-chow-fried-rice")!;
-  const otherSource = blueprintRecipeSources.find(({ id }) => id === "kitsune-udon")!;
   const privateMarker = "private-provider-output";
 
   function messageResponse(...parts: unknown[]) {
@@ -515,10 +516,11 @@ describe("daily puzzle blueprint", () => {
     try {
       const blueprint = chineseBlueprint(date);
       const request = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
-        Response.json(completedRecipe(blueprint)));
+        Response.json(completedRecipe({ ...blueprintResponsePayload(blueprint), sourceId: source.id })));
       const client = new OpenAIRecipeClient(request);
+      const [shrimp, scallion, carrot, lettuce, ...remaining] = blueprint.ingredients;
       await expect(client.createDailyBlueprint("test-model", date, blueprintRecipeSources, AbortSignal.timeout(5000)))
-        .resolves.toEqual(blueprint);
+        .resolves.toEqual({ ...blueprint, ingredients: [shrimp, scallion, lettuce, carrot, ...remaining] });
       expect(request).toHaveBeenCalledOnce();
       const [, init] = request.mock.calls[0];
       const body = JSON.parse(String(init?.body));
@@ -537,15 +539,16 @@ describe("daily puzzle blueprint", () => {
       expect(body.text.format).toMatchObject({ name: "daily_food_puzzle_blueprint", strict: true });
       expect(schema).toMatchObject({
         additionalProperties: false,
-        required: ["puzzleDate", "sourceId", "dishNameKo", "basePromptEn", "baseIngredientKeys",
-          "scenePromptEn", "correctKeys", "ingredients"],
+        required: ["basePromptEn", "scenePromptEn", "answerIngredients", "distractorIngredients", "sourceId"],
         properties: {
-          puzzleDate: { enum: [date] },
           sourceId: { enum: blueprintRecipeSources.map(({ id }) => id) },
-          baseIngredientKeys: { items: { enum: keys } },
-          correctKeys: { minItems: 3, maxItems: 3, items: { enum: keys } },
-          ingredients: { minItems: 12, maxItems: 12, items: {
-            additionalProperties: false, properties: { canonicalKey: { enum: keys } },
+          answerIngredients: { minItems: 3, maxItems: 3, items: {
+            additionalProperties: false, required: ["canonicalKey", "dishPromptEn"],
+            properties: { canonicalKey: { enum: keys }, dishPromptEn: { type: "string" } },
+          } },
+          distractorIngredients: { minItems: 9, maxItems: 9, items: {
+            additionalProperties: false, required: ["canonicalKey", "dishPromptEn"],
+            properties: { canonicalKey: { enum: keys }, dishPromptEn: { type: "string" } },
           } },
         },
       });
@@ -569,20 +572,19 @@ describe("daily puzzle blueprint", () => {
     ["malformed output JSON", () => Response.json(messageResponse({ type: "output_text", text: privateMarker })),
       { stage: "decode", code: "output_json" }],
     ["invalid schema value", () => {
-      const blueprint = chineseBlueprint(date);
-      blueprint.ingredients[2].canonicalKey = privateMarker;
-      return Response.json(completedRecipe(blueprint));
-    }, { stage: "schema", code: "invalid_value", fieldPath: ["ingredients", 2, "canonicalKey"] }],
+      const payload = blueprintResponsePayload(chineseBlueprint(date));
+      payload.answerIngredients[2].canonicalKey = privateMarker;
+      return Response.json(completedRecipe(payload));
+    }, { stage: "schema", code: "invalid_value", fieldPath: ["answerIngredients", 2, "canonicalKey"] }],
     ["unexpected property", () => {
-      const blueprint = chineseBlueprint(date);
-      Object.assign(blueprint.ingredients[2], { [privateMarker]: "private" });
-      return Response.json(completedRecipe(blueprint));
-    }, { stage: "schema", code: "unrecognized_keys", fieldPath: ["ingredients", 2] }],
-    ["bad content", () => {
-      const blueprint = chineseBlueprint(date);
-      blueprint.ingredients[0].dishPromptEn += ` On a small plate. ${privateMarker}`;
-      return Response.json(completedRecipe(blueprint));
-    }, { stage: "content", code: "scene_in_food_prompt", fieldPath: ["ingredients", 0, "dishPromptEn"] }],
+      const payload = blueprintResponsePayload(chineseBlueprint(date));
+      Object.assign(payload.distractorIngredients[2], { [privateMarker]: "private" });
+      return Response.json(completedRecipe(payload));
+    }, { stage: "schema", code: "unrecognized_keys", fieldPath: ["distractorIngredients", 2] }],
+    ["unknown menu in a fixed response", () => {
+      const payload = blueprintResponsePayload(chineseBlueprint(date));
+      return Response.json(completedRecipe({ ...payload, sourceId: privateMarker }));
+    }, { stage: "schema", code: "unrecognized_keys" }],
   ])("returns a safe retryable blueprint diagnostic for %s", async (_case, response, diagnostic) => {
     vi.stubEnv("OPENAI_API_KEY", "unit-test-only");
     try {
@@ -628,18 +630,19 @@ describe("daily puzzle blueprint", () => {
     ["unreadable draft", () => Response.json(messageResponse({ type: "output_text", text: privateMarker })),
       { stage: "decode", code: "output_json" }],
     ["invalid ingredient description", () => {
-      const invalid = chineseBlueprint(date);
-      invalid.ingredients[0].dishPromptEn = `Tender pieces near the center. ${privateMarker}`;
-      return Response.json(completedRecipe(invalid));
-    }, { stage: "content", code: "ingredient_not_named", fieldPath: ["ingredients", 0, "dishPromptEn"] }],
+      const payload = blueprintResponsePayload(chineseBlueprint(date));
+      payload.answerIngredients[0].dishPromptEn = "  ";
+      return Response.json(completedRecipe(payload));
+    }, { stage: "schema", code: "invalid_format", fieldPath: ["answerIngredients", 0, "dishPromptEn"] }],
   ])("requests a complete replacement for the same menu after an %s", async (_case, response, diagnostic) => {
     vi.stubEnv("OPENAI_API_KEY", "unit-test-only");
     try {
       const blueprint = chineseBlueprint(date);
+      const payload = blueprintResponsePayload(blueprint);
       const request = vi.fn<typeof fetch>()
         .mockImplementationOnce(async () => response())
-        .mockImplementationOnce(async () => Response.json(completedRecipe({ ...blueprint, sourceId: otherSource.id })))
-        .mockImplementationOnce(async () => Response.json(completedRecipe(blueprint)));
+        .mockImplementationOnce(async () => Response.json(completedRecipe({ ...payload, sourceId: privateMarker })))
+        .mockImplementationOnce(async () => Response.json(completedRecipe(payload)));
       const client = new OpenAIRecipeClient(request);
       const signal = AbortSignal.timeout(5000);
       const error = await client.createDailyBlueprint("test-model", date, [source], signal)
@@ -648,9 +651,11 @@ describe("daily puzzle blueprint", () => {
       expect(error.diagnostic).toEqual(diagnostic);
       const correction = { ...error.diagnostic, rawOutput: privateMarker };
       await expect(client.correctDailyBlueprint("test-model", date, source, correction, signal)).rejects.toMatchObject({
-        diagnostic: { stage: "schema", code: "invalid_value", fieldPath: ["sourceId"] },
+        diagnostic: { stage: "schema", code: "unrecognized_keys" },
       });
-      await expect(client.correctDailyBlueprint("test-model", date, source, correction, signal)).resolves.toEqual(blueprint);
+      await expect(client.correctDailyBlueprint("test-model", date, source, correction, signal)).resolves.toEqual({
+        ...blueprint, ingredients: [...payload.answerIngredients, ...payload.distractorIngredients],
+      });
       expect(request).toHaveBeenCalledTimes(3);
       const initial = JSON.parse(String(request.mock.calls[0][1]?.body));
       const body = JSON.parse(String(request.mock.calls[1][1]?.body));
@@ -662,7 +667,9 @@ describe("daily puzzle blueprint", () => {
       }]);
       expect(JSON.parse(body.input)).toEqual({ ...originalInput, correction: diagnostic });
       expect(body.text.format).toEqual(initial.text.format);
-      expect(body.text.format.schema.properties.sourceId).toEqual({ type: "string", enum: [source.id] });
+      expect(body.text.format.schema.required).toEqual([
+        "basePromptEn", "scenePromptEn", "answerIngredients", "distractorIngredients",
+      ]);
       expect(body.instructions).toContain(initial.instructions);
       expect(body.instructions).toContain("The single supplied menu is fixed");
       expect(JSON.stringify(body)).not.toContain(privateMarker);
@@ -693,32 +700,8 @@ describe("daily puzzle blueprint", () => {
       { stage: "content", code: "menu_name_mismatch", fieldPath: ["dishNameKo"] }],
     ["base includes a declared choice", (b) => { b.baseIngredientKeys = ["green_onion"]; b.basePromptEn += " Scallion rings."; },
       { stage: "content", code: "base_key_is_candidate", fieldPath: ["baseIngredientKeys", 0] }],
-    ["base hides a choice under an alias", (b) => { b.basePromptEn += " Spring onions are mixed in."; },
-      { stage: "content", code: "candidate_in_base", fieldPath: ["basePromptEn"] }],
-    ["base includes an unselected courgette", (b) => { b.basePromptEn += " Cooked courgettes sit in the middle."; },
-      { stage: "content", code: "candidate_in_base", fieldPath: ["basePromptEn"] }],
-    ["other ingredient describes unselected courgette", (b) => { b.ingredients[0].dishPromptEn += " Courgettes sit alongside."; },
-      { stage: "content", code: "other_ingredient_in_prompt", fieldPath: ["ingredients", 0, "dishPromptEn"] }],
-    ["base omits a catalog key named with an alias", (b) => { b.basePromptEn += " A little butter coats the grains."; },
-      { stage: "content", code: "base_keys_mismatch", fieldPath: ["baseIngredientKeys"] }],
-    ["base lists a key absent from its text", (b) => { b.baseIngredientKeys = ["butter_pat"]; },
-      { stage: "content", code: "base_keys_mismatch", fieldPath: ["baseIngredientKeys", 0] }],
-    ["duplicate base key", (b) => { b.baseIngredientKeys = ["butter_pat", "butter_pat"]; b.basePromptEn += " A sheen of butter."; },
+    ["duplicate base key", (b) => { b.baseIngredientKeys = ["butter_pat", "butter_pat"]; },
       { stage: "content", code: "duplicate_base_key", fieldPath: ["baseIngredientKeys", 1] }],
-    ["wrong egg state", (b) => { b.ingredients[8].dishPromptEn = "A halved hard-boiled egg along the side."; },
-      { stage: "content", code: "other_ingredient_in_prompt", fieldPath: ["ingredients", 8, "dishPromptEn"] }],
-    ["wrong shrimp state", (b) => { b.ingredients[0].dishPromptEn = "Battered shrimp sit over the grains."; },
-      { stage: "content", code: "other_ingredient_in_prompt", fieldPath: ["ingredients", 0, "dishPromptEn"] }],
-    ["other candidate in a description", (b) => { b.ingredients[0].dishPromptEn += " Green onion rounds sit alongside."; },
-      { stage: "content", code: "other_ingredient_in_prompt", fieldPath: ["ingredients", 0, "dishPromptEn"] }],
-    ["other catalog ingredient outside the candidate set", (b) => { b.ingredients[0].dishPromptEn += " Topped with basil."; },
-      { stage: "content", code: "other_ingredient_in_prompt", fieldPath: ["ingredients", 0, "dishPromptEn"] }],
-    ["dishware in a candidate", (b) => { b.ingredients[0].dishPromptEn += " On a small plate."; },
-      { stage: "content", code: "scene_in_food_prompt", fieldPath: ["ingredients", 0, "dishPromptEn"] }],
-    ["base contains camera direction", (b) => { b.basePromptEn += " Use an overhead shot."; },
-      { stage: "content", code: "scene_in_food_prompt", fieldPath: ["basePromptEn"] }],
-    ["scene contains a food ingredient", (b) => { b.scenePromptEn += " Scatter a few scallions."; },
-      { stage: "content", code: "food_in_scene", fieldPath: ["scenePromptEn"] }],
   ])("rejects %s with a rule and field path", (_case, mutate, diagnostic) => {
     const blueprint = chineseBlueprint(date);
     mutate(blueprint);
@@ -726,9 +709,44 @@ describe("daily puzzle blueprint", () => {
     expect(validateDailyPuzzleBlueprint(blueprint, date, [source])).toBeUndefined();
   });
 
-  it("accepts ordinary sentences and a declared catalog base ingredient by synonym", () => {
+  it.each<[
+    string, (payload: ReturnType<typeof blueprintResponsePayload>) => void, DailyBlueprintDiagnostic,
+  ]>([
+    ["too few answers", (payload) => { payload.answerIngredients.pop(); },
+      { stage: "schema", code: "too_small", fieldPath: ["answerIngredients"] }],
+    ["too many distractors", (payload) => { payload.distractorIngredients.push(payload.distractorIngredients[0]); },
+      { stage: "schema", code: "too_big", fieldPath: ["distractorIngredients"] }],
+    ["duplicate answers", (payload) => { payload.answerIngredients[1] = payload.answerIngredients[0]; },
+      { stage: "content", code: "duplicate_ingredient", fieldPath: ["answerIngredients", 1, "canonicalKey"] }],
+    ["duplicate distractors", (payload) => { payload.distractorIngredients[1] = payload.distractorIngredients[0]; },
+      { stage: "content", code: "duplicate_ingredient", fieldPath: ["distractorIngredients", 1, "canonicalKey"] }],
+    ["a key shared by both arrays", (payload) => { payload.distractorIngredients[0] = payload.answerIngredients[2]; },
+      { stage: "content", code: "duplicate_ingredient", fieldPath: ["distractorIngredients", 0, "canonicalKey"] }],
+    ["a registered answer outside the recipe evidence", (payload) => { payload.answerIngredients[0].canonicalKey = "pork_cutlet"; },
+      { stage: "content", code: "correct_key_not_grounded", fieldPath: ["answerIngredients", 0, "canonicalKey"] }],
+    ["an empty common description", (payload) => { payload.basePromptEn = ""; },
+      { stage: "schema", code: "too_small", fieldPath: ["basePromptEn"] }],
+    ["an overlong description", (payload) => { payload.scenePromptEn = "a".repeat(401); },
+      { stage: "schema", code: "too_big", fieldPath: ["scenePromptEn"] }],
+    ["a NUL character", (payload) => { payload.basePromptEn += "\u0000"; },
+      { stage: "schema", code: "invalid_format", fieldPath: ["basePromptEn"] }],
+    ["an unpaired surrogate", (payload) => { payload.distractorIngredients[0].dishPromptEn += "\uD800"; },
+      { stage: "schema", code: "invalid_format", fieldPath: ["distractorIngredients", 0, "dishPromptEn"] }],
+  ])("rejects %s in a provider response", (_case, mutate, diagnostic) => {
+    const payload = blueprintResponsePayload(chineseBlueprint(date));
+    mutate(payload);
+    expect(diagnoseDailyBlueprintResponse(payload, date, [source])).toEqual({ success: false, diagnostic });
+  });
+
+  it("accepts ordinary prose and preserves descriptions in both blueprint contracts", () => {
     const blueprint = chineseBlueprint(date);
-    blueprint.basePromptEn += " A little butter coats the grains.";
+    blueprint.basePromptEn = "  Japanese rice bowl with sautéed aromatics.  ";
+    blueprint.scenePromptEn = "A rice-paper backdrop.";
+    blueprint.ingredients[0].dishPromptEn = "Tender curls dot the surface. 🦐";
+    const payload = blueprintResponsePayload(blueprint);
+    expect(diagnoseDailyBlueprintResponse(payload, date, [source])).toEqual({
+      success: true, blueprint: { ...blueprint, ingredients: [...payload.answerIngredients, ...payload.distractorIngredients] },
+    });
     blueprint.baseIngredientKeys = ["butter_pat"];
     expect(validateDailyPuzzleBlueprint(blueprint, date, [source])).toEqual(blueprint);
   });

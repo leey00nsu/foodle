@@ -86,19 +86,26 @@ Status 값은 OPEN | RESOLVED | DELEGATED | DEFERRED입니다. OPEN은 Spec 결�
 
 ---
 
+## 명세 작성 전 독립 검토
+
+- 사용자가 As-Is / To-Be 보고서와 명세를 확인하는 단계에서 `A`로 승인했다.
+- **LLM 응답 검토** — `ctx_9136b2343173`. 후보와 정답을 따로 받는 현재 모델은 정답 소속 검사가 필요하다. 정답·오답 배열에 모두 공식 키와 묘사를 두고 전체 유일성을 확인하면 이 문제를 응답 구조로 해결한다. 문장 필터는 LLM 작성 규칙으로 옮긴다. 공식 영문명을 서버가 붙이는 대안은 LLM에 이름 없는 수식구를 받는 별도 계약이 필요하므로 현재의 완성된 재료 묘사를 사용한다. 근거는 `src/server/authoring/daily-puzzle-blueprint.ts`, `src/server/authoring/openai-recipe.ts`의 응답과 조립 경로다.
+- **저장 및 운영 검토** — `ctx_38995bd6a3b4`. 기존 형식으로 한 번 변환하면 옵션 ID, 이미지 해시와 배치 본문을 유지할 수 있다. 관리자 편집과 워커의 저장 검증에서 폐기한 문장 규칙을 다시 적용하지 않아야 한다. 최종 실패 작업은 배포로 다시 열리지 않으므로 기존 재개 절차와 진행 중 교정을 함께 검증한다. 근거는 `src/server/authoring/authoring-service.ts`, `src/server/authoring/daily-combination-images.ts`, `src/server/authoring/puzzle-review.ts`다.
+- [변경 전후 비교](artifacts/change-report.html)
+
 ## D001: blueprint-structural-validation 결정 (2026-12-05)
 
-- **Context**: 문제 상황 또는 배경
-- **Constraints**: 제약 조건 (시간/기술/운영/호환성)
-- **Options**: 고려한 대안들
-- **Decision**: 최종 선택
-- **Rationale**: 선택 이유
+- **Context**: 가츠동이 구조와 별개인 촬영 용어 검사에서 두 번째 검증에 실패했다.
+- **Constraints**: 카탈로그 120종, 정답 3개와 오답 9개, 공개 선택지·채점, 진행 중 220장과 관리자 재개를 보존한다.
+- **Options**: 기존 후보와 정답 키 구조의 문장 검사만 완화하거나, 신규 LLM 응답만 정답·오답으로 나누거나, 저장 설계도부터 새 버전으로 전환한다.
+- **Decision**: 신규 LLM 응답에 정답·오답 배열을 두고 구조 검증 후 기존 저장 형식에 맞춘다. 음식 품질과 자연어 묘사는 LLM 지시로 정의한다.
+- **Rationale**: 정답이 후보에서 빠질 수 없는 응답으로 바뀐다. 저장된 해시와 배치 본문을 재사용하면 진행 중인 배치의 재접수 및 기존 플레이 데이터 교체를 피할 수 있다.
 - **Trace**:
-  - **DOING 시작 시점**: 초기 판단/가설
-  - **DONE 전 확정 시점**: 선택 근거 최종화
-  - **머지 후 확인**: 실제 결과/영향
+  - **DOING 시작 시점**: 구형 응답 스키마와 저장 검증을 추적했다. 복수 메뉴를 지원하는 기존 경로는 허용된 `sourceId`를 받고, 메뉴가 하나인 경로는 서버 문맥으로 채운다.
+  - **DONE 전 확정 시점**: 신규 응답은 이전 문장 오탐을 허용했다. 기존 관리자 변경과 구형 요청 재개에서 저장 본문, 옵션 ID, 정답 이미지와 KST 공개를 회귀 테스트로 확인했다.
+  - **머지 후 확인**: 승인 후 병합 검증에서 기록한다.
 - **Evidence**:
-  - **Commit**: 커밋 해시 또는 링크
-  - **PR**: PR 링크
-  - **Test/Log**: 테스트 결과/로그/스크린샷 경로
-- **Consequences**: 결과 및 영향 (선택사항)
+  - **Commit**: `8035e9e`의 공급자 계약 전환과 문장 차단 제거.
+  - **리뷰 보완**: `6a82d11`에서 PostgreSQL에 저장할 수 없는 문자열만 입력 단계에서 거부하고 운영 문서의 편성 중복 확인 시점을 바로잡았다. [구현 독립 검토](artifacts/feature-review.json)
+  - **Test/Log**: [태스크 및 검증 기록](tasks.md) · [변경 전후 비교와 가츠동 재현](artifacts/change-report.html)
+- **Consequences**: 구버전 작성기는 새로 허용된 문장을 거부할 수 있다. 운영에서 구버전으로 돌아갈 때 새 규칙으로 저장한 날짜의 출제·검수 쓰기를 보류한다. [계획 독립 검토](artifacts/plan-review.json)
