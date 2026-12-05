@@ -16,7 +16,7 @@ import {
 import { OpenAIRecipeClient } from "@/server/authoring/openai-recipe";
 import { createDatabase } from "@/server/db/client";
 import { LEGACY_DAILY_IMAGE_OUTPUT } from "@/server/generation/image-profile";
-import { addCalendarDays } from "@/shared/lib/menu-calendar";
+import { addCalendarDays } from "@/shared/lib/calendar-date";
 import { completedRecipe } from "../fixtures/authored-puzzle";
 
 const adminUrl = process.env.FOODLE_INTEGRATION_ADMIN_URL ??

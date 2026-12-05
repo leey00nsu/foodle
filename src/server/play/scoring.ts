@@ -2,7 +2,7 @@ import type {
   CookSelection,
   RecipeAnswer,
   SlotResult,
-} from "@/entities/puzzle";
+} from "@/entities/puzzle/model/contracts";
 
 export function scoreSelections(
   selections: CookSelection[],
@@ -14,8 +14,4 @@ export function scoreSelections(
     ...selection,
     correct: answers.get(selection.slotId) === selection.optionId,
   }));
-}
-
-export function starsForSuccess(attemptNumber: number): number {
-  return 4 - attemptNumber;
 }

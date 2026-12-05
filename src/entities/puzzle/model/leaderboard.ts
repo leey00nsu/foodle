@@ -1,5 +1,6 @@
 export const DAILY_LEADERBOARD_LIMIT = 20;
 export const LEADERBOARD_NICKNAME_LIMIT = 20;
+export const LEADERBOARD_PERCENT_DECIMAL_PLACES = 1;
 
 export type DailyPlayStats = {
   completed: number;

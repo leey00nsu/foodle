@@ -1,5 +1,6 @@
 "use client";
 
+import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 import { CalendarPlus } from "reicon-react/icons/CalendarPlus";
@@ -7,15 +8,20 @@ import { Check } from "reicon-react/icons/Check";
 import { MagicWand } from "reicon-react/icons/MagicWand";
 import { Refresh } from "reicon-react/icons/Refresh";
 
-import { ConfirmAction } from "@/features/admin-puzzle-review/confirm-action";
-import { adminFieldClassName, adminLabelClassName, adminSectionTitleClassName } from "@/features/admin-shell/admin-styles";
+import { MENU_NAME_MAX_LENGTH } from "@/entities/puzzle/model/menu-calendar";
+import { MENU_PLANNING_DAYS } from "@/entities/puzzle/model/authoring-schedule";
+import { JsonHttpError, postJson } from "@/shared/api/request-json";
+import { INGREDIENT_COMBINATION_COUNT } from "@/entities/puzzle/model/game-rules";
+import { ConfirmAction } from "@/shared/ui/admin-confirm-action";
+import { adminFieldClassName, adminLabelClassName, adminSectionTitleClassName } from "@/shared/ui/admin-styles";
+import { ADMIN_MENU_PLANNING_API_PATH } from "@/shared/lib/admin-routes";
 import { blueprintCuisineLabels, type BlueprintCuisine } from "@/shared/lib/blueprint-cuisine";
 import { cn } from "@/shared/lib/utils";
 import { FoodleButton } from "@/shared/ui/foodle-button";
 import { foodleResultPanelClassName } from "@/shared/ui/foodle-layout";
 import { Spinner } from "@/shared/ui/spinner";
 
-const errors: Record<string, string> = {
+const errors: Partial<Record<string, string>> = {
   invalid_request: "입력값을 확인해 주세요.",
   date_started: "이미 시작된 날짜의 메뉴는 변경할 수 없습니다.",
   authoring_started: "출제 작업이 시작된 날짜입니다. 여기서 메뉴를 변경할 수 없습니다.",
@@ -29,43 +35,50 @@ const errors: Record<string, string> = {
 };
 
 type Suggestion = { preview: string; name: string; category: BlueprintCuisine };
+type PlanningEdit = { date: string; revision: number; replaceStarted?: boolean; reviewVersion?: string | null };
+type PlanningSave =
+  | ({ action: "saveRecommendation"; preview: string } & PlanningEdit)
+  | ({ action: "saveDirect"; menuName: string } & PlanningEdit);
+type PlanningRequest =
+  | { action: "fill" }
+  | { action: "fillDate" | "retryAuthoring"; date: string }
+  | ({ action: "recommend" } & PlanningEdit)
+  | PlanningSave;
+type PlanningResult = { filled: number } | { recommendation: Suggestion; revision: number } | { ok: true };
 
-async function requestPlanning(body: object): Promise<{ filled?: number; recommendation?: Suggestion }> {
-  const response = await fetch("/api/admin/menu-planning", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const result = await response.json();
-  if (!response.ok) throw new Error(errors[result.error?.code] ?? "편성을 처리하지 못했습니다.");
-  return result;
+async function requestPlanning(body: PlanningRequest) {
+  const { data } = await postJson<PlanningResult>(ADMIN_MENU_PLANNING_API_PATH, body);
+  return data;
 }
 
 function usePlanningActions() {
   const router = useRouter();
-  const [busy, setBusy] = useState<string>();
+  const planning = useMutation({ mutationFn: requestPlanning });
+  const inFlight = useRef(false);
+  const busy = planning.isPending ? planning.variables.action : undefined;
   const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
+  const error = planning.error instanceof JsonHttpError
+    ? errors[planning.error.code ?? ""] ?? "편성을 처리하지 못했습니다."
+    : planning.error?.message;
 
-  async function submit(action: string, input: object = {}, onSuccess?: (result: Awaited<ReturnType<typeof requestPlanning>>) => void) {
-    setBusy(action);
+  async function submit(input: PlanningRequest, onSuccess?: (result: PlanningResult) => void) {
+    if (inFlight.current) return;
+    inFlight.current = true;
     setMessage("");
-    setError("");
     try {
-      const result = await requestPlanning({ action, ...input });
-      if (onSuccess) {
-        onSuccess(result);
-      }
+      const result = await planning.mutateAsync(input);
+      onSuccess?.(result);
+      const { action } = input;
       if (action !== "recommend") {
         if (action !== "fill") {
           setMessage(action === "retryAuthoring" ? "출제 재시도를 등록했습니다." : "편성을 저장했습니다.");
         }
         router.refresh();
       }
-    } catch (error) {
-      setError(error instanceof Error ? error.message : "다시 시도해 주세요.");
+    } catch {
+      // The mutation exposes request errors to the feedback region.
     } finally {
-      setBusy(undefined);
+      inFlight.current = false;
     }
   }
 
@@ -82,10 +95,12 @@ export function FillPlanningButton() {
   return (
     <div className="grid min-w-0 justify-items-center gap-2 sm:justify-items-end">
       <FoodleButton appearance="gold" disabled={!!busy} focusableWhenDisabled aria-busy={busy === "fill" || undefined}
-        onClick={() => void submit("fill", {}, ({ filled }) =>
-          setMessage(filled ? `${filled}일의 메뉴를 편성했습니다.` : "새로 편성된 날짜가 없습니다. 미편성 날짜에서 다시 시도할 수 있습니다."))}>
+        onClick={() => void submit({ action: "fill" }, (result) =>
+          setMessage("filled" in result && result.filled
+            ? `${result.filled}일의 메뉴를 편성했습니다.`
+            : "새로 편성된 날짜가 없습니다. 미편성 날짜에서 다시 시도할 수 있습니다."))}>
         {busy === "fill" ? <Spinner /> : <CalendarPlus weight="Filled" aria-hidden="true" />}
-        향후 30일 빈 날짜 채우기
+        향후 {MENU_PLANNING_DAYS}일 빈 날짜 채우기
       </FoodleButton>
       {feedback}
     </div>
@@ -108,8 +123,8 @@ export function DatePlanningActions({ date, revision, canEdit, canRetry, replace
   const [dialogOpen, setDialogOpen] = useState(false);
   const pendingSave = useRef<() => void>(null);
 
-  function save(action: string, payload: object, onSuccess: () => void) {
-    const submitSave = () => void submit(action, payload, onSuccess);
+  function save(input: PlanningSave, onSuccess: () => void) {
+    const submitSave = () => void submit(input, onSuccess);
     if (!replaceStarted) {
       submitSave();
       return;
@@ -121,7 +136,7 @@ export function DatePlanningActions({ date, revision, canEdit, canRetry, replace
 
   function saveDirect(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    save("saveDirect", { ...editing, menuName: name }, () => {
+    save({ action: "saveDirect", ...editing, menuName: name }, () => {
       setName("");
       setSuggestion(undefined);
     });
@@ -135,14 +150,16 @@ export function DatePlanningActions({ date, revision, canEdit, canRetry, replace
           <div className="flex flex-wrap gap-2">
             {revision === 0 && !replaceStarted && (
               <FoodleButton appearance="gold" disabled={!!busy} focusableWhenDisabled aria-busy={busy === "fillDate" || undefined}
-                onClick={() => void submit("fillDate", { date })}>
+                onClick={() => void submit({ action: "fillDate", date })}>
                 {busy === "fillDate" ? <Spinner /> : <CalendarPlus weight="Filled" aria-hidden="true" />} 빈 날짜 채우기
               </FoodleButton>
             )}
             <FoodleButton appearance="cocoa" disabled={!!busy} focusableWhenDisabled aria-busy={busy === "recommend" || undefined}
               onClick={() => {
                 setSuggestion(undefined);
-                void submit("recommend", editing, ({ recommendation }) => setSuggestion(recommendation));
+                void submit({ action: "recommend", ...editing }, (result) => {
+                  if ("recommendation" in result) setSuggestion(result.recommendation);
+                });
               }}>
               {busy === "recommend" ? <Spinner /> : <MagicWand weight="Filled" aria-hidden="true" />} AI로 다른 요리 추천
             </FoodleButton>
@@ -155,7 +172,7 @@ export function DatePlanningActions({ date, revision, canEdit, canRetry, replace
               </div>
               <div className="flex flex-wrap gap-2">
                 <FoodleButton appearance="gold" disabled={!!busy} focusableWhenDisabled aria-busy={busy === "saveRecommendation" || undefined}
-                  onClick={() => save("saveRecommendation", { ...editing, preview: suggestion.preview },
+                  onClick={() => save({ action: "saveRecommendation", ...editing, preview: suggestion.preview },
                     () => setSuggestion(undefined))}>
                   {busy === "saveRecommendation" ? <Spinner /> : <Check weight="Filled" aria-hidden="true" />} 추천 저장
                 </FoodleButton>
@@ -168,7 +185,7 @@ export function DatePlanningActions({ date, revision, canEdit, canRetry, replace
               <label htmlFor="planning-menu" className={adminLabelClassName}>요리명</label>
               <input id="planning-menu" className={adminFieldClassName} name="menuName"
                 autoComplete="off" value={name} onChange={(event) => setName(event.target.value)}
-                required maxLength={60} />
+                required maxLength={MENU_NAME_MAX_LENGTH} />
             </div>
             <FoodleButton type="submit" appearance="gold" className="justify-self-start" disabled={!!busy}
               focusableWhenDisabled aria-busy={busy === "saveDirect" || undefined}>
@@ -179,14 +196,14 @@ export function DatePlanningActions({ date, revision, canEdit, canRetry, replace
         </>
       )}
       {canRetry && (
-        <FoodleButton appearance="cocoa" className="justify-self-start" disabled={busy === "retryAuthoring"} focusableWhenDisabled
-          aria-busy={busy === "retryAuthoring" || undefined} onClick={() => void submit("retryAuthoring", { date })}>
+        <FoodleButton appearance="cocoa" className="justify-self-start" disabled={!!busy} focusableWhenDisabled
+          aria-busy={busy === "retryAuthoring" || undefined} onClick={() => void submit({ action: "retryAuthoring", date })}>
           {busy === "retryAuthoring" ? <Spinner /> : <Refresh weight="Filled" aria-hidden="true" />} 지정 메뉴 출제 재시도
         </FoodleButton>
       )}
       {feedback}
       {replaceStarted && <ConfirmAction open={dialogOpen} onOpenChange={setDialogOpen} returnFocus={returnFocus} label="메뉴 교체" appearance="cocoa"
-        message={`${date} 문제를 보류하고 새 메뉴 조합 이미지 220장을 생성할까요?`}
+        message={`${date} 문제를 보류하고 새 메뉴 조합 이미지 ${INGREDIENT_COMBINATION_COUNT}장을 생성할까요?`}
         onConfirm={() => pendingSave.current?.()} />}
     </section>
   );

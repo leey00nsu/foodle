@@ -1,5 +1,5 @@
 import { db } from "@/server/db/client";
-import { handlePuzzleAuthoringRequest } from "@/server/authoring";
+import { handlePuzzleAuthoringRequest } from "@/server/authoring/authoring-http";
 
 export const runtime = "nodejs";
 

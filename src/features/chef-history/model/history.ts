@@ -1,8 +1,9 @@
-import { isCookbookCategory, type CatalogMenu, type DailyPuzzle, type PuzzleProgress } from "@/entities/puzzle";
-import { clearDates, consecutiveClears, parseCalendarDate } from "@/shared/lib/kst-date";
+import { MAX_ATTEMPTS, starsForSuccess } from "@/entities/puzzle/model/game-rules";
+import { isCookbookCategory, type CatalogMenu } from "@/entities/puzzle/model/cookbook-catalog";
+import type { DailyPuzzle, PuzzleProgress } from "@/entities/puzzle/model/contracts";
+import { clearDates, consecutiveClears, DAY_MS, parseCalendarDate } from "@/shared/lib/kst-date";
 
 const recordId = /^[a-z\d][a-z\d_-]*$/i;
-const dayMs = 86_400_000;
 
 export type CompletedRecord = {
   puzzleId: string;
@@ -35,8 +36,8 @@ export function parseCompletedRecord(value: unknown): CompletedRecord | undefine
   const { puzzleId, date, success, attempts, stars, title, imageUrl, menu } = value as Partial<CompletedRecord>;
   if (typeof puzzleId !== "string" || !recordId.test(puzzleId) || typeof date !== "string"
     || !Number.isFinite(parseCalendarDate(date)) || typeof success !== "boolean"
-    || typeof attempts !== "number" || ![1, 2, 3].includes(attempts)
-    || stars !== (success ? 4 - attempts : 0) || (!success && attempts !== 3)
+    || typeof attempts !== "number" || (!Number.isInteger(attempts) || attempts < 1 || attempts > MAX_ATTEMPTS)
+    || stars !== (success ? starsForSuccess(attempts) : 0) || (!success && attempts !== MAX_ATTEMPTS)
     || typeof title !== "string" || !title.trim() || !isImageUrl(imageUrl)) return;
 
   const validMenu = success && menu && typeof menu.id === "string" && recordId.test(menu.id)
@@ -47,7 +48,7 @@ export function parseCompletedRecord(value: unknown): CompletedRecord | undefine
   };
 }
 
-export function completedPuzzleRecord(puzzle: DailyPuzzle, progress: PuzzleProgress) {
+export function completedPuzzleRecord(puzzle: Pick<DailyPuzzle, "id" | "date" | "targetImageUrl">, progress: PuzzleProgress) {
   if (progress.completed !== true) return;
   return parseCompletedRecord({
     puzzleId: puzzle.id,
@@ -67,7 +68,7 @@ export function recordStats(records: CompletedRecord[], legacyClears: string[], 
     if (date <= today) dates.set(date, { outcome: "success", stars: null });
   }
 
-  const distribution = [0, 0, 0];
+  const distribution = Array<number>(MAX_ATTEMPTS).fill(0);
   let total = 0;
   let wins = 0;
   let attempts = 0;
@@ -93,7 +94,7 @@ export function recordStats(records: CompletedRecord[], legacyClears: string[], 
   let previous = -Infinity;
   for (const date of clears) {
     const day = parseCalendarDate(date);
-    run = day - previous === dayMs ? run + 1 : 1;
+    run = day - previous === DAY_MS ? run + 1 : 1;
     best = Math.max(best, run);
     previous = day;
   }

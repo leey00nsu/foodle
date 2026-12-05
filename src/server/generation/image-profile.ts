@@ -1,15 +1,22 @@
 export const DEFAULT_LEESFIELD_MODEL = "viggle-qwen-image-2.1-viggle-turbo";
 export const DEFAULT_DAILY_IMAGE_MODEL = "modal-z-image-turbo-t2i";
 export const PRECOMPUTED_IMAGE_MODE = "precomputed-combinations-v1";
+const LEGACY_DAILY_IMAGE_EDGE = 256;
+const CURRENT_DAILY_IMAGE_EDGE = 512;
+
 export const LEGACY_DAILY_IMAGE_OUTPUT = {
-  width: 256, height: 256, advanced__steps: 8, advanced__cfg: 1,
+  width: LEGACY_DAILY_IMAGE_EDGE, height: LEGACY_DAILY_IMAGE_EDGE, advanced__steps: 8, advanced__cfg: 1,
 } as const;
 export const DAILY_IMAGE_OUTPUT = {
-  width: 512, height: 512, advanced__steps: 8, advanced__cfg: 1, advanced__quality: 80,
+  width: CURRENT_DAILY_IMAGE_EDGE, height: CURRENT_DAILY_IMAGE_EDGE, advanced__steps: 8, advanced__cfg: 1, advanced__quality: 80,
 } as const;
 export type DailyImageOutput = typeof LEGACY_DAILY_IMAGE_OUTPUT | typeof DAILY_IMAGE_OUTPUT;
 export const DEFAULT_LEESFIELD_BASE_URL = "https://leesfield.leey00nsu.com";
 export const DEFAULT_LEESFIELD_ASSET_HOST = "assets.leey00nsu.com";
+
+export function getLeesfieldAssetHost(): string {
+  return process.env.LEESFIELD_ASSET_HOST || DEFAULT_LEESFIELD_ASSET_HOST;
+}
 
 export type ImageOutputProfile = {
   size_label: string;

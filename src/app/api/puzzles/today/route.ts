@@ -1,5 +1,5 @@
 import { db } from "@/server/db/client";
-import { handleTodayPuzzleRequest } from "@/server/play";
+import { handleTodayPuzzleRequest } from "@/server/play/today-http";
 
 export const dynamic = "force-dynamic";
 

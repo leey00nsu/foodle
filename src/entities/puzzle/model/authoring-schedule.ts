@@ -1,0 +1,4 @@
+export const MENU_PLANNING_DAYS = 30;
+export const KST_AUTHORING_START_HOUR = 10;
+export const KST_READINESS_CHECK_HOUR = 22;
+export const AUTHORING_WORKER_POLL_INTERVAL_MS = 5_000;

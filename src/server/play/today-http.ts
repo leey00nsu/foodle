@@ -1,8 +1,11 @@
 import { NextResponse } from "next/server";
 
+import { PLAY_SCOPE_HEADER } from "@/entities/puzzle/model/play-scope";
 import type { FoodleDatabase } from "@/server/db/client";
 import {
   createSessionToken,
+  playScopeForSession,
+  PLAYER_SESSION_MAX_AGE_SECONDS,
   readSessionToken,
   SESSION_COOKIE_NAME,
 } from "@/server/session";
@@ -14,7 +17,7 @@ export async function handleTodayPuzzleRequest(request: Request, database: Foodl
   const sessionToken = existingToken || createSessionToken();
   const payload = await getTodayPuzzle(database, sessionToken, now);
   const response = NextResponse.json(payload, {
-    headers: { "Cache-Control": "private, no-store" },
+    headers: { "Cache-Control": "private, no-store", [PLAY_SCOPE_HEADER]: playScopeForSession(sessionToken) },
   });
 
   if (!existingToken) {
@@ -23,7 +26,7 @@ export async function handleTodayPuzzleRequest(request: Request, database: Foodl
       sameSite: "lax",
       secure: process.env.NODE_ENV === "production",
       path: "/",
-      maxAge: 60 * 60 * 24 * 400,
+      maxAge: PLAYER_SESSION_MAX_AGE_SECONDS,
     });
   }
 

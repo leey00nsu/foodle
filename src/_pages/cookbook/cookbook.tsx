@@ -3,9 +3,11 @@
 import { BookOpen, Refresh, Star } from "reicon-react";
 import { useEffect, useRef, useState } from "react";
 
-import { cookbookCategories, type CookbookCategory, type CookbookSnapshot } from "@/entities/puzzle";
-import { useArchiveRefresh } from "@/features/browse-puzzle-archive";
-import { useChefHistory } from "@/features/chef-history";
+import { STAR_VALUES } from "@/entities/puzzle/model/game-rules";
+import { cookbookCategories, type CookbookCategory } from "@/entities/puzzle/model/cookbook-catalog";
+import type { CookbookSnapshot } from "@/entities/puzzle/model/archive";
+import { useArchiveRefresh } from "@/features/browse-puzzle-archive/use-archive-refresh";
+import { useChefHistory } from "@/features/chef-history/model/use-chef-history";
 import { cn } from "@/shared/lib/utils";
 import { Card } from "@/shared/ui/card";
 import { DishImage } from "@/shared/ui/dish-image";
@@ -14,14 +16,14 @@ import {
   archiveRetryClassName, foodlePageClassName, foodleShellClassName,
   journalBodyClassName, journalCardClassName, journalPageClassName, journalTitleClassName,
 } from "@/shared/ui/foodle-layout";
-import { HistoryHeader } from "@/widgets/foodle-navigation";
+import { HistoryHeader } from "@/widgets/foodle-navigation/ui/foodle-navigation";
 
 import { cookbookCards } from "./cookbook-cards";
 
 function DishStars({ stars }: { stars: number }) {
   return (
     <span className="flex justify-center gap-[.1rem]" role="img" aria-label={`내 별점 ${stars}개`}>
-      {[1, 2, 3].map((star) => (
+      {STAR_VALUES.map((star) => (
         <Star className="h-auto w-[clamp(.9rem,3vw,1.3rem)] text-[#baa398] data-[earned=true]:foodle-star-glow" key={star} weight="Filled" data-earned={star <= stars} aria-hidden="true" />
       ))}
     </span>

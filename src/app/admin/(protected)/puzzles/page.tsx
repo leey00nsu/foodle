@@ -3,14 +3,16 @@ import { ChevronLeft } from "reicon-react/icons/ChevronLeft";
 import { ChevronRight } from "reicon-react/icons/ChevronRight";
 
 import { FillPlanningButton } from "@/features/admin-menu-planning/planning-actions";
-import { menuDayStatus, menuReason } from "@/features/admin-menu-planning/menu-status";
-import { AdminPageHeader } from "@/features/admin-shell";
-import { adminSectionTitleClassName } from "@/features/admin-shell/admin-styles";
+import { KST_READINESS_CHECK_HOUR, MENU_PLANNING_DAYS } from "@/entities/puzzle/model/authoring-schedule";
+import { menuDayStatus, menuReason } from "@/entities/puzzle/ui/menu-status";
+import { AdminPageHeader } from "@/features/admin-shell/admin-page-header";
+import { adminSectionTitleClassName } from "@/shared/ui/admin-styles";
 import { requireAdminPageSession } from "@/server/admin/page-auth";
 import { getMenuCalendar } from "@/server/authoring/menu-planning";
 import { db } from "@/server/db/client";
+import { adminCalendarPath } from "@/shared/lib/admin-routes";
 import { toKstDate } from "@/shared/lib/kst-date";
-import { addCalendarDays, calendarWeekday, shiftCalendarMonth, validCalendarMonth } from "@/shared/lib/menu-calendar";
+import { addCalendarDays, calendarMonth, calendarMonthEnd, calendarWeekday, DAYS_PER_WEEK, shiftCalendarMonth, validCalendarMonth } from "@/shared/lib/calendar-date";
 import { cn } from "@/shared/lib/utils";
 import { Card } from "@/shared/ui/card";
 import { FoodleButton } from "@/shared/ui/foodle-button";
@@ -26,19 +28,18 @@ export default async function AdminPuzzlesPage({ searchParams }: {
 
   const today = toKstDate(new Date());
   const tomorrow = addCalendarDays(today, 1);
-  const planningEnd = addCalendarDays(today, 30);
+  const planningEnd = addCalendarDays(today, MENU_PLANNING_DAYS);
   const { month: requestedMonth } = await searchParams;
-  const month = validCalendarMonth(requestedMonth) ? requestedMonth : today.slice(0, 7);
+  const month = validCalendarMonth(requestedMonth) ? requestedMonth : calendarMonth(today);
   const previous = shiftCalendarMonth(month, -1);
   const next = shiftCalendarMonth(month, 1);
   const byDate = new Map((await getMenuCalendar(db, month, today)).map((day) => [day.date, day]));
   const monthStart = `${month}-01`;
-  const daysInMonth = next ? Number(addCalendarDays(`${next}-01`, -1).slice(-2)) : 31;
+  const daysInMonth = calendarMonthEnd(month).getUTCDate();
   const leading = calendarWeekday(monthStart);
-  const weekCount = Math.ceil((leading + daysInMonth) / 7);
+  const weekCount = Math.ceil((leading + daysInMonth) / DAYS_PER_WEEK);
   const [year, monthNumber] = month.split("-");
   const monthLabel = `${Number(year)}년 ${Number(monthNumber)}월`;
-  const monthHref = (target: string) => `/admin/puzzles?month=${target}`;
 
   return (
     <>
@@ -47,7 +48,7 @@ export default async function AdminPuzzlesPage({ searchParams }: {
         {[[today, "오늘"], [tomorrow, "내일"]].map(([date, label]) => {
           const day = byDate.get(date)!;
           return (
-            <a key={date} href={`/admin/puzzles/${date}?month=${month}`}
+            <a key={date} href={adminCalendarPath(month, date)}
               className="group min-w-0 rounded-[1.15rem] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--lm-color-focus-ring)">
               <Card className={cn(journalCardClassName, "h-full gap-1 group-hover:bg-(--lm-color-surface-muted)")}>
                 <span className="text-sm font-semibold text-muted-foreground">{label} <time dateTime={date}>{date.slice(5)}</time></span>
@@ -56,7 +57,7 @@ export default async function AdminPuzzlesPage({ searchParams }: {
                 {day.failure && <span className="text-xs wrap-anywhere text-destructive">{menuReason(day.failure)}</span>}
                 {day.readiness && (
                   <span className="text-xs text-muted-foreground">
-                    22시 점검 {day.readiness.status === "published" ? "준비 완료" : "준비 미완료"}
+                    {KST_READINESS_CHECK_HOUR}시 점검 {day.readiness.status === "published" ? "준비 완료" : "준비 미완료"}
                   </span>
                 )}
               </Card>
@@ -69,13 +70,13 @@ export default async function AdminPuzzlesPage({ searchParams }: {
           <nav aria-label="달력 월 이동" className="grid grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-center gap-2 sm:mx-auto">
             {previous && (
               <FoodleButton asChild appearance="icon" className="col-start-1 row-start-1">
-                <a href={monthHref(previous)} aria-label="이전 달"><ChevronLeft weight="Filled" aria-hidden="true" /></a>
+                <a href={adminCalendarPath(previous)} aria-label="이전 달"><ChevronLeft weight="Filled" aria-hidden="true" /></a>
               </FoodleButton>
             )}
             <h2 id="calendar-title" className={cn(adminSectionTitleClassName, "col-start-2 row-start-1 text-center")}>{monthLabel}</h2>
             {next && (
               <FoodleButton asChild appearance="icon" className="col-start-3 row-start-1">
-                <a href={monthHref(next)} aria-label="다음 달"><ChevronRight weight="Filled" aria-hidden="true" /></a>
+                <a href={adminCalendarPath(next)} aria-label="다음 달"><ChevronRight weight="Filled" aria-hidden="true" /></a>
               </FoodleButton>
             )}
           </nav>
@@ -89,7 +90,7 @@ export default async function AdminPuzzlesPage({ searchParams }: {
               {Array.from({ length: weekCount }, (_, week) => (
                 <tr key={week}>
                   {weekdays.map((weekday, index) => {
-                    const dayNumber = week * 7 + index - leading + 1;
+                    const dayNumber = week * DAYS_PER_WEEK + index - leading + 1;
                     const inMonth = dayNumber > 0 && dayNumber <= daysInMonth;
                     const date = inMonth && addCalendarDays(monthStart, dayNumber - 1);
                     const day = date && byDate.get(date);
@@ -102,7 +103,7 @@ export default async function AdminPuzzlesPage({ searchParams }: {
                             date === today && "border-(--lm-color-focus-ring) ring-1 ring-inset ring-(--lm-color-focus-ring)",
                             !day.menuName && !day.puzzleStatus && !day.failure && "[--foodle-button-surface:var(--foodle-cream)]",
                           )}>
-                            <a href={`/admin/puzzles/${date}?month=${month}`} aria-current={date === today ? "date" : undefined}
+                            <a href={adminCalendarPath(month, date)} aria-current={date === today ? "date" : undefined}
                               aria-label={`${date} ${day.menuName ?? "메뉴 없음"} ${status}`}>
                               <span className="flex w-full items-center justify-between text-xs">
                                 <time dateTime={date}>{dayNumber}</time>

@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import type { CookResult } from "@/entities/puzzle";
+import type { CookResult } from "@/entities/puzzle/model/contracts";
+import { PLAY_SCOPE_HEADER } from "@/entities/puzzle/model/play-scope";
 import type { FoodleDatabase } from "@/server/db/client";
-import { readSessionToken } from "@/server/session";
+import { playScopeForSession, readSessionToken } from "@/server/session";
 
 import { cookInputSchema } from "./cook-input";
 import { GameError } from "./game-errors";
@@ -12,7 +13,7 @@ import { getCookStatus, submitCook } from "./game-service";
 const headers = { "Cache-Control": "private, no-store" };
 const statusQuery = z.object({ puzzleId: z.uuid(), submissionId: z.uuid() });
 
-function errorResponse(error: GameError) {
+function errorResponse(error: GameError, responseHeaders = headers) {
   return NextResponse.json(
     {
       error: {
@@ -23,14 +24,16 @@ function errorResponse(error: GameError) {
     },
     {
       status: error.status,
-      headers,
+      headers: responseHeaders,
     },
   );
 }
 
 async function cookResponse(request: Request, handle: (token: string) => Promise<CookResult>) {
   const sessionToken = readSessionToken(request);
-  if (!sessionToken) {
+  const expectedScope = request.headers.get(PLAY_SCOPE_HEADER);
+  const playScope = sessionToken ? playScopeForSession(sessionToken) : undefined;
+  if (!sessionToken || !playScope || (expectedScope !== null && expectedScope !== playScope)) {
     return errorResponse(
       new GameError(
         "SESSION_REQUIRED",
@@ -40,16 +43,17 @@ async function cookResponse(request: Request, handle: (token: string) => Promise
     );
   }
 
+  const responseHeaders = { ...headers, [PLAY_SCOPE_HEADER]: playScope };
   try {
     const result = await handle(sessionToken);
-    return NextResponse.json(result, { headers });
+    return NextResponse.json(result, { headers: responseHeaders });
   } catch (error) {
-    if (error instanceof GameError) return errorResponse(error);
+    if (error instanceof GameError) return errorResponse(error, responseHeaders);
 
     console.error("cook request failed");
     return NextResponse.json(
       { error: { code: "INTERNAL_ERROR", message: "제출을 처리하지 못했습니다." } },
-      { status: 500, headers },
+      { status: 500, headers: responseHeaders },
     );
   }
 }

@@ -1,12 +1,14 @@
 import { and, asc, eq, not } from "drizzle-orm";
 
+import { FIXTURE_TARGET_IMAGE_PATH } from "@/server/play/fixture-image";
 import type {
   CookResult,
   CookSelection,
   PendingCook,
   PuzzlePublicData,
   TodayPuzzleResponse,
-} from "@/entities/puzzle";
+} from "@/entities/puzzle/model/contracts";
+import { MAX_ATTEMPTS, starsForSuccess } from "@/entities/puzzle/model/game-rules";
 import { findCookbookMenu } from "@/server/cookbook-catalog";
 import type { FoodleDatabase } from "@/server/db/client";
 import {
@@ -20,7 +22,7 @@ import {
   type ImageCache,
 } from "@/server/db/schema";
 import {
-  DEFAULT_LEESFIELD_ASSET_HOST, isLeesfieldAssetUrl, PRECOMPUTED_IMAGE_MODE,
+  getLeesfieldAssetHost, isLeesfieldAssetUrl, PRECOMPUTED_IMAGE_MODE,
 } from "@/server/generation/image-profile";
 import { resolveIngredientSelections } from "@/server/ingredient-pool";
 import { completedPuzzleRecipe, ingredientLabels, publicPuzzleOptions, publicPuzzleRecipe } from "@/server/public-puzzle-slots";
@@ -30,9 +32,8 @@ import { toKstDate } from "@/shared/lib/kst-date";
 import { normalizeSelections, type CookInput } from "./cook-input";
 import { GameError } from "./game-errors";
 import { countImageUse, resolvePuzzleImagePrompt } from "./image-cache";
-import { scoreSelections, starsForSuccess } from "./scoring";
+import { scoreSelections } from "./scoring";
 
-const MAX_ATTEMPTS = 3;
 
 function imageUnavailable() {
   return new GameError(
@@ -104,7 +105,7 @@ type Submission = {
 };
 
 function isStoredAsset(url: unknown): url is string {
-  return isLeesfieldAssetUrl(url, process.env.LEESFIELD_ASSET_HOST || DEFAULT_LEESFIELD_ASSET_HOST);
+  return isLeesfieldAssetUrl(url, getLeesfieldAssetHost());
 }
 
 function readyImage(cache: ImageCache | undefined): string | undefined {
@@ -375,7 +376,7 @@ export async function submitCook(
         const imagePrompt = resolvePuzzleImagePrompt(puzzle, orderedSelections);
         if (!imagePrompt || imagePrompt.prompt !== puzzle.generationPrompt) throw imageUnavailable();
       }
-      if (puzzle.targetImageUrl !== "/fixture-target.svg" && !isStoredAsset(puzzle.targetImageUrl)) {
+      if (puzzle.targetImageUrl !== FIXTURE_TARGET_IMAGE_PATH && !isStoredAsset(puzzle.targetImageUrl)) {
         throw imageUnavailable();
       }
       imageUrl = puzzle.targetImageUrl;

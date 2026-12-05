@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
 import { fixturePublicData, fixtureRecipe } from "../../scripts/seed-data";
-import type { CookResult, PuzzleProgress } from "@/entities/puzzle";
+import type { CookResult, PuzzleProgress } from "@/entities/puzzle/model/contracts";
 import { resultShareText } from "@/features/share-result/lib/result-share";
 
 it("shares the public date, result, stars and slot order, with no recipe or selected options", () => {

@@ -1,7 +1,7 @@
 import type { CookbookCategory } from "./cookbook-catalog";
 import type { DailyLeaderboard } from "./leaderboard";
 
-export type ArchivedDish = {
+type ArchivedDish = {
   date: string;
   title: string;
   imageUrl: string;

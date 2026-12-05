@@ -2,20 +2,27 @@ import { createHash } from "node:crypto";
 
 import { z } from "zod";
 
+import { MENU_NAME_MAX_LENGTH } from "@/entities/puzzle/model/menu-calendar";
 import { blueprintCuisineCategories, type BlueprintCuisine } from "@/shared/lib/blueprint-cuisine";
 
 import { normalizedMenuName } from "./recipe-source-names";
 
-const menuName = z.string().trim().min(1).max(60);
+export const LLM_MENU_POLICY = "llm-menu-v1";
+const LLM_MENU_ALIAS_LIMIT = 8;
+
+const LLM_MENU_ID_PREFIX = "llm-";
+const LLM_MENU_ID_PATTERN = new RegExp(`^${LLM_MENU_ID_PREFIX}[0-9a-f]{64}$`);
+
+const menuName = z.string().trim().min(1).max(MENU_NAME_MAX_LENGTH);
 export const llmMenuMetadataSchema = z.strictObject({
   menuName,
   category: z.enum(blueprintCuisineCategories),
-  aliases: z.array(menuName).max(8),
+  aliases: z.array(menuName).max(LLM_MENU_ALIAS_LIMIT),
 });
 
 export const llmMenuSourceSchema = llmMenuMetadataSchema.extend({
-  policy: z.literal("llm-menu-v1"),
-  id: z.string().regex(/^llm-[0-9a-f]{64}$/),
+  policy: z.literal(LLM_MENU_POLICY),
+  id: z.string().regex(LLM_MENU_ID_PATTERN),
 });
 
 export type LlmMenuSource = z.infer<typeof llmMenuSourceSchema>;
@@ -38,5 +45,5 @@ export function createLlmMenuSource(value: unknown): LlmMenuSource | undefined {
     return true;
   });
   const id = createHash("sha256").update(normalized).digest("hex");
-  return { policy: "llm-menu-v1", id: `llm-${id}`, menuName, category, aliases: distinctAliases };
+  return { policy: LLM_MENU_POLICY, id: `${LLM_MENU_ID_PREFIX}${id}`, menuName, category, aliases: distinctAliases };
 }

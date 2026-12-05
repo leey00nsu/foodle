@@ -5,7 +5,7 @@ import { Pool } from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 import { createDatabase } from "@/server/db/client";
-import { checkRequestRateLimit } from "@/server/rate-limit";
+import { checkRequestRateLimit } from "@/server/rate-limit/request-rate-limit";
 import { deleteExpiredRequestRateLimits } from "@/server/rate-limit/store";
 
 import { applyLegacyMigrations } from "./migration-fixture";

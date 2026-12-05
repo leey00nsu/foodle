@@ -1,8 +1,9 @@
-import { randomInt, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 
 import { eq, sql } from "drizzle-orm";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 
+import { MAX_REGENERATION_SEED } from "@/entities/puzzle/model/blueprint";
 import type { FoodleDatabase } from "@/server/db/client";
 import {
   dailyPuzzleAuthoring as jobs, dailyPuzzleCombinationImages as images,
@@ -10,8 +11,9 @@ import {
   type DailyPuzzle, type DailyPuzzleAuthoring, type PuzzleReviewBackup,
 } from "@/server/db/schema";
 import { PRECOMPUTED_IMAGE_MODE } from "@/server/generation/image-profile";
-import { toKstDate } from "@/shared/lib/kst-date";
+import { HOUR_MS, toKstDate } from "@/shared/lib/kst-date";
 
+import { randomGenerationSeed } from "./generation-seed";
 import { dbAfter } from "./authoring-lease";
 import { hasSealedBatch, newDeadline, sealedBlueprint } from "./authoring-service";
 import {
@@ -195,9 +197,11 @@ async function queueImageRepair(
   }).where(reviewDate(job.puzzleDate));
 }
 
+const repairDeadlineMs = 2 * HOUR_MS;
+
 async function repairDeadline(tx: FoodleDatabase) {
   const { rows: [row] } = await tx.execute<{ deadline: number }>(sql`
-    select (extract(epoch from ${dbAfter(2 * 60 * 60_000)}) * 1000)::double precision as deadline
+    select (extract(epoch from ${dbAfter(repairDeadlineMs)}) * 1000)::double precision as deadline
   `);
   return new Date(row.deadline).toISOString();
 }
@@ -247,7 +251,7 @@ async function changeReview(
         const source = job.recipeSource;
         const blueprint = isBlueprintMenu(source) && validateDailyPuzzleBlueprint(input.blueprint, job.puzzleDate, [source]);
         const recipe = blueprint && buildBlueprintRecipe(blueprint);
-        if (!recipe || !Number.isInteger(input.seed) || input.seed < 0 || input.seed > 2_147_483_647) {
+        if (!recipe || !Number.isInteger(input.seed) || input.seed < 0 || input.seed > MAX_REGENERATION_SEED) {
           throw new PuzzleReviewError("invalid_blueprint");
         }
         await enterHold(tx, review, job, puzzle);
@@ -309,7 +313,7 @@ export async function switchStartedPuzzleMenu(tx: FoodleDatabase, input: {
     const [created] = existing ? [] : await tx.insert(reviews).values({ puzzleDate: date }).returning();
     await enterHold(tx, existing ?? created, job, puzzle);
     await resetGeneration(tx, job, puzzle, {
-      generationSeed: randomInt(0, 2_147_483_648), menuPlanRevision: selection.revision,
+      generationSeed: randomGenerationSeed(), menuPlanRevision: selection.revision,
     });
     await tx.update(reviews).set({ version: randomUUID() }).where(reviewDate(date));
     const next = await tx.query.dailyPuzzleAuthoring.findFirst({ where: jobsOn(date) });

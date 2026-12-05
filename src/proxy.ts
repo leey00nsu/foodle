@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-import { ADMIN_RETURN_TO_HEADER } from "@/features/admin-shell/routes";
+import { ADMIN_RETURN_TO_HEADER } from "@/shared/lib/admin-routes";
 
 export function proxy(request: NextRequest) {
   const headers = new Headers(request.headers);

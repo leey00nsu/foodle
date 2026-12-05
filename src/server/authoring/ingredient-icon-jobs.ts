@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 
+import { INGREDIENT_CANDIDATE_COUNT } from "@/entities/puzzle/model/game-rules";
 import type { FoodleDatabase } from "@/server/db/client";
 import {
-  DEFAULT_LEESFIELD_ASSET_HOST,
+  getLeesfieldAssetHost,
   isLeesfieldPixelAssetUrl,
 } from "@/server/generation/image-profile";
 import { LEESFIELD_POLL_INTERVAL_MS, Leesfield, LeesfieldError } from "@/server/generation/leesfield";
@@ -20,7 +21,7 @@ import {
   type NewIngredientIconEntry,
 } from "./ingredient-icon-cache";
 import { ingredientIconKey } from "./ingredient-icon-key";
-import { INGREDIENT_ICON_COUNT, type AuthoredRecipe } from "./recipe-contract";
+import { type AuthoredRecipe } from "./recipe-contract";
 
 const batchSize = 4;
 const inspectionFailures = {
@@ -48,13 +49,13 @@ function pixelIngredients(recipe: AuthoredRecipe) {
   const pool = recipe.publicData.ingredientPool;
   const prompts = recipe.ingredientPixelPrompts;
   const keys = recipe.ingredientKeys;
-  if (pool?.length !== INGREDIENT_ICON_COUNT || !prompts ||
-    new Set(pool.map(({ id }) => id)).size !== INGREDIENT_ICON_COUNT ||
-    Object.keys(prompts).length !== INGREDIENT_ICON_COUNT ||
+  if (pool?.length !== INGREDIENT_CANDIDATE_COUNT || !prompts ||
+    new Set(pool.map(({ id }) => id)).size !== INGREDIENT_CANDIDATE_COUNT ||
+    Object.keys(prompts).length !== INGREDIENT_CANDIDATE_COUNT ||
     !pool.every(({ id }) => Object.hasOwn(prompts, id) && prompts[id]) ||
-    (keys && (Object.keys(keys).length !== INGREDIENT_ICON_COUNT ||
+    (keys && (Object.keys(keys).length !== INGREDIENT_CANDIDATE_COUNT ||
       !pool.every(({ id }) => Object.hasOwn(keys, id) && /^[a-z]+(-[a-z0-9]+)*$/.test(keys[id])) ||
-      new Set(Object.values(keys)).size !== INGREDIENT_ICON_COUNT))) {
+      new Set(Object.values(keys)).size !== INGREDIENT_CANDIDATE_COUNT))) {
     return undefined;
   }
   return pool.map(({ id }) => ({ id, prompt: prompts[id] }));
@@ -152,7 +153,7 @@ async function legacyCacheEntries(
   for (const { recipe, icons, puzzleIcons } of snapshots) {
     if (!recipe || !icons) continue;
     const sealed = completedIngredientIcons(recipe, icons);
-    if (!sealed || !puzzleIcons || Object.keys(puzzleIcons).length !== INGREDIENT_ICON_COUNT ||
+    if (!sealed || !puzzleIcons || Object.keys(puzzleIcons).length !== INGREDIENT_CANDIDATE_COUNT ||
       icons.some(({ ingredientId }) => sealed[ingredientId] !== puzzleIcons[ingredientId])) continue;
 
     const labels = ingredientLabels(recipe.publicData);
@@ -169,7 +170,7 @@ async function legacyCacheEntries(
 }
 
 function isPublishableIcon(url: unknown): url is string {
-  return isLeesfieldPixelAssetUrl(url, process.env.LEESFIELD_ASSET_HOST || DEFAULT_LEESFIELD_ASSET_HOST);
+  return isLeesfieldPixelAssetUrl(url, getLeesfieldAssetHost());
 }
 
 function sharedEntry(entries: Map<string, CachedIngredientIcon>, key: string) {
@@ -199,7 +200,7 @@ function cachedSnapshot(
 
 export function completedIngredientIcons(recipe: AuthoredRecipe, jobs: IngredientIconJob[] | null) {
   const ingredients = pixelIngredients(recipe);
-  if (!ingredients || jobs?.length !== INGREDIENT_ICON_COUNT) return undefined;
+  if (!ingredients || jobs?.length !== INGREDIENT_CANDIDATE_COUNT) return undefined;
   const byId = new Map(jobs.map((job) => [job.ingredientId, job]));
   const icons: Record<string, string> = {};
   for (const { id } of ingredients) {

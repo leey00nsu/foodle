@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { BookOpen, CalendarDays, ChefHat, Menu as MenuIcon } from "reicon-react";
 
+import { FOODLE_HOME_PATH, FOODLE_RECORDS_PATH, FOODLE_COOKBOOK_PATH } from "@/shared/lib/foodle-routes";
 import { FoodleButton } from "@/shared/ui/foodle-button";
 import { foodleHeaderClassName, foodleHeaderControlsClassName, foodleHeaderLogoClassName, foodleHeaderLogoImageClassName } from "@/shared/ui/foodle-layout";
 
@@ -18,14 +19,14 @@ const menuLinkClassName = [
 
 export function HomeLogo({ plain = false }: { plain?: boolean }) {
   const logo = (
-    <Link href="/" aria-label="푸들 Foodle 시작 화면">
+    <Link href={FOODLE_HOME_PATH} aria-label="푸들 Foodle 시작 화면">
       <Image className={foodleHeaderLogoImageClassName} src="/foodle-art/logo.webp" alt="" width={142} height={104} priority />
     </Link>
   );
   return plain ? logo : <FoodleButton appearance="brand" asChild>{logo}</FoodleButton>;
 }
 
-export function PageMenu({ current }: { current?: "records" | "cookbook" }) {
+function PageMenu({ current }: { current?: "records" | "cookbook" }) {
   return (
     <Menu.Root modal={false}>
       <Menu.Trigger
@@ -37,10 +38,10 @@ export function PageMenu({ current }: { current?: "records" | "cookbook" }) {
       <Menu.Portal>
         <Menu.Positioner className="z-20" sideOffset={8} align="end">
           <Menu.Popup aria-label="페이지 이동" className="foodle-page-menu grid min-w-[10.5rem] gap-[.2rem] rounded-2xl border border-(--foodle-line) bg-(--foodle-cream) p-[.35rem] text-(--lm-color-foreground-default) [box-shadow:0_.45rem_1.25rem_#58281924]">
-            <Menu.LinkItem className={menuLinkClassName} closeOnClick render={<Link href="/records" aria-current={current === "records" ? "page" : undefined} />}>
+            <Menu.LinkItem className={menuLinkClassName} closeOnClick render={<Link href={FOODLE_RECORDS_PATH} aria-current={current === "records" ? "page" : undefined} />}>
               <ChefHat weight="Filled" aria-hidden="true" /> 나의 셰프 기록
             </Menu.LinkItem>
-            <Menu.LinkItem className={menuLinkClassName} closeOnClick render={<Link href="/cookbook" aria-current={current === "cookbook" ? "page" : undefined} />}>
+            <Menu.LinkItem className={menuLinkClassName} closeOnClick render={<Link href={FOODLE_COOKBOOK_PATH} aria-current={current === "cookbook" ? "page" : undefined} />}>
               <BookOpen weight="Filled" aria-hidden="true" /> 나의 요리 도감
             </Menu.LinkItem>
           </Menu.Popup>
@@ -55,7 +56,7 @@ export function PageControls({ current }: { current?: "records" | "cookbook" }) 
     <>
       <PageMenu current={current} />
       <FoodleButton asChild appearance="icon">
-        <Link href="/records" aria-label="나의 셰프 기록" aria-current={current === "records" ? "page" : undefined}>
+        <Link href={FOODLE_RECORDS_PATH} aria-label="나의 셰프 기록" aria-current={current === "records" ? "page" : undefined}>
           <CalendarDays weight="Filled" aria-hidden="true" />
         </Link>
       </FoodleButton>

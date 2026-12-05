@@ -8,12 +8,13 @@ import {
   dailyPuzzleReviews as reviews, dailyPuzzles as puzzles, imageCache,
   type AuthoringFailure, type DailyPuzzleAuthoring, type PuzzleImageRepair,
 } from "@/server/db/schema";
-import { DEFAULT_LEESFIELD_ASSET_HOST, isLeesfieldAssetUrl } from "@/server/generation/image-profile";
+import { getLeesfieldAssetHost, isLeesfieldAssetUrl } from "@/server/generation/image-profile";
 import { Leesfield, LeesfieldError, LEESFIELD_POLL_INTERVAL_MS } from "@/server/generation/leesfield";
 import { toKstDate } from "@/shared/lib/kst-date";
 
 import { dbAfter } from "./authoring-lease";
 import { hasSealedBatch, newDeadline, sealedBlueprint } from "./authoring-service";
+import { createCombinationBatchRetryKey, MAX_COMBINATION_BATCH_IMAGE_ATTEMPTS } from "./combination-image-policy";
 import { buildRepairBatchBody, loadCombinationImages, planImages, validCombinationInputs } from "./daily-combination-images";
 import { lockMenuPlanningDate } from "./menu-planning";
 import { clearReviewLease, recordReviewEvent, reviewDate } from "./puzzle-review-state";
@@ -22,6 +23,8 @@ type Review = typeof reviews.$inferSelect;
 type RepairLease = { date: string; token: string; repair: PuzzleImageRepair };
 type RepairAsset = { comboKey: string; requestId: string; imageUrl: string; attempt: number };
 type Outcome = { repair: PuzzleImageRepair; due: Date | ReturnType<typeof dbAfter> | null } | { assets: RepairAsset[] };
+const repairRequestTimeoutMs = 25_000;
+const repairLeaseMs = 35_000;
 const pollDelay = LEESFIELD_POLL_INTERVAL_MS;
 
 export async function heldPuzzleDates(database: FoodleDatabase, today: string) {
@@ -52,7 +55,7 @@ async function claimRepair(database: FoodleDatabase, date: string, clock: () => 
       return;
     }
     const token = randomUUID();
-    await tx.update(reviews).set({ leaseToken: token, leaseUntil: sql`least(${dbAfter(35_000)}, ${deadline})` })
+    await tx.update(reviews).set({ leaseToken: token, leaseUntil: sql`least(${dbAfter(repairLeaseMs)}, ${deadline})` })
       .where(reviewDate(date));
     return { date, token, repair: row.repair };
   });
@@ -82,18 +85,18 @@ async function requestRepair(lease: RepairLease, provider: Leesfield, signal: Ab
     }
 
     const items = await provider.inspectBatch(repair.batchId, new Set(repair.comboKeys), signal);
-    const retries = items.filter((item) => item.status === "failed" && item.retryable && item.attempt < 3 &&
+    const retries = items.filter((item) => item.status === "failed" && item.retryable && item.attempt < MAX_COMBINATION_BATCH_IMAGE_ATTEMPTS &&
       item.attempt > (repair.attempts?.[item.comboKey] ?? 0));
     if (retries.length) {
-      return { repair: { ...repair, retry: { key: `foodle-retry-${randomUUID()}`, items: retries
+      return { repair: { ...repair, retry: { key: createCombinationBatchRetryKey(), items: retries
         .map(({ comboKey, attempt }) => ({ comboKey, attempt })).sort((a, b) => a.comboKey.localeCompare(b.comboKey)) } },
       due: dbAfter(0) };
     }
-    if (items.some((item) => item.status === "failed" && (!item.retryable || item.attempt >= 3))) {
+    if (items.some((item) => item.status === "failed" && (!item.retryable || item.attempt >= MAX_COMBINATION_BATCH_IMAGE_ATTEMPTS))) {
       return fail(repair, "leesfield_failed");
     }
     if (items.some(({ status }) => status !== "completed")) return { repair, due: dbAfter(pollDelay) };
-    const assetHost = process.env.LEESFIELD_ASSET_HOST || DEFAULT_LEESFIELD_ASSET_HOST;
+    const assetHost = getLeesfieldAssetHost();
     const assets: RepairAsset[] = [];
     for (const { comboKey, requestId, images, attempt } of items) {
       const imageUrl = images?.find(({ url }) => isLeesfieldAssetUrl(url, assetHost))?.url;
@@ -172,7 +175,7 @@ async function applyRepair(
 export async function progressPuzzleImageRepair(database: FoodleDatabase, date: string, clock = () => new Date()) {
   const lease = await claimRepair(database, date, clock);
   if (!lease) return;
-  const outcome = await requestRepair(lease, new Leesfield(), AbortSignal.timeout(25_000));
+  const outcome = await requestRepair(lease, new Leesfield(), AbortSignal.timeout(repairRequestTimeoutMs));
   await database.transaction(async (tx) => {
     await lockMenuPlanningDate(tx, date);
     const [job] = await tx.select().from(jobs).where(eq(jobs.puzzleDate, date)).for("update");

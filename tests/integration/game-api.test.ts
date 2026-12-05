@@ -16,11 +16,11 @@ import {
   fixtureRecipe,
   seedDailyPuzzle,
 } from "../../scripts/seed-data";
-import type { CookResult, CookSelection } from "@/entities/puzzle";
+import type { CookResult, CookSelection } from "@/entities/puzzle/model/contracts";
+import { PLAY_SCOPE_HEADER } from "@/entities/puzzle/model/play-scope";
 import { buildIngredientPool } from "@/server/ingredient-pool";
 import { DEFAULT_DAILY_IMAGE_MODEL, DEFAULT_LEESFIELD_MODEL } from "@/server/generation/image-profile";
 import { toKstDate } from "@/shared/lib/kst-date";
-import { shareImagePath } from "@/features/share-result/lib/result-share";
 import { hashSessionToken } from "@/server/session";
 import { fakeApiKey, fakeAssetHost, startFakeLeesfield } from "./fake-leesfield";
 import { applyLegacyMigrations } from "./migration-fixture";
@@ -51,6 +51,10 @@ const wrongSelections: CookSelection[] = fixturePublicData.slots.map((slot) => (
 
 let provider: Awaited<ReturnType<typeof startFakeLeesfield>>;
 let appDirectory = "";
+function shareImagePath(puzzleId: string, role: "target" | "cook"): string {
+  return "/api/share-image?" + new URLSearchParams({ puzzleId, role });
+}
+
 let databaseName = "";
 let testDatabaseUrl = "";
 let databasePool: Pool;
@@ -559,6 +563,44 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
     }
   });
 
+  it("checks an optional play scope without changing scoped idempotency or legacy JSON", async () => {
+    const owner = await startSession();
+    const peer = await startSession();
+    const scope = owner.response.headers.get(PLAY_SCOPE_HEADER)!;
+    const token = owner.cookie.slice("foodle_session=".length);
+    expect(scope).toMatch(/^[a-f0-9]{64}$/);
+    expect(scope).not.toBe(token);
+    expect(scope).not.toBe(hashSessionToken(token));
+    expect(peer.response.headers.get(PLAY_SCOPE_HEADER)).not.toBe(scope);
+    expect((await getToday(owner.cookie)).response.headers.get(PLAY_SCOPE_HEADER)).toBe(scope);
+    const id = randomUUID();
+    const body = JSON.stringify({ puzzleId, submissionId: id, selections: correctSelections });
+    const send = (cookie: string) => fetch(baseUrl + "/api/cook", {
+      method: "POST", body, headers: { cookie, "content-type": "application/json", [PLAY_SCOPE_HEADER]: scope },
+    });
+    const status = (cookie: string) => fetch(baseUrl + "/api/cook/" + id + "?puzzleId=" + puzzleId, {
+      headers: { cookie, [PLAY_SCOPE_HEADER]: scope },
+    });
+
+    const refused = await send(peer.cookie);
+    expect(refused.status).toBe(428);
+    expect((await refused.json()).error).toMatchObject({ code: "SESSION_REQUIRED", reloadToday: true });
+    expect((await status(peer.cookie)).status).toBe(428);
+    expect((await getToday(peer.cookie)).body.progress.attemptsUsed).toBe(0);
+
+    const missing = await status(owner.cookie);
+    expect(missing.status).toBe(404);
+    expect(missing.headers.get(PLAY_SCOPE_HEADER)).toBe(scope);
+    const first = await send(owner.cookie);
+    expect(first.status).toBe(200);
+    const recorded = await first.json();
+    const retry = await send(owner.cookie);
+    expect(retry.status).toBe(200);
+    expect(await retry.json()).toEqual(recorded);
+    expect((await cookStatus(owner.cookie, id)).body).toEqual(recorded);
+    expect((await getToday(owner.cookie)).body.progress.attemptsUsed).toBe(1);
+  });
+
   it("does not spend an attempt for missing sessions or invalid selections", async () => {
     const missingSession = await submit(undefined, correctSelections);
     expect(missingSession.response.status).toBe(428);
@@ -879,7 +921,7 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
     expect(providerCalls()).toBe(providerBefore);
 
     const { createDatabase } = await import("@/server/db/client");
-    const { handleCookRequest } = await import("@/server/play");
+    const { handleCookRequest } = await import("@/server/play/cook-http");
     const { getTodayPuzzle } = await import("@/server/play/game-service");
     const directDatabase = createDatabase(testDatabaseUrl);
     const afterMidnight = new Date(`${toKstDate(new Date())}T15:00:00.000Z`);
@@ -1103,7 +1145,7 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
     const cutoverName = `foodle_cutover_${randomUUID().replaceAll("-", "")}`;
     const admin = new Pool({ connectionString: adminDatabaseUrl });
     const { createDatabase } = await import("@/server/db/client");
-    const { handleCookStatus } = await import("@/server/play");
+    const { handleCookStatus } = await import("@/server/play/cook-http");
     const { migrateDatabase } = await import("../../scripts/migrate");
     const cutoverUrl = databaseUrlFor(cutoverName);
     const { db, pool } = createDatabase(cutoverUrl);

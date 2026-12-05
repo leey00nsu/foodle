@@ -51,5 +51,4 @@ function Skeleton({
   );
 }
 
-export type { SkeletonProps };
 export { Skeleton };

@@ -1,6 +1,7 @@
 import { randomInt, randomUUID } from "node:crypto";
 
-import type { CookSelection, IngredientPoolEntry, PuzzlePublicData } from "@/entities/puzzle";
+import { INGREDIENT_SELECTION_COUNT } from "@/entities/puzzle/model/game-rules";
+import type { CookSelection, IngredientPoolEntry, PuzzlePublicData } from "@/entities/puzzle/model/contracts";
 
 export function buildIngredientPool(publicData: PuzzlePublicData): IngredientPoolEntry[] {
   const pool = publicData.slots.flatMap((slot) => slot.options.map((option) => ({
@@ -19,7 +20,7 @@ export function resolveIngredientSelections(
   pool: readonly IngredientPoolEntry[],
   selections: readonly CookSelection[],
 ): IngredientPoolEntry[] | undefined {
-  if (selections.length !== 3 || selections.some(({ slotId, optionId }) => slotId !== optionId)) {
+  if (selections.length !== INGREDIENT_SELECTION_COUNT || selections.some(({ slotId, optionId }) => slotId !== optionId)) {
     return undefined;
   }
   const ids = new Set(selections.map(({ optionId }) => optionId));

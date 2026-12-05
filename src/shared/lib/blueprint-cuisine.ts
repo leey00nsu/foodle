@@ -1,4 +1,4 @@
-export const blueprintCuisineOptions = [
+const blueprintCuisineOptions = [
   ["korean", "한식"],
   ["chinese", "중식"],
   ["western", "양식"],

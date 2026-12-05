@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 
+import { starsForSuccess } from "@/entities/puzzle/model/game-rules";
 import { cookInputSchema, normalizeSelections } from "@/server/play/cook-input";
 import { toKstDate } from "@/shared/lib/kst-date";
-import { scoreSelections, starsForSuccess } from "@/server/play/scoring";
+import { scoreSelections } from "@/server/play/scoring";
 import { fixtureRecipe } from "../../scripts/seed-data";
 
 const validSelections = fixtureRecipe.slots.map((slot) => ({

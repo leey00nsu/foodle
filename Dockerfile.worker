@@ -7,6 +7,7 @@ RUN corepack pnpm install --frozen-lockfile
 COPY tsconfig.json ./
 COPY scripts/daily-puzzle-worker.ts scripts/daily-puzzle.ts scripts/load-env.ts ./scripts/
 COPY src/server ./src/server
+COPY src/entities/puzzle/model ./src/entities/puzzle/model
 COPY src/shared/lib ./src/shared/lib
 
 USER node

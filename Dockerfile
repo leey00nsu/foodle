@@ -22,6 +22,7 @@ FROM dependencies AS migrate
 COPY tsconfig.json ./
 COPY scripts/migrate.ts scripts/load-env.ts ./scripts/
 COPY src/server/db ./src/server/db
+COPY src/entities/puzzle/model ./src/entities/puzzle/model
 COPY drizzle ./drizzle
 
 USER node

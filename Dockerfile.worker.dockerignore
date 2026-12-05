@@ -9,6 +9,10 @@
 !src/
 !src/server/
 !src/server/**
+!src/entities/
+!src/entities/puzzle/
+!src/entities/puzzle/model/
+!src/entities/puzzle/model/**
 !src/shared/
 !src/shared/lib/
 !src/shared/lib/**

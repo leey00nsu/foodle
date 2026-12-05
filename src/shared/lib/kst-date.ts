@@ -1,9 +1,17 @@
-const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
-const DAY_MS = 24 * 60 * 60 * 1000;
-const KST_MIDNIGHT_UTC = "T15:00:00Z";
+import { SECOND_MS, SECONDS_PER_DAY, SECONDS_PER_HOUR } from "./time-units";
+
+export const HOUR_MS = SECONDS_PER_HOUR * SECOND_MS;
+export const DAY_MS = SECONDS_PER_DAY * SECOND_MS;
+const KST_OFFSET_MS = 9 * HOUR_MS;
+const ISO_DATE_LENGTH = "YYYY-MM-DD".length;
+const UTC_MIDNIGHT_SUFFIX = "T00:00:00Z";
+
+export function toIsoCalendarDate(date: Date): string {
+  return date.toISOString().slice(0, ISO_DATE_LENGTH);
+}
 
 export function toKstDate(now: Date): string {
-  return new Date(now.getTime() + KST_OFFSET_MS).toISOString().slice(0, 10);
+  return toIsoCalendarDate(new Date(now.getTime() + KST_OFFSET_MS));
 }
 
 export function startOfKstDay(now: Date): number {
@@ -11,13 +19,13 @@ export function startOfKstDay(now: Date): number {
 }
 
 export function msUntilNextKstDay(date: string, now: Date): number {
-  return Math.max(0, Date.parse(date + KST_MIDNIGHT_UTC) - now.getTime());
+  return Math.max(0, Date.parse(date + UTC_MIDNIGHT_SUFFIX) + DAY_MS - KST_OFFSET_MS - now.getTime());
 }
 
 export function parseCalendarDate(date: string): number {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return NaN;
-  const time = Date.parse(date + "T00:00:00Z");
-  return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === date ? time : NaN;
+  const time = Date.parse(date + UTC_MIDNIGHT_SUFFIX);
+  return Number.isFinite(time) && toIsoCalendarDate(new Date(time)) === date ? time : NaN;
 }
 
 export function clearDates(value: unknown): string[] {

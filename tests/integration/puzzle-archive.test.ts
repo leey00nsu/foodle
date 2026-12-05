@@ -5,7 +5,7 @@ import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import type { ArchiveDetail } from "@/entities/puzzle";
+import type { ArchiveDetail } from "@/entities/puzzle/model/archive";
 import { parseAuthoredRecipe } from "@/server/authoring/recipe-contract";
 import { createDatabase } from "@/server/db/client";
 import { dailyPuzzles, gameSessions, leaderboardEntries } from "@/server/db/schema";

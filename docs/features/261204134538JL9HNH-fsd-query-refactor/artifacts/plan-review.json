@@ -1,0 +1,55 @@
+{
+  "decision": "changes_requested",
+  "reviewRound": 1,
+  "featureRef": "261204134538JL9HNH-fsd-query-refactor",
+  "reviewTarget": {
+    "specHash": "970d19c940e3444688006e1eacef07e28668ff6c2e51da2ea42a5ea9a8a1e230",
+    "planHash": "5a7c13f8dd264d3c365e6ef61f3fba452731a728d9b3bfb796ed6f974c0c801b"
+  },
+  "findings": [
+    {
+      "severity": "high",
+      "location": "plan.md:44–47",
+      "finding": "FR-3 and FR-5 need a concrete session boundary. Date and puzzle keys collide after a same-day HttpOnly cookie change, and existing drafts are keyed only by date and puzzle. Define when private reads are gated, when cached data and late callbacks are discarded, and what evidence permits a restored submission to be resent. A status GET returning 404 under a replacement session does not establish that the original POST failed."
+    },
+    {
+      "severity": "high",
+      "location": "plan.md:45–46,112",
+      "finding": "Specify the root coordinator lifetime across App Router navigation, the KST timer and focus/pageshow/visibility checks, and finalization of an old-day cook. Verify that a cook committed before midnight whose response is lost is recovered by submission ID, recorded once for the original date, and leaves the new puzzle and current route intact."
+    },
+    {
+      "severity": "high",
+      "location": "plan.md:44,100–112",
+      "finding": "Archive detail requires an explicit reopen and invalidation policy. The current dialog fetches each visit, and the response includes session-specific `myEntry` and a locked or revealed answer for today. Specify cancellation on close, freshness on reopen, and targeted updates after cook completion or rank registration. Verify locked-to-revealed, session replacement, and late responses after switching dates. [TanStack Query defaults](https://tanstack.com/query/latest/docs/framework/react/guides/important-defaults)"
+    },
+    {
+      "severity": "high",
+      "location": "plan.md:44–46,95–112",
+      "finding": "Make the HTTP and mutation policies explicit per endpoint. Preserve the existing 20-second play and 8-second rank/detail deadlines, cook `reloadToday`, rank 429 handling, and confirmation and duplicate-click guards. Specify the policy that prevents paused writes from firing on reconnect and assert request counts for offline click, reconnect, timeout, and manual recovery. [TanStack Query network mode](https://tanstack.com/query/latest/docs/framework/react/guides/network-mode)"
+    },
+    {
+      "severity": "high",
+      "location": "plan.md:46,95–112",
+      "finding": "Add rollback compatibility and a mixed-version check. The current cook client handles a legacy HTTP 202 pending body as an uncertain submission and retains its ID for status recovery. Verify that an open tab receiving that response after rollback preserves its draft, rechecks by ID, and produces zero duplicate POSTs."
+    },
+    {
+      "severity": "medium",
+      "location": "plan.md:97–112",
+      "finding": "Make the verification contract reproducible. Name the isolated PostgreSQL setup and `FOODLE_INTEGRATION_ADMIN_URL`, the typecheck command, and the browser procedure for controlling KST, swapping sessions, and delaying responses. Include both admin mutation surfaces and a production-build check for hydration and request isolation. [Zustand Next.js guide](https://zustand.docs.pmnd.rs/learn/guides/nextjs)"
+    }
+  ],
+  "checks": [
+    "Both canonical lee-spec-kit review hashes matched before and after inspection.",
+    "FR-1 through FR-5 have top-level verification coverage. Direct FSD imports, policy ownership, and the server-rendered records, cookbook, and admin boundaries are in scope. D001 records the rationale, and both curated documentation targets have task coverage.",
+    "Read-only inspection of the target documents and current code. No edits, commits, delegation, deployment, or runtime tests."
+  ],
+  "executor": "subagent",
+  "reviewer": "Bernoulli / 01a24157-246c-7b91-8b65-8cad34eac096",
+  "specHash": "970d19c940e3444688006e1eacef07e28668ff6c2e51da2ea42a5ea9a8a1e230",
+  "planHash": "5a7c13f8dd264d3c365e6ef61f3fba452731a728d9b3bfb796ed6f974c0c801b",
+  "remediation": [
+    "세션 범위 식별값과 복원·재전송 정책을 정의했다.",
+    "루트 조정 수명, KST·보관 상세·HTTP 보존·rollback 검증을 구체화했다."
+  ],
+  "remainingRisk": "후속 변경은 단일 Plan 리뷰 규칙에 따라 별도 재리뷰 없이 구현 검증으로 확인한다."
+}

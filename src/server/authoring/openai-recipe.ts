@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+import { LEGACY_PIXEL_INGREDIENT_LABEL_MAX_LENGTH, LEGACY_PIXEL_INGREDIENT_PROMPT_MAX_LENGTH } from "@/entities/puzzle/model/ingredient-catalog";
+import { INGREDIENT_CANDIDATE_COUNT, LEGACY_THREE_SLOT_COUNT } from "@/entities/puzzle/model/game-rules";
+import type { DailyPuzzleBlueprint } from "@/entities/puzzle/model/blueprint";
 import { blueprintCuisineLabels, type BlueprintCuisine } from "@/shared/lib/blueprint-cuisine";
 
 import {
@@ -27,14 +30,18 @@ import {
   diagnoseDailyPuzzleBlueprint,
   type BlueprintDecodeCode,
   type DailyBlueprintDiagnostic,
-  type DailyPuzzleBlueprint,
 } from "./daily-puzzle-blueprint";
 import type { DailyBlueprintSource } from "./blueprint-recipe-sources";
 import { createLlmMenuSource, llmMenuMetadataSchema, type LlmMenuRequest, type LlmMenuSource } from "./llm-menu-source";
 import { normalizedMenuName } from "./recipe-source-names";
 import { staticIngredientCatalog } from "./static-ingredient-catalog";
 
-export const DEFAULT_OPENAI_MODEL = "gpt-6-luna";
+const OPENAI_RESPONSES_URL = "https://api.openai.com/v1/responses";
+const DEFAULT_OPENAI_MODEL = "gpt-6-luna";
+
+export function getAuthoringOpenAIModel(): string {
+  return process.env.OPENAI_MODEL?.trim() || DEFAULT_OPENAI_MODEL;
+}
 
 function responseSchema(schema: z.ZodType) {
   const { $schema: _schemaVersion, ...format } = z.toJSONSchema(schema, { target: "draft-7" });
@@ -75,13 +82,13 @@ Exclude two finely chopped green garnishes that would have the same outline in t
     : "";
   const publicReview = pixel
     ? `For each of the twelve choices, including the fixed answers, supply a shortLabel and a pixelPrompt in addition to label and foodTag.
-shortLabel is the Korean ingredient name shown on reveal. Use a plain ingredient noun of at most 16 characters, such as 부추, 쪽파, 대파, or 달걀.
+shortLabel is the Korean ingredient name shown on reveal. Use a plain ingredient noun of at most ${LEGACY_PIXEL_INGREDIENT_LABEL_MAX_LENGTH} characters, such as 부추, 쪽파, 대파, or 달걀.
 Do not include cut, cooking state, placement, or descriptive adjectives in shortLabel. Keep those details in foodTag.
 Use twelve different ingredient names and twelve distinct pixelPrompt values. Do not make different cuts or preparations of the same ingredient separate choices.
 For each fixed answer, copy shortLabel and pixelPrompt exactly from its answer.pixel input.
 The twelve shortLabel values must refer to different ingredients, including after removing spacing and punctuation.
 Do not list synonyms such as 달걀 and 계란 as separate choices.
-pixelPrompt is a singular English noun phrase of at most 60 characters describing this choice on its own, such as "black mussel" or "green scallion".
+pixelPrompt is a singular English noun phrase of at most ${LEGACY_PIXEL_INGREDIENT_PROMPT_MAX_LENGTH} characters describing this choice on its own, such as "black mussel" or "green scallion".
 Use the singular form, for example thin green onion instead of thin green onions.
 Keep pixelPrompt focused on the ingredient, without text, art style, background, plates, or the rest of the dish.
 Keep foodTag separate and specific to the dish photo, including how the clue sits in the dish when relevant.
@@ -278,9 +285,9 @@ export class OpenAIRecipeClient {
     pixel = false, catalog?: readonly RecipeCatalogIngredient[],
   ) {
     const apiKey = this.apiKey();
-    const isThreeSlot = source.slots.length === 3;
+    const isThreeSlot = source.slots.length === LEGACY_THREE_SLOT_COUNT;
     const ingredientKeys = catalog?.map(({ key }) => key);
-    if (ingredientKeys && (ingredientKeys.length < 12 ||
+    if (ingredientKeys && (ingredientKeys.length < INGREDIENT_CANDIDATE_COUNT ||
       source.slots.some(({ answer }) => !answer.ingredientKey || !ingredientKeys.includes(answer.ingredientKey)))) {
       throw new OpenAIRecipeError("openai_invalid");
     }
@@ -485,7 +492,7 @@ Never choose the soft-boiled egg key for a hard-boiled egg.`
   ): Promise<unknown> {
     let response: Response;
     try {
-      response = await this.request("https://api.openai.com/v1/responses", {
+      response = await this.request(OPENAI_RESPONSES_URL, {
         method: "POST",
         headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
         body: JSON.stringify({

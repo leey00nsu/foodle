@@ -3,8 +3,8 @@ import { redirect } from "next/navigation";
 import { ArrowRight } from "reicon-react/icons/ArrowRight";
 import { Lock } from "reicon-react/icons/Lock";
 
-import { adminFieldClassName, adminLabelClassName } from "@/features/admin-shell/admin-styles";
-import { ADMIN_HOME_PATH, adminReturnTo } from "@/features/admin-shell/routes";
+import { adminFieldClassName, adminLabelClassName } from "@/shared/ui/admin-styles";
+import { ADMIN_HOME_PATH, ADMIN_LOGIN_API_PATH, adminReturnTo } from "@/shared/lib/admin-routes";
 import { getAdminPageSession } from "@/server/admin/page-auth";
 import { adminConfig } from "@/server/admin/session";
 import { cn } from "@/shared/lib/utils";
@@ -31,8 +31,8 @@ export default async function AdminLoginPage({ searchParams }: {
     : query.error === "invalid" ? "비밀번호가 올바르지 않습니다."
     : query.error === "rate" ? "로그인 시도 한도에 도달했습니다. 잠시 후 다시 시도하세요."
     : null;
-  const action = next === ADMIN_HOME_PATH ? "/api/admin/login"
-    : `/api/admin/login?${new URLSearchParams({ next })}`;
+  const action = next === ADMIN_HOME_PATH ? ADMIN_LOGIN_API_PATH
+    : `${ADMIN_LOGIN_API_PATH}?${new URLSearchParams({ next })}`;
 
   return (
     <div className={foodleShellClassName}>

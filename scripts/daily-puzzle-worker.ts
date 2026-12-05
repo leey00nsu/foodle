@@ -15,6 +15,9 @@ import { loadLocalEnvironment } from "./load-env";
 
 // Leave time for the longest OpenAI request and its fenced database write.
 const shutdownTimeoutMs = 90_000;
+const WORKER_DB_CONNECT_TIMEOUT_MS = 5_000;
+const WORKER_DB_STATEMENT_TIMEOUT_MS = 4_000;
+const WORKER_DB_QUERY_TIMEOUT_MS = 5_000;
 
 function log(entry: { event: string }) {
   console.log(JSON.stringify({ timestamp: new Date().toISOString(), ...entry }));
@@ -24,9 +27,9 @@ async function main() {
   loadLocalEnvironment();
   const { db, pool } = createDatabase(undefined, {
     allowExitOnIdle: true,
-    connectionTimeoutMillis: 5_000,
-    statement_timeout: 4_000,
-    query_timeout: 5_000,
+    connectionTimeoutMillis: WORKER_DB_CONNECT_TIMEOUT_MS,
+    statement_timeout: WORKER_DB_STATEMENT_TIMEOUT_MS,
+    query_timeout: WORKER_DB_QUERY_TIMEOUT_MS,
   });
   const shutdown = new AbortController();
   let shutdownTimer: NodeJS.Timeout | undefined;

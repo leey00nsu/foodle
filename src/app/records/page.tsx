@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { ChefRecords } from "@/_pages/records";
+import { ChefRecords } from "@/_pages/records/chef-records";
 import { db } from "@/server/db/client";
 import { getPublishedDates } from "@/server/puzzle-archive/archive-service";
 import { toKstDate } from "@/shared/lib/kst-date";

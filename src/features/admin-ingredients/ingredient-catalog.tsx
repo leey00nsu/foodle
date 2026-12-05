@@ -11,16 +11,14 @@ import {
 import { Fragment, useMemo, useState } from "react";
 import { Search } from "reicon-react/icons/Search";
 
-import { adminFieldClassName, adminLabelClassName } from "@/features/admin-shell/admin-styles";
-import type { staticIngredientCatalog } from "@/server/authoring/static-ingredient-catalog";
+import type { CatalogIngredient } from "@/entities/puzzle/model/ingredient-catalog";
+import { adminFieldClassName, adminLabelClassName } from "@/shared/ui/admin-styles";
 import { cn } from "@/shared/lib/utils";
 import { Card } from "@/shared/ui/card";
 import { journalCardClassName } from "@/shared/ui/foodle-layout";
 import { IngredientSprite } from "@/shared/ui/ingredient-sprite";
 
-type Ingredient = (typeof staticIngredientCatalog)[number];
-
-const column = createColumnHelper<Ingredient>();
+const column = createColumnHelper<CatalogIngredient>();
 const columns = [
   column.accessor("id", {
     enableGlobalFilter: false,
@@ -63,14 +61,14 @@ function normalizeSearch(search: string) {
   return search.normalize("NFKC").trim().toLowerCase();
 }
 
-const ingredientFilter: FilterFn<Ingredient> = (row, columnId, query: string) => {
+const ingredientFilter: FilterFn<CatalogIngredient> = (row, columnId, query: string) => {
   const value = row.getValue<string | readonly string[]>(columnId);
   const terms = typeof value === "string" ? [value] : value;
   return terms.some((term) => term.normalize("NFKC").toLowerCase().includes(query));
 };
 ingredientFilter.resolveFilterValue = normalizeSearch;
 
-export function IngredientCatalog({ ingredients }: { ingredients: typeof staticIngredientCatalog }) {
+export function IngredientCatalog({ ingredients }: { ingredients: readonly CatalogIngredient[] }) {
   const [search, setSearch] = useState("");
   const data = useMemo(() => [...ingredients], [ingredients]);
   const table = useReactTable({

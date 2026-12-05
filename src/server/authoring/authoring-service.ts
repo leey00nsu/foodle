@@ -1,6 +1,9 @@
-import { randomInt, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 
+import { INGREDIENT_COMBINATION_COUNT } from "@/entities/puzzle/model/game-rules";
+import { KST_AUTHORING_START_HOUR } from "@/entities/puzzle/model/authoring-schedule";
+import type { DailyPuzzleBlueprint } from "@/entities/puzzle/model/blueprint";
 import { and, eq, sql } from "drizzle-orm";
 
 import type { FoodleDatabase } from "@/server/db/client";
@@ -17,7 +20,6 @@ import {
 import { assembleBlueprintPrompt } from "@/server/generation/blueprint-prompt";
 import {
   buildCombinationPromptPlan,
-  COMBINATION_PROMPT_COUNT,
   COMBINATION_PROMPT_VERSION,
   inspectCombinationPromptProgress,
   isCompleteCombinationPromptMap,
@@ -25,7 +27,7 @@ import {
 import {
   DAILY_IMAGE_OUTPUT,
   DEFAULT_DAILY_IMAGE_MODEL,
-  DEFAULT_LEESFIELD_ASSET_HOST,
+  getLeesfieldAssetHost,
   PRECOMPUTED_IMAGE_MODE,
   isLeesfieldAssetUrl,
   photoDynamicParams,
@@ -33,8 +35,10 @@ import {
 } from "@/server/generation/image-profile";
 import { LEESFIELD_POLL_INTERVAL_MS, Leesfield, LeesfieldError } from "@/server/generation/leesfield";
 import { publicPuzzleOptions, publicPuzzleRecipe } from "@/server/public-puzzle-slots";
-import { startOfKstDay, toKstDate } from "@/shared/lib/kst-date";
+import type { BlueprintCuisine } from "@/shared/lib/blueprint-cuisine";
+import { HOUR_MS, startOfKstDay, toKstDate } from "@/shared/lib/kst-date";
 
+import { randomGenerationSeed } from "./generation-seed";
 import { getPuzzleReview } from "./puzzle-review-state";
 import { activeAuthoringLease as activeLease, dbAfter, type AuthoringLease as Lease } from "./authoring-lease";
 import {
@@ -45,13 +49,12 @@ import {
   progressCombinationImages,
   sealedCombinationImages,
 } from "./daily-combination-images";
-import { blueprintRecipeSources, type BlueprintCuisine, type DailyBlueprintSource } from "./blueprint-recipe-sources";
+import { blueprintRecipeSources, type DailyBlueprintSource } from "./blueprint-recipe-sources";
 import {
   buildBlueprintRecipe,
   DAILY_PUZZLE_BLUEPRINT_VERSION,
   diagnoseDailyPuzzleBlueprint,
   validateDailyPuzzleBlueprint,
-  type DailyPuzzleBlueprint,
 } from "./daily-puzzle-blueprint";
 import { loadIngredientCatalog } from "./ingredient-catalog";
 import {
@@ -65,7 +68,7 @@ import {
   currentMenuPlan, isBlueprintMenu, lockMenuPlanningDate, markWorkerMenuAttempt, proposeAutomaticMenuForDate, readMenuPlanRevision,
 } from "./menu-planning";
 import {
-  DEFAULT_OPENAI_MODEL, OpenAIBlueprintValidationError, OpenAIRecipeClient, OpenAIRecipeError,
+  getAuthoringOpenAIModel, OpenAIBlueprintValidationError, OpenAIRecipeClient, OpenAIRecipeError,
 } from "./openai-recipe";
 import {
   authoringDateSchema,
@@ -88,9 +91,10 @@ const leaseMs = 35_000;
 const deadlineMs = 30 * 60_000;
 const staticCombinationRequestTimeoutMs = 70_000;
 const staticCombinationLeaseMs = 85_000;
-const staticDeadlineMs = 2 * 60 * 60_000;
+const staticDeadlineMs = 2 * HOUR_MS;
 const transientRetryMs = 10_000;
 const invalidRecipeRetryMs = 60_000;
+const DRAFT_REJECTION_REASON_MAX_LENGTH = 1_000;
 const clearLease = { leaseToken: null, leaseUntil: null };
 
 type JobUpdate = Partial<Pick<DailyPuzzleAuthoring,
@@ -153,12 +157,12 @@ function dailyImageModel() {
 
 function newGenerationSettings() {
   return {
-    openaiModel: process.env.OPENAI_MODEL?.trim() || DEFAULT_OPENAI_MODEL,
+    openaiModel: getAuthoringOpenAIModel(),
     generationModel: dailyImageModel(),
     ingredientCatalogVersion: STATIC_INGREDIENT_CATALOG_VERSION,
     blueprintVersion: DAILY_PUZZLE_BLUEPRINT_VERSION,
     imageMode: PRECOMPUTED_IMAGE_MODE,
-    generationSeed: randomInt(0, 2_147_483_648),
+    generationSeed: randomGenerationSeed(),
     generationOutput: DAILY_IMAGE_OUTPUT,
     startedAt: dbAfter(0),
     deadlineAt: newDeadline(STATIC_INGREDIENT_CATALOG_VERSION),
@@ -270,7 +274,8 @@ async function claimStage(
       const now = clock();
       const today = toKstDate(now);
       if (date < today) throw new AuthoringInputError("past_date");
-      const preparationWindow = date === defaultAuthoringDate(now) && now.getTime() - startOfKstDay(now) >= 10 * 60 * 60_000;
+      const preparationWindow = date === defaultAuthoringDate(now) &&
+        now.getTime() - startOfKstDay(now) >= KST_AUTHORING_START_HOUR * HOUR_MS;
       const plan = await currentMenuPlan(tx, date);
       const fixed = plan?.selection?.selectedBy !== "existing" && plan?.selection;
       const manualRecovery = !scheduled && date === today;
@@ -357,7 +362,7 @@ async function claimStage(
     // The count is used only for timing. runStage validates the actual keys and prompts.
     const mayGenerateStaticPrompts = job.ingredientCatalogVersion === STATIC_INGREDIENT_CATALOG_VERSION &&
       job.combinationPromptVersion === COMBINATION_PROMPT_VERSION && job.recipe !== null && job.startBody === null &&
-      Object.keys(job.combinationPrompts ?? {}).length < COMBINATION_PROMPT_COUNT;
+      Object.keys(job.combinationPrompts ?? {}).length < INGREDIENT_COMBINATION_COUNT;
     const needsLongRequest = mayGenerateStaticPrompts || needsBlueprint;
     const leaseToken = randomUUID();
     await tx.update(jobs).set({
@@ -684,7 +689,7 @@ async function advanceCombinationBatch(database: FoodleDatabase, lease: Lease, s
     if (update) return saveStage(database, lease, { update });
   } else {
     const rows = await loadCombinationImages(database, lease.puzzleDate);
-    if (rows.length !== COMBINATION_PROMPT_COUNT || rows.every((row) => row.imageUrl !== null)) {
+    if (rows.length !== INGREDIENT_COMBINATION_COUNT || rows.every((row) => row.imageUrl !== null)) {
       const batch = sealedCombinationImages(lease, blueprint, rows);
       return saveStage(database, lease, batch ? { imageUrl: batch.answer.imageUrl, batch } : failed("combination_prompts_invalid"));
     }
@@ -857,7 +862,7 @@ export async function rejectPuzzleAuthoring(
 ): Promise<AuthoringStatus> {
   const date = requiredDate(input);
   const reason = reasonInput?.trim();
-  if (!reason || reason.length > 1000) throw new AuthoringInputError("invalid_rejection");
+  if (!reason || reason.length > DRAFT_REJECTION_REASON_MAX_LENGTH) throw new AuthoringInputError("invalid_rejection");
   return database.transaction(async (tx) => {
     await lockMenuPlanningDate(tx, date);
     const [job] = await tx.select().from(jobs).where(jobFilter(date)).for("update");
@@ -886,7 +891,7 @@ export async function rejectPuzzleAuthoring(
       targetImageUrl: null,
       ingredientIconJobs: null,
       generationId: randomUUID(),
-      generationSeed: randomInt(0, 2_147_483_648),
+      generationSeed: randomGenerationSeed(),
       deadlineAt: newDeadline(job.ingredientCatalogVersion),
       ...(job.imageMode === PRECOMPUTED_IMAGE_MODE ? {
         ...newGenerationSettings(),
@@ -988,7 +993,7 @@ async function publishOwnedPuzzle(
     if (puzzle.status === "published") return summarizePuzzle(puzzle, true);
     if (date < toKstDate(now ?? new Date())) throw new AuthoringInputError("past_date");
 
-    const assetHost = process.env.LEESFIELD_ASSET_HOST || DEFAULT_LEESFIELD_ASSET_HOST;
+    const assetHost = getLeesfieldAssetHost();
     const usesBlueprint = job.blueprintVersion !== null || job.blueprint !== null ||
       puzzle.blueprintVersion !== null || puzzle.blueprint !== null;
     const sealed = job.imageMode !== puzzle.imageMode ? false

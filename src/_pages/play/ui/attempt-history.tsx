@@ -1,6 +1,6 @@
 import { History } from "reicon-react";
 
-import type { CookResult, DailyPuzzle } from "@/entities/puzzle";
+import type { CookResult, DailyPuzzle } from "@/entities/puzzle/model/contracts";
 import { cn } from "@/shared/lib/utils";
 import { FoodleButton } from "@/shared/ui/foodle-button";
 

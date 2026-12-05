@@ -11,5 +11,5 @@ function Toggle({ ref: motionForwardedRef, className, variant = "default", size 
 
   return <Primitive ref={styleMotionRef1} data-slot="toggle" className={(state) => cn(!unstyled && toggleVariants({variant,size}), typeof className === "function" ? className(state) : className)} {...props} />;
 }
-export { Toggle, toggleVariants };
+export { Toggle };
 export type { ToggleProps };

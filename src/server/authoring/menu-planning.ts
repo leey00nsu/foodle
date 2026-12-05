@@ -1,5 +1,7 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 
+import { MENU_PLANNING_DAYS } from "@/entities/puzzle/model/authoring-schedule";
+import type { MenuDay } from "@/entities/puzzle/model/menu-calendar";
 import type { FoodleDatabase } from "@/server/db/client";
 import {
   dailyMenuPlanRevisions as revisions, dailyMenuPlans as plans, dailyPuzzleAuthoring as jobs,
@@ -7,18 +9,18 @@ import {
 } from "@/server/db/schema";
 import { PRECOMPUTED_IMAGE_MODE } from "@/server/generation/image-profile";
 import { blueprintCuisineCategories, type BlueprintCuisine } from "@/shared/lib/blueprint-cuisine";
-import { toKstDate } from "@/shared/lib/kst-date";
-import { addCalendarDays, shiftCalendarMonth } from "@/shared/lib/menu-calendar";
+import { toIsoCalendarDate, toKstDate } from "@/shared/lib/kst-date";
+import { addCalendarDays, calendarMonthEnd } from "@/shared/lib/calendar-date";
 
 import { blueprintRecipeSources, type DailyBlueprintSource } from "./blueprint-recipe-sources";
-import type { LlmMenuRequest, LlmMenuSource } from "./llm-menu-source";
+import { LLM_MENU_POLICY, type LlmMenuRequest, type LlmMenuSource } from "./llm-menu-source";
 import { lockMenuReservations, readMenuReservations } from "./menu-reservation";
-import { DEFAULT_OPENAI_MODEL, OpenAIRecipeClient, OpenAIRecipeError } from "./openai-recipe";
+import { getAuthoringOpenAIModel, OpenAIRecipeClient, OpenAIRecipeError } from "./openai-recipe";
 import { getPuzzleReview } from "./puzzle-review-state";
 import { authoringDateSchema } from "./recipe-contract";
 import { normalizedMenuName, sourceNames } from "./recipe-source-names";
 
-export const MENU_PLANNING_DAYS = 30;
+const MENU_PLANNING_DATE_LOCK = "foodle:menu-planning-date";
 const categoriesPerBatch = 2;
 const proposalTimeoutMs = 25_000;
 const horizonBudgetMs = 45_000;
@@ -32,7 +34,7 @@ export class MenuPlanningError extends Error {
 }
 
 export function isBlueprintMenu(source: typeof revisions.$inferSelect.source): source is DailyBlueprintSource {
-  return source !== null && ("ingredientEvidence" in source || ("policy" in source && source.policy === "llm-menu-v1"));
+  return source !== null && ("ingredientEvidence" in source || ("policy" in source && source.policy === LLM_MENU_POLICY));
 }
 
 export function catalogMenu(value: string) {
@@ -43,7 +45,7 @@ export function catalogMenu(value: string) {
 
 // Writers that own a date take this lock before the job row and shared menu reservation lock.
 export async function lockMenuPlanningDate(tx: FoodleDatabase, date: string) {
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext('foodle:menu-planning-date'), hashtext(${date}))`);
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${MENU_PLANNING_DATE_LOCK}), hashtext(${date}))`);
 }
 
 export async function currentMenuPlan(database: FoodleDatabase, date: string) {
@@ -157,7 +159,7 @@ function reservationsForDate(database: FoodleDatabase, date: string) {
 
 function requestProposals(openai: MenuProposalClient, requests: readonly LlmMenuRequest[], signal?: AbortSignal) {
   const timeout = AbortSignal.timeout(proposalTimeoutMs);
-  return openai.proposeDailyMenus(process.env.OPENAI_MODEL?.trim() || DEFAULT_OPENAI_MODEL, requests,
+  return openai.proposeDailyMenus(getAuthoringOpenAIModel(), requests,
     signal ? AbortSignal.any([signal, timeout]) : timeout);
 }
 
@@ -258,7 +260,7 @@ export async function retryUnplannedMenu(database: FoodleDatabase, date: string,
   if (outcome === "unavailable") throw new MenuPlanningError("menu_unavailable");
 }
 
-export async function assertMenuEdit(
+async function assertMenuEdit(
   database: FoodleDatabase, date: string, revision: number, now: Date, replaceStarted = false, reviewVersion: string | null = null,
 ) {
   assertPlanningDate(date, now);
@@ -347,8 +349,7 @@ export async function commitMenuSelection(
 
 export async function getMenuCalendar(database: FoodleDatabase, month: string, today: string) {
   const tomorrow = addCalendarDays(today, 1);
-  const next = shiftCalendarMonth(month, 1);
-  const last = next ? addCalendarDays(`${next}-01`, -1) : "9999-12-31";
+  const last = toIsoCalendarDate(calendarMonthEnd(month));
   const dates = new Set([today, tomorrow]);
   for (let date = `${month}-01`; date <= last; date = addCalendarDays(date, 1)) {
     dates.add(date);
@@ -357,7 +358,7 @@ export async function getMenuCalendar(database: FoodleDatabase, month: string, t
   return menuSummaries(database, [...dates].sort());
 }
 
-async function menuSummaries(database: FoodleDatabase, dates: string[]) {
+async function menuSummaries(database: FoodleDatabase, dates: string[]): Promise<MenuDay[]> {
   if (!dates.length) return [];
   return database.select({
     date: sql<string>`dates.puzzle_date::text`,

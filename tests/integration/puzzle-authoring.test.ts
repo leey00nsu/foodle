@@ -8,10 +8,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { runDailyPuzzleCommand } from "../../scripts/daily-puzzle";
 import { migrateDatabase } from "../../scripts/migrate";
 import { seedDailyPuzzle } from "../../scripts/seed-data";
-import type { CookSelection, PuzzlePublicData, RecipeAnswer } from "@/entities/puzzle";
-import {
-  advancePuzzleAuthoring, autoPublishPuzzleAuthoring, handlePuzzleAuthoringRequest, reserveDailyPuzzleBlueprint,
-} from "@/server/authoring";
+import type { CookSelection, PuzzlePublicData, RecipeAnswer } from "@/entities/puzzle/model/contracts";
+import { advancePuzzleAuthoring, autoPublishPuzzleAuthoring, reserveDailyPuzzleBlueprint } from "@/server/authoring/authoring-service";
+import { handlePuzzleAuthoringRequest } from "@/server/authoring/authoring-http";
 import { DAILY_PUZZLE_BLUEPRINT_VERSION, type DailyBlueprintDiagnostic } from "@/server/authoring/daily-puzzle-blueprint";
 import { inspectPuzzleAuthoringStatus, recordPuzzleReadiness } from "@/server/authoring/authoring-service";
 import { nextCombinationBatchDelay } from "@/server/authoring/daily-combination-images";

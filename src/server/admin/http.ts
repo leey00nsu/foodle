@@ -2,9 +2,9 @@ import "server-only";
 
 import { NextResponse, type NextRequest } from "next/server";
 
-import { ADMIN_LOGIN_PATH, adminLoginUrl, adminReturnTo } from "@/features/admin-shell/routes";
+import { ADMIN_LOGIN_PATH, adminLoginUrl, adminReturnTo } from "@/shared/lib/admin-routes";
 import { db } from "@/server/db/client";
-import { checkRequestRateLimit } from "@/server/rate-limit";
+import { checkRequestRateLimit } from "@/server/rate-limit/request-rate-limit";
 
 import {
   ADMIN_SESSION_COOKIE,

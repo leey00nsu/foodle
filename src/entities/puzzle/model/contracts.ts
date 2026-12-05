@@ -1,11 +1,11 @@
 import type { CatalogMenu } from "./cookbook-catalog";
 
-export type PuzzleOption = {
+type PuzzleOption = {
   id: string;
   label: string;
 };
 
-export type PuzzleIngredient = PuzzleOption | { id: string; iconUrl: string; labelLength: number };
+type PuzzleIngredient = PuzzleOption | { id: string; iconUrl: string; labelLength: number };
 
 export type PuzzleSlot = {
   id: string;

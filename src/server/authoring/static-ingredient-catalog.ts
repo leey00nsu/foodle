@@ -1,11 +1,13 @@
-import type { PuzzlePublicData, RecipeAnswer } from "@/entities/puzzle";
+import { INGREDIENT_CANDIDATE_COUNT, INGREDIENT_SELECTION_COUNT } from "@/entities/puzzle/model/game-rules";
+import type { CatalogIngredient } from "@/entities/puzzle/model/ingredient-catalog";
+import type { PuzzlePublicData, RecipeAnswer } from "@/entities/puzzle/model/contracts";
 
-import { INGREDIENT_ICON_COUNT, isStaticIngredientFoodTag, type AuthoredRecipe } from "./recipe-contract";
+import { isStaticIngredientFoodTag, type AuthoredRecipe } from "./recipe-contract";
 import type { GroundedRecipeSource } from "./recipe-sources";
 import manifest from "./static-ingredient-manifest.json";
 
 export const STATIC_INGREDIENT_CATALOG_VERSION = "static-ingredients-v1";
-export const staticIngredientCatalog: ReadonlyArray<Readonly<(typeof manifest)[number]>> = manifest;
+export const staticIngredientCatalog: readonly CatalogIngredient[] = manifest;
 const ingredientsByKey = new Map(staticIngredientCatalog.map((ingredient) => [ingredient.key, ingredient]));
 const catalogIconUrls = new Set<string>(staticIngredientCatalog.map(({ iconUrl }) => iconUrl));
 
@@ -14,15 +16,16 @@ export function staticIngredientForKey(key: string) {
 }
 
 export function hasStaticIngredientIconPaths({ ingredientIcons, ingredientPool }: PuzzlePublicData): boolean {
-  if (!ingredientIcons || !Array.isArray(ingredientPool) || ingredientPool.length !== INGREDIENT_ICON_COUNT ||
-      Object.keys(ingredientIcons).length !== INGREDIENT_ICON_COUNT) return false;
+  if (!ingredientIcons || !Array.isArray(ingredientPool) || ingredientPool.length !== INGREDIENT_CANDIDATE_COUNT ||
+      Object.keys(ingredientIcons).length !== INGREDIENT_CANDIDATE_COUNT) return false;
   const paths = ingredientPool.map(({ id }) => ingredientIcons[id]);
-  return new Set(paths).size === INGREDIENT_ICON_COUNT && paths.every((path) => catalogIconUrls.has(path));
+  return new Set(paths).size === INGREDIENT_CANDIDATE_COUNT && paths.every((path) => catalogIconUrls.has(path));
 }
 
 export function hasStaticRecipeIngredients(source: GroundedRecipeSource) {
   const keys = new Set(source.slots.map(({ answer }) => answer.ingredientKey));
-  return source.mode === "ingredient-pool" && source.slots.length === 3 && keys.size === 3 &&
+  return source.mode === "ingredient-pool" && source.slots.length === INGREDIENT_SELECTION_COUNT &&
+    keys.size === INGREDIENT_SELECTION_COUNT &&
     [...keys].every((key) => key !== undefined && ingredientsByKey.has(key)) &&
     source.slots.every(({ answer }) => isStaticIngredientFoodTag(answer.foodTag));
 }
@@ -48,7 +51,7 @@ export function staticIngredientIcons(recipe: AuthoredRecipe, data: PuzzlePublic
   const { ingredientPool: pool, slots } = data;
   const referencePool = recipe.publicData.ingredientPool;
   const keys = recipe.ingredientKeys;
-  if (!Array.isArray(pool) || pool.length !== INGREDIENT_ICON_COUNT || referencePool?.length !== pool.length ||
+  if (!Array.isArray(pool) || pool.length !== INGREDIENT_CANDIDATE_COUNT || referencePool?.length !== pool.length ||
       !keys || Object.keys(keys).length !== pool.length || new Set(Object.values(keys)).size !== pool.length) {
     return undefined;
   }
@@ -68,6 +71,6 @@ export function staticIngredientIcons(recipe: AuthoredRecipe, data: PuzzlePublic
 export function matchesStaticIngredientIcons(recipe: AuthoredRecipe, data: PuzzlePublicData) {
   const expected = staticIngredientIcons(recipe, data);
   const actual = data.ingredientIcons;
-  return !!expected && !!actual && Object.keys(actual).length === INGREDIENT_ICON_COUNT &&
+  return !!expected && !!actual && Object.keys(actual).length === INGREDIENT_CANDIDATE_COUNT &&
     Object.entries(expected).every(([id, url]) => Object.hasOwn(actual, id) && actual[id] === url);
 }

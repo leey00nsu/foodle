@@ -1,0 +1,15 @@
+export type DailyPuzzleBlueprint = {
+  puzzleDate: string;
+  sourceId: string;
+  dishNameKo: string;
+  basePromptEn: string;
+  baseIngredientKeys: string[];
+  scenePromptEn: string;
+  correctKeys: string[];
+  ingredients: { canonicalKey: string; dishPromptEn: string }[];
+};
+
+export const BLUEPRINT_BASE_PROMPT_MAX_LENGTH = 600;
+export const BLUEPRINT_SCENE_PROMPT_MAX_LENGTH = 400;
+export const BLUEPRINT_INGREDIENT_PROMPT_MAX_LENGTH = 300;
+export const MAX_REGENERATION_SEED = 2_147_483_647;

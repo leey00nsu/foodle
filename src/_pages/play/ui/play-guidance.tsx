@@ -4,8 +4,9 @@ import {
 import Image from "next/image";
 import { useRef, type ReactNode, type RefObject } from "react";
 
-import type { DailyPuzzle } from "@/entities/puzzle";
-import { requiredSelectionCount, type CookFailure } from "@/features/play-puzzle";
+import { INGREDIENT_CANDIDATE_COUNT, INGREDIENT_SELECTION_COUNT, MAX_ATTEMPTS } from "@/entities/puzzle/model/game-rules";
+import type { DailyPuzzle } from "@/entities/puzzle/model/contracts";
+import { requiredSelectionCount, type CookFailure } from "@/features/play-puzzle/model/play-state";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/shared/ui/dialog";
 import { FoodleButton } from "@/shared/ui/foodle-button";
 import { ScoreMark } from "@/shared/ui/score-mark";
@@ -49,7 +50,7 @@ export function HelpDialog({ puzzle, open, onOpenChange, onStart, returnFocus, c
     {
       title: "재료를 선택하세요", image: "choose",
       description: pixelMode
-        ? <>기본 요리는 준비돼 있어요. 12개의 픽셀 그림 중 <strong>핵심 재료 3개</strong>를 골라요.</>
+        ? <>기본 요리는 준비돼 있어요. {INGREDIENT_CANDIDATE_COUNT}개의 픽셀 그림 중 <strong>핵심 재료 {INGREDIENT_SELECTION_COUNT}개</strong>를 골라요.</>
         : puzzle.ingredients
           ? `${puzzle.ingredients.length}개의 재료 중 ${requiredSelectionCount(puzzle)}개를 골라요.`
           : "슬롯마다 태그를 하나씩 골라요.",
@@ -61,8 +62,8 @@ export function HelpDialog({ puzzle, open, onOpenChange, onStart, returnFocus, c
         : "푸들 셰프가 만든 요리를 목표 사진과 비교해요.",
     },
     { title: "정답을 추리하세요", image: "guess", description: puzzle.ingredients
-      ? "최대 3회 도전할 수 있어요. 맞힌 재료는 고정되고 틀린 재료는 다시 고를 수 없어요."
-      : "최대 3회 도전할 수 있어요. 맞힌 태그는 고정되고 틀린 태그는 바꿀 수 있어요." },
+      ? `최대 ${MAX_ATTEMPTS}회 도전할 수 있어요. 맞힌 재료는 고정되고 틀린 재료는 다시 고를 수 없어요.`
+      : `최대 ${MAX_ATTEMPTS}회 도전할 수 있어요. 맞힌 태그는 고정되고 틀린 태그는 바꿀 수 있어요.` },
   ];
 
   return (

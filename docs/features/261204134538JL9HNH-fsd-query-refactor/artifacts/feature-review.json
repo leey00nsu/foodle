@@ -1,0 +1,99 @@
+{
+  "decision": "changes_requested",
+  "reviewRound": 1,
+  "featureRef": "261204134538JL9HNH-fsd-query-refactor",
+  "reviewTarget": {
+    "baseSha": "10f47c4db0fb845432d3ff7b506315db0643db56",
+    "targetSha": "28ac908c171c9cd35aca86d048b95bc6afc7089c",
+    "targetTree": "343175308abcb36a302aff01b3f94dc994f39162"
+  },
+  "findings": [
+    {
+      "priority": "P1",
+      "location": [
+        "src/entities/puzzle/api/archive-detail.ts:9",
+        "src/entities/puzzle/api/daily-leaderboard.ts:10",
+        "src/_app/play/play-coordinator.tsx:61",
+        "src/_app/play/play-coordinator.tsx:128"
+      ],
+      "finding": "Archive and rank responses contain cookie-specific data, but their Query keys lack session scope. An archive dialog that stays open on /records can display a delayed prior-session reveal or personal rank after the cookie changes while the tab is hidden. Reopen forces a fetch, but return to the still-open dialog does not. The rank GET and registration POST also lack a scope comparison.",
+      "action": "Bind private reads and rank registration to a verified session generation. Hide old projections during revalidation and discard delayed replies. Assert with two cookies that an open archive rejects the first session's delayed reveal and that rank registration stays bound to the displayed session."
+    },
+    {
+      "priority": "P2",
+      "location": [
+        "src/features/play-puzzle/model/play-runtime.ts:91",
+        "src/features/play-puzzle/model/play-runtime.ts:175",
+        "src/features/play-puzzle/model/play-store.ts:19"
+      ],
+      "finding": "A read-only probe confirmed that the round feedback disappears when the same-session return-to-play GET already contains the pending nonterminal cook. Restore drops the recovery ID, the delayed POST can no longer settle it, and the store preserves only a feedback ID that was already set. The existing late-POST test returns empty progress in the fresh snapshot.",
+      "action": "Match the pending submission ID to the newest confirmed attempt during reconciliation and show its feedback once. Assert the return route, the feedback modal, and one POST."
+    },
+    {
+      "priority": "P2",
+      "location": [
+        "src/features/play-puzzle/model/play-runtime.ts:150",
+        "tests/unit/play-runtime.test.ts:212",
+        "docs/prd/runtime-contract.md:140"
+      ],
+      "finding": "Previous-day recovery marks the ID checked before the first GET and keeps that mark after a timeout, 202, or 404. A read-only probe confirmed that a later recovery trigger sends no second GET and writes no history, even when the result is now available. The existing midnight test gives the first GET an immediate 200.",
+      "action": "Track in-flight and settled IDs separately. Permit a bounded GET-only recheck for unresolved IDs on an eligible return and assert one history write with the original date. Align the runtime documentation with the verified retry behavior or record a concrete follow-up for any deferred discrepancy."
+    },
+    {
+      "priority": "P3",
+      "location": [
+        "src/features/play-puzzle/model/play-store.ts:8",
+        "src/_pages/play/ui/foodle-board.tsx:414",
+        "docs/features/261204134538JL9HNH-fsd-query-refactor/spec.md:105"
+      ],
+      "finding": "FR-5 assigns network pending and error state to Query. The board renders both from Zustand, while the coordinator consumes only mutateAsync.",
+      "action": "Expose scoped Query network state to the board and keep submit intent, recovery ID, and feedback ID in Zustand. Reconcile the Spec and curated ownership description if the approved boundary changes."
+    },
+    {
+      "priority": "P3",
+      "location": [
+        "src/entities/puzzle/model/game-rules.ts:7",
+        "src/features/admin-menu-planning/planning-actions.tsx:203",
+        "src/features/admin-puzzle-review/review-panel.tsx:228"
+      ],
+      "finding": "Admin confirmations still hardcode the same 220-image product rule used by review validation and progress.",
+      "action": "Use the owning combination-count constant in those confirmations."
+    }
+  ],
+  "verification": "Verified the pinned tree and clean diff whitespace. The local module scan found no barrel or FSD import violation. Server-rendered records, cookbook, and protected admin reads remain in place. Rank retains its 8-second browser deadline, and admin mutations retain their separate server budgets and refresh behavior. Used the supplied 268 unit, 146 DB integration, build, and browser smoke results. Ran two additional in-memory probes against pinned source. The checkout HEAD and tasks.md differed from the target, so the review used pinned blobs.",
+  "residualRisks": [
+    "Retained evidence does not show the planned two-browser SSR isolation check, archive locked-to-revealed behavior after a session change, or successful rank registration updating archive detail. The HTTP and DB assertions do not exercise those browser transitions.",
+    "The curated targets have task references. PRD and onboarding NONE are consistent with preserving the product contract once the findings are resolved. The comparison HTML and ADR make no measured performance improvement claim."
+  ],
+  "executor": "subagent",
+  "reviewer": "Newton / 01a2417b-759f-7c72-855a-66504f64effd",
+  "baseSha": "10f47c4db0fb845432d3ff7b506315db0643db56",
+  "targetSha": "28ac908c171c9cd35aca86d048b95bc6afc7089c",
+  "targetTree": "343175308abcb36a302aff01b3f94dc994f39162",
+  "remediation": [
+    "Open archive and ranking reads move to a new observation key on visibility return. Daily rank read and writes use a cookie-derived comparison value, with a two-session rejection test.",
+    "Return-to-play snapshots open the nonterminal feedback once for the known active submission. Unit tests assert submission ID and original POST count.",
+    "Separate old-day in-flight and settled reads and allow up to three eligible GET attempts per app instance. Unit regression covers pending then resolved and one original-date write.",
+    "Use Query counters for scoped network state and Query feedback data for mapped errors. Zustand keeps request intent and UI-only fields.",
+    "Use the shared combination count for admin confirmations."
+  ],
+  "remainingFindings": [],
+  "verifiedRevision": "783f7b108e5e0948ade51b168af78253ce58daf2",
+  "verificationAfterRemediation": {
+    "unitTests": 269,
+    "isolatedPostgreSQLIntegration": 147,
+    "typeGeneration": "passed",
+    "typeCheck": "passed",
+    "productionBuild": "passed",
+    "browser": [
+      "draft reload",
+      "202 GET recovery",
+      "route transition while cooking",
+      "KST rollover and original-day history",
+      "open archive privacy after cookie replacement",
+      "archive visibility and personal ranking after actual registration",
+      "independent cookie origins on the production build"
+    ]
+  },
+  "residualRisk": "The one-round review target precedes the remediation revision. The changes were locally checked by the primary agent with the complete suite and the recorded browser verification."
+}

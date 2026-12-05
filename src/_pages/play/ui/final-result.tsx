@@ -2,15 +2,16 @@ import Image from "next/image";
 import { AlarmClock, ArrowLeft } from "reicon-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-import type { DailyPuzzle, PuzzleProgress } from "@/entities/puzzle";
-import { RecipeResult } from "@/entities/puzzle/ui";
-import { ResultShareActions } from "@/features/share-result";
+import type { DailyPuzzle, PuzzleProgress } from "@/entities/puzzle/model/contracts";
+import { RecipeResult } from "@/entities/puzzle/ui/recipe-result";
+import { ResultShareActions } from "@/features/share-result/ui/result-share-actions";
+import { SECOND_MS, SECONDS_PER_HOUR, SECONDS_PER_MINUTE } from "@/shared/lib/time-units";
 import { msUntilNextKstDay } from "@/shared/lib/kst-date";
 import { cn } from "@/shared/lib/utils";
 import { DishImage } from "@/shared/ui/dish-image";
 import { FoodleButton } from "@/shared/ui/foodle-button";
 import { foodlePageClassName } from "@/shared/ui/foodle-layout";
-import { Stars } from "@/shared/ui/result-stars";
+import { Stars } from "@/entities/puzzle/ui/result-stars";
 
 import { DailyLeaderboardResult } from "./daily-leaderboard";
 import { Reveal } from "./play-motion";
@@ -19,15 +20,15 @@ import { resultRibbonClassName, resultRibbonTitleClassName } from "./result-ribb
 const countdownDigitClassName = "min-w-[1.65em] rounded-[.36em] bg-[#fffbeb] pt-[.18em] pb-[.23em] [box-shadow:0_.1rem_.15rem_#9e572028]";
 
 function NextDishCountdown({ date }: { date: string }) {
-  const [seconds, setSeconds] = useState(() => Math.ceil(msUntilNextKstDay(date, new Date()) / 1000));
+  const [seconds, setSeconds] = useState(() => Math.ceil(msUntilNextKstDay(date, new Date()) / SECOND_MS));
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     function sync() {
       clearTimeout(timer);
       const remaining = msUntilNextKstDay(date, new Date());
-      setSeconds(Math.ceil(remaining / 1000));
-      if (remaining > 0) timer = setTimeout(sync, remaining % 1000 || 1000);
+      setSeconds(Math.ceil(remaining / SECOND_MS));
+      if (remaining > 0) timer = setTimeout(sync, remaining % SECOND_MS || SECOND_MS);
     }
 
     sync();
@@ -40,9 +41,9 @@ function NextDishCountdown({ date }: { date: string }) {
     };
   }, [date]);
 
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor(seconds / 60) % 60;
-  const remainder = seconds % 60;
+  const hours = Math.floor(seconds / SECONDS_PER_HOUR);
+  const minutes = Math.floor(seconds / SECONDS_PER_MINUTE) % SECONDS_PER_MINUTE;
+  const remainder = seconds % SECONDS_PER_MINUTE;
   const digits = (value: number) => String(value).padStart(2, "0");
 
   return (
@@ -73,11 +74,13 @@ function NextDishCountdown({ date }: { date: string }) {
   );
 }
 
-export function FinalResult({ puzzle, progress, header, onBack }: {
+export function FinalResult({ puzzle, progress, header, onBack, playScope, reloadToday }: {
   puzzle: DailyPuzzle;
   progress: PuzzleProgress;
   header: ReactNode;
   onBack: () => void;
+  playScope: string | null;
+  reloadToday: () => void;
 }) {
   const title = useRef<HTMLHeadingElement>(null);
   const { success, stars, attemptsUsed, recipe } = progress;
@@ -138,7 +141,7 @@ export function FinalResult({ puzzle, progress, header, onBack }: {
             </div>
           </div>
         </Reveal>
-        <DailyLeaderboardResult key={puzzle.id} puzzle={puzzle} progress={progress}
+        <DailyLeaderboardResult key={puzzle.id} puzzle={puzzle} progress={progress} playScope={playScope} reloadToday={reloadToday}
           countdown={<Reveal order={2}><NextDishCountdown date={puzzle.date} /></Reveal>}
         />
         {recipe && <Reveal order={3}><RecipeResult recipe={recipe} options={puzzle} matched={matched} /></Reveal>}

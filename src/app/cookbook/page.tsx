@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { Cookbook } from "@/_pages/cookbook";
+import { Cookbook } from "@/_pages/cookbook/cookbook";
 import { db } from "@/server/db/client";
 import { getCookbookSnapshot } from "@/server/puzzle-archive/archive-service";
 import { toKstDate } from "@/shared/lib/kst-date";

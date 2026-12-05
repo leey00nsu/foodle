@@ -1,7 +1,7 @@
 import { BookOpen } from "reicon-react/icons/BookOpen";
 
 import { IngredientCatalog } from "@/features/admin-ingredients/ingredient-catalog";
-import { AdminPageHeader } from "@/features/admin-shell";
+import { AdminPageHeader } from "@/features/admin-shell/admin-page-header";
 import { requireAdminPageSession } from "@/server/admin/page-auth";
 import { staticIngredientCatalog } from "@/server/authoring/static-ingredient-catalog";
 

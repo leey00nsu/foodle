@@ -2,11 +2,12 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
 
 const EDGE_AUTH_HEADER = "X-Foodle-Edge-Auth";
+const MIN_RATE_LIMIT_CREDENTIAL_LENGTH = 32;
 const LOOPBACK_IP = "127.0.0.1";
 const LOCAL_RATE_LIMIT_KEY = "foodle-local-loopback-rate-limit-key";
 
 function validSecret(value: string): boolean {
-  return value.length >= 32 && !/[^\x21-\x2b\x2d-\x7e]/.test(value);
+  return value.length >= MIN_RATE_LIMIT_CREDENTIAL_LENGTH && !/[^\x21-\x2b\x2d-\x7e]/.test(value);
 }
 
 function normalizeIp(value: string): string | null {

@@ -1,38 +1,46 @@
 import { z } from "zod";
 
-import type { PuzzlePublicData } from "@/entities/puzzle";
+import { MENU_NAME_MAX_LENGTH } from "@/entities/puzzle/model/menu-calendar";
+import { INGREDIENT_CANDIDATE_COUNT, INGREDIENT_SELECTION_COUNT } from "@/entities/puzzle/model/game-rules";
+import {
+  BLUEPRINT_BASE_PROMPT_MAX_LENGTH, BLUEPRINT_INGREDIENT_PROMPT_MAX_LENGTH, BLUEPRINT_SCENE_PROMPT_MAX_LENGTH, type DailyPuzzleBlueprint,
+} from "@/entities/puzzle/model/blueprint";
+import type { PuzzlePublicData } from "@/entities/puzzle/model/contracts";
 import { buildIngredientPool } from "@/server/ingredient-pool";
 
 import { blueprintIngredientMentions } from "./blueprint-ingredient-mentions";
 import type { DailyBlueprintSource } from "./blueprint-recipe-sources";
-import { authoringDateSchema, INGREDIENT_ICON_COUNT, type AuthoredRecipe } from "./recipe-contract";
+import { authoringDateSchema, type AuthoredRecipe } from "./recipe-contract";
 import { staticIngredientCatalog, staticIngredientForKey, staticIngredientIcons } from "./static-ingredient-catalog";
 
 export const DAILY_PUZZLE_BLUEPRINT_VERSION = "daily-blueprint-v1";
 
+const BLUEPRINT_SLOT_ID = "ingredients";
+const BLUEPRINT_SLOT_LABEL = "재료";
+const BLUEPRINT_OPTION_ID_PREFIX = "option-";
+const BLUEPRINT_OPTION_NUMBER_START = 1;
+const SAVED_BLUEPRINT_OPTION_OFFSETS = [0, BLUEPRINT_OPTION_NUMBER_START];
+
 const catalogKey = z.enum(staticIngredientCatalog.map(({ key }) => key));
-const answerCount = 3;
 
 export function dailyPuzzleBlueprintSchema(date: string, sourceIds: readonly string[]) {
   return z.strictObject({
     puzzleDate: z.enum([date]),
     sourceId: z.enum(sourceIds),
-    dishNameKo: z.string().min(1).max(60),
-    basePromptEn: z.string().min(1).max(600),
+    dishNameKo: z.string().min(1).max(MENU_NAME_MAX_LENGTH),
+    basePromptEn: z.string().min(1).max(BLUEPRINT_BASE_PROMPT_MAX_LENGTH),
     baseIngredientKeys: z.array(catalogKey).max(staticIngredientCatalog.length),
-    scenePromptEn: z.string().min(1).max(400),
-    correctKeys: z.array(catalogKey).length(answerCount),
+    scenePromptEn: z.string().min(1).max(BLUEPRINT_SCENE_PROMPT_MAX_LENGTH),
+    correctKeys: z.array(catalogKey).length(INGREDIENT_SELECTION_COUNT),
     ingredients: z.array(z.strictObject({
       canonicalKey: catalogKey,
-      dishPromptEn: z.string().min(1).max(300),
-    })).length(INGREDIENT_ICON_COUNT),
+      dishPromptEn: z.string().min(1).max(BLUEPRINT_INGREDIENT_PROMPT_MAX_LENGTH),
+    })).length(INGREDIENT_CANDIDATE_COUNT),
   });
 }
 
-export type DailyPuzzleBlueprint = z.infer<ReturnType<typeof dailyPuzzleBlueprintSchema>>;
-
 type BlueprintField = keyof DailyPuzzleBlueprint;
-export type DailyBlueprintFieldPath =
+type DailyBlueprintFieldPath =
   | readonly [BlueprintField]
   | readonly ["baseIngredientKeys" | "correctKeys" | "ingredients", number]
   | readonly ["ingredients", number, keyof DailyPuzzleBlueprint["ingredients"][number]];
@@ -193,17 +201,17 @@ export function validateDailyPuzzleBlueprint(
 
 export function blueprintOptionKeys(blueprint: DailyPuzzleBlueprint, { slots }: PuzzlePublicData) {
   const [slot] = slots;
-  if (slots.length !== 1 || !slot.id || slot.label !== "재료" ||
-      slot.options.length !== INGREDIENT_ICON_COUNT ||
-      !Array.isArray(blueprint.ingredients) || blueprint.ingredients.length !== INGREDIENT_ICON_COUNT) {
+  if (slots.length !== 1 || !slot.id || slot.label !== BLUEPRINT_SLOT_LABEL ||
+      slot.options.length !== INGREDIENT_CANDIDATE_COUNT ||
+      !Array.isArray(blueprint.ingredients) || blueprint.ingredients.length !== INGREDIENT_CANDIDATE_COUNT) {
     return undefined;
   }
   const ids = slot.options.map(({ id }) => id);
   const canonicalKeys = blueprint.ingredients.map(({ canonicalKey }) => canonicalKey);
   // Early reservations used positional IDs. Keep the saved option IDs and verify their catalog mapping.
   const matchesIds = ids.every((id, index) => id === canonicalKeys[index]) ||
-    [0, 1].some((offset) => ids.every((id, index) => id === `option-${index + offset}`));
-  if (!matchesIds || new Set(ids).size !== INGREDIENT_ICON_COUNT ||
+    SAVED_BLUEPRINT_OPTION_OFFSETS.some((offset) => ids.every((id, index) => id === `${BLUEPRINT_OPTION_ID_PREFIX}${index + offset}`));
+  if (!matchesIds || new Set(ids).size !== INGREDIENT_CANDIDATE_COUNT ||
       slot.options.some(({ label }, index) => label !== staticIngredientForKey(canonicalKeys[index])?.label)) {
     return undefined;
   }
@@ -214,10 +222,10 @@ export function buildBlueprintRecipe(
   blueprint: DailyPuzzleBlueprint, storedData?: PuzzlePublicData,
 ): AuthoredRecipe | undefined {
   const slots = storedData?.slots ?? [{
-    id: "ingredients",
-    label: "재료",
+    id: BLUEPRINT_SLOT_ID,
+    label: BLUEPRINT_SLOT_LABEL,
     options: blueprint.ingredients.map(({ canonicalKey }, index) => ({
-      id: `option-${index + 1}`, label: staticIngredientForKey(canonicalKey)?.label ?? "",
+      id: `${BLUEPRINT_OPTION_ID_PREFIX}${index + BLUEPRINT_OPTION_NUMBER_START}`, label: staticIngredientForKey(canonicalKey)?.label ?? "",
     })),
   }];
   const optionKeys = blueprintOptionKeys(blueprint, { slots });
@@ -229,8 +237,8 @@ export function buildBlueprintRecipe(
     answerByKey.set(optionKeys.get(optionId)!, { slotId, slotLabel, optionId, optionLabel });
   }
   const ingredientPool = storedData ? storedData.ingredientPool : buildIngredientPool({ slots });
-  if (!ingredientPool || ingredientPool.length !== INGREDIENT_ICON_COUNT ||
-      new Set(ingredientPool.map(({ optionId }) => optionId)).size !== INGREDIENT_ICON_COUNT ||
+  if (!ingredientPool || ingredientPool.length !== INGREDIENT_CANDIDATE_COUNT ||
+      new Set(ingredientPool.map(({ optionId }) => optionId)).size !== INGREDIENT_CANDIDATE_COUNT ||
       ingredientPool.some((entry) => entry.slotId !== slotId || !optionKeys.has(entry.optionId))) return undefined;
   const answerSlots = [];
   for (const key of blueprint.correctKeys) {

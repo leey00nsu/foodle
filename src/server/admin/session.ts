@@ -6,9 +6,14 @@ import { SignJWT, errors, jwtVerify } from "jose";
 
 import type { FoodleDatabase } from "@/server/db/client";
 import { adminSessions } from "@/server/db/schema";
+import { FOODLE_PUBLIC_ORIGIN } from "@/shared/lib/site-origin";
+import { SECOND_MS, SECONDS_PER_HOUR } from "@/shared/lib/time-units";
 
 export const ADMIN_SESSION_COOKIE = "foodle_admin_session";
-export const ADMIN_SESSION_SECONDS = 8 * 60 * 60;
+export const ADMIN_SESSION_SECONDS = 8 * SECONDS_PER_HOUR;
+const DEFAULT_LOCAL_ADMIN_ORIGIN = "http://localhost:3000";
+const MIN_ADMIN_SESSION_SECRET_BYTES = 32;
+const MAX_ADMIN_SESSION_TOKEN_LENGTH = 1024;
 const TOKEN_ISSUER = "foodle";
 const TOKEN_AUDIENCE = "foodle-admin";
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -18,12 +23,12 @@ export function adminConfig() {
   const secret = process.env.ADMIN_SESSION_SECRET;
   const production = process.env.NODE_ENV === "production";
   const origin = process.env.ADMIN_ORIGIN || (production
-    ? "https://foodle.code-orangutan.site"
-    : "http://localhost:3000");
+    ? FOODLE_PUBLIC_ORIGIN
+    : DEFAULT_LOCAL_ADMIN_ORIGIN);
   const url = URL.parse(origin);
 
   if (
-    !password?.trim() || !secret?.trim() || Buffer.byteLength(secret) < 32 ||
+    !password?.trim() || !secret?.trim() || Buffer.byteLength(secret) < MIN_ADMIN_SESSION_SECRET_BYTES ||
     !url || url.origin !== origin ||
     (url.protocol !== "https:" && (production || url.protocol !== "http:"))
   ) {
@@ -43,8 +48,8 @@ export function matchesAdminPassword(password: string, config: AdminConfig): boo
 
 export async function createAdminSession(db: FoodleDatabase, config: AdminConfig) {
   const id = randomUUID();
-  const issuedAt = Math.floor(Date.now() / 1000);
-  const expiresAt = new Date((issuedAt + ADMIN_SESSION_SECONDS) * 1000);
+  const issuedAt = Math.floor(Date.now() / SECOND_MS);
+  const expiresAt = new Date((issuedAt + ADMIN_SESSION_SECONDS) * SECOND_MS);
   const token = await new SignJWT({})
     .setProtectedHeader({ alg: "HS256", typ: "JWT" })
     .setIssuer(TOKEN_ISSUER)
@@ -63,7 +68,7 @@ export async function createAdminSession(db: FoodleDatabase, config: AdminConfig
 }
 
 export async function readAdminSession(db: FoodleDatabase, config: AdminConfig, token?: string) {
-  if (!token || token.length > 1024) return null;
+  if (!token || token.length > MAX_ADMIN_SESSION_TOKEN_LENGTH) return null;
 
   const now = new Date();
   let id: string | undefined;

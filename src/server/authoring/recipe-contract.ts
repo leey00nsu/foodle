@@ -1,9 +1,12 @@
 import { z } from "zod";
 
-import type { PuzzlePublicData, RecipeAnswer } from "@/entities/puzzle";
+import { LEGACY_FIVE_SLOT_COUNT, LEGACY_THREE_SLOT_COUNT, MAX_ATTEMPTS } from "@/entities/puzzle/model/game-rules";
+import { LEGACY_PIXEL_INGREDIENT_LABEL_MAX_LENGTH, LEGACY_PIXEL_INGREDIENT_PROMPT_MAX_LENGTH } from "@/entities/puzzle/model/ingredient-catalog";
+import type { PuzzlePublicData, RecipeAnswer } from "@/entities/puzzle/model/contracts";
 import {
   composeFoodTagPrompt,
   foodTagKey,
+  MAX_FOOD_TAG_LENGTH,
   normalizeFixedFoodTags,
   normalizeFoodTag,
   normalizeVisibleFoodTag,
@@ -11,7 +14,8 @@ import {
 } from "@/server/generation/food-tag-prompt";
 import type { OptionPrompts } from "@/server/generation/image-profile";
 import { buildIngredientPool } from "@/server/ingredient-pool";
-import { toKstDate } from "@/shared/lib/kst-date";
+import { hasSupportedCalendarYear } from "@/shared/lib/calendar-date";
+import { DAY_MS, toKstDate } from "@/shared/lib/kst-date";
 
 import type { RecipeCatalogIngredient } from "./ingredient-catalog";
 import { ingredientIconKey } from "./ingredient-icon-key";
@@ -44,17 +48,18 @@ function makeAuthoredRecipeSchema<T extends z.ZodType>(
   });
 }
 
-export const authoredRecipeSchema = makeAuthoredRecipeSchema(5, 5, foodOption);
-export const threeSlotAuthoredRecipeSchema = makeAuthoredRecipeSchema(3, 4, foodOption);
-export const pixelAuthoredRecipeSchema = makeAuthoredRecipeSchema(3, 4, pixelFoodOption);
+const legacyFiveSlotOptionCount = 5;
+const legacyThreeSlotOptionCount = 4;
+
+export const authoredRecipeSchema = makeAuthoredRecipeSchema(LEGACY_FIVE_SLOT_COUNT, legacyFiveSlotOptionCount, foodOption);
+export const threeSlotAuthoredRecipeSchema = makeAuthoredRecipeSchema(LEGACY_THREE_SLOT_COUNT, legacyThreeSlotOptionCount, foodOption);
+export const pixelAuthoredRecipeSchema = makeAuthoredRecipeSchema(LEGACY_THREE_SLOT_COUNT, legacyThreeSlotOptionCount, pixelFoodOption);
 export function canonicalAuthoredRecipeSchema(ingredientKeys: readonly string[]) {
-  return makeAuthoredRecipeSchema(3, 4, z.strictObject({
+  return makeAuthoredRecipeSchema(LEGACY_THREE_SLOT_COUNT, legacyThreeSlotOptionCount, z.strictObject({
     ingredientKey: z.enum(ingredientKeys),
     foodTag: z.string(),
   }));
 }
-
-export const INGREDIENT_ICON_COUNT = 12;
 
 export function isStaticIngredientFoodTag(tag: string) {
   // The fixed catalog has a soft-boiled egg. A hard-boiled egg can appear only as a fixed cue.
@@ -75,7 +80,7 @@ const unchangedIngredientNouns = new Set(["molasses", "species", "series", "rooi
 
 function normalizePixelPrompt(value: unknown): string | undefined {
   const tag = normalizeVisibleFoodTag(value)?.toLowerCase();
-  if (!tag || tag.length > 60 || photoStyle.test(tag)) return undefined;
+  if (!tag || tag.length > LEGACY_PIXEL_INGREDIENT_PROMPT_MAX_LENGTH || photoStyle.test(tag)) return undefined;
 
   // Ingredient prompts are noun phrases. Inflect the last word and keep its modifiers.
   return tag.replace(/[a-z]+$/, (noun) => {
@@ -88,17 +93,19 @@ function normalizePixelPrompt(value: unknown): string | undefined {
 }
 
 
+const LEGACY_KOREAN_RECIPE_LABEL_MAX_LENGTH = 60;
+
 function koreanLabel(value: unknown): string | undefined {
   if (typeof value !== "string" || /\p{C}|[\r\n\u2028\u2029]/u.test(value)) return undefined;
   const label = value.normalize("NFKC").trim().replace(/ +/g, " ");
   const koreanText = /^[가-힣0-9 .·()'\/-]+$/u;
-  return label.length <= 60 && /[가-힣]/u.test(label) && koreanText.test(label) ? label : undefined;
+  return label.length <= LEGACY_KOREAN_RECIPE_LABEL_MAX_LENGTH && /[가-힣]/u.test(label) && koreanText.test(label) ? label : undefined;
 }
 
 export function parseAuthoredRecipe(
   payload: unknown, source?: GroundedRecipeSource, pixel = false, catalog?: readonly RecipeCatalogIngredient[],
 ): AuthoredRecipe | undefined {
-  const isThreeSlot = source?.slots.length === 3;
+  const isThreeSlot = source?.slots.length === LEGACY_THREE_SLOT_COUNT;
   const isIngredientPool = source?.mode === "ingredient-pool";
   if ((isIngredientPool && !isThreeSlot) || (pixel && !isIngredientPool) || (catalog && !isIngredientPool)) return undefined;
   const catalogByKey = catalog && new Map(catalog.map((ingredient) => [ingredient.key, ingredient]));
@@ -162,7 +169,7 @@ export function parseAuthoredRecipe(
       const tag = isThreeSlot
         ? normalizeVisibleFoodTag(option.foodTag)
         : normalizeFoodTag(option.foodTag, basePromptEn != null);
-      if (!label || label === title || !tag || tag.length > 100 || !/[a-z]/i.test(tag)
+      if (!label || label === title || !tag || tag.length > MAX_FOOD_TAG_LENGTH || !/[a-z]/i.test(tag)
         || photoStyle.test(tag.replaceAll("-", " "))
         || (canonical && "nameEn" in canonical && !isStaticIngredientFoodTag(tag))
         || (fixedFoodTagsEn && overlapsFixedFoodTag(tag, fixedFoodTagsEn))) {
@@ -178,7 +185,7 @@ export function parseAuthoredRecipe(
         if ("pixelPrompt" in canonical) pixelOptions[id] = canonical.pixelPrompt;
       } else if ("pixelPrompt" in option) {
         const visual = normalizePixelPrompt(option.pixelPrompt);
-        if (label.length > 16 || !visual) return undefined;
+        if (label.length > LEGACY_PIXEL_INGREDIENT_LABEL_MAX_LENGTH || !visual) return undefined;
         const key = foodTagKey(visual);
         if (iconPrompts.has(key)) return undefined;
         iconPrompts.add(key);
@@ -222,16 +229,19 @@ export function parseAuthoredRecipe(
   };
 }
 
-export const authoringDateSchema = z.iso.date().refine((date) => !date.startsWith("0000-"));
+export const authoringDateSchema = z.iso.date().refine(hasSupportedCalendarYear);
 
 export function defaultAuthoringDate(now: Date) {
-  return toKstDate(new Date(now.getTime() + 86_400_000));
+  return toKstDate(new Date(now.getTime() + DAY_MS));
 }
 
+const REVIEWER_NAME_MAX_LENGTH = 120;
+const BLIND_REVIEW_EVIDENCE_MAX_LENGTH = 1_000;
+
 export const reviewEvidenceSchema = z.strictObject({
-  reviewer: z.string().trim().min(1).max(120),
-  attempts: z.int().min(1).max(3),
+  reviewer: z.string().trim().min(1).max(REVIEWER_NAME_MAX_LENGTH),
+  attempts: z.int().min(1).max(MAX_ATTEMPTS),
   blind: z.literal(true),
-  evidence: z.string().trim().min(1).max(1000),
+  evidence: z.string().trim().min(1).max(BLIND_REVIEW_EVIDENCE_MAX_LENGTH),
 });
 export type ReviewEvidence = z.infer<typeof reviewEvidenceSchema>;

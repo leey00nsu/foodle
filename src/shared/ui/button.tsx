@@ -46,5 +46,4 @@ function Button({ ref: forwardedRef, className, variant = "primary", size = "def
   return <ButtonPrimitive ref={motionRef} data-slot="button" data-variant={variant} data-size={size} className={classes} disabled={disabled || loading} aria-busy={loading || undefined} tabIndex={tabIndex} onClick={onClick} {...props}>{loading ? <><ButtonLoading />{children}</> : children}</ButtonPrimitive>;
 
 }
-export { Button, buttonVariants };
-export type { ButtonProps };
+export { Button };

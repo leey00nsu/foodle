@@ -1,5 +1,5 @@
 import { db } from "@/server/db/client";
-import { handleCookRequest } from "@/server/play";
+import { handleCookRequest } from "@/server/play/cook-http";
 
 export const dynamic = "force-dynamic";
 

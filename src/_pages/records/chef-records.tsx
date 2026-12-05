@@ -7,9 +7,13 @@ import {
 } from "reicon-react";
 import { useEffect, useRef, useState } from "react";
 
-import { LEADERBOARD_NICKNAME_LIMIT, readLeaderboardNickname } from "@/entities/puzzle";
-import { useArchiveRefresh } from "@/features/browse-puzzle-archive";
-import { recordStats, useChefHistory, type CalendarDayResult } from "@/features/chef-history";
+import { LEADERBOARD_NICKNAME_LIMIT } from "@/entities/puzzle/model/leaderboard";
+import { readLeaderboardNickname } from "@/entities/puzzle/lib/leaderboard-nickname-storage";
+import { useArchiveRefresh } from "@/features/browse-puzzle-archive/use-archive-refresh";
+import { recordStats, type CalendarDayResult } from "@/features/chef-history/model/history";
+import { useChefHistory } from "@/features/chef-history/model/use-chef-history";
+import { FOODLE_COOKBOOK_PATH } from "@/shared/lib/foodle-routes";
+import { calendarMonth, calendarMonthEnd, calendarMonthStart, DAYS_PER_WEEK } from "@/shared/lib/calendar-date";
 import { cn } from "@/shared/lib/utils";
 import { Card } from "@/shared/ui/card";
 import { FoodleButton } from "@/shared/ui/foodle-button";
@@ -20,7 +24,7 @@ import {
 import { ScoreMark } from "@/shared/ui/score-mark";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Spinner } from "@/shared/ui/spinner";
-import { HistoryHeader } from "@/widgets/foodle-navigation";
+import { HistoryHeader } from "@/widgets/foodle-navigation/ui/foodle-navigation";
 
 import { ArchiveDialog } from "./archive-dialog";
 
@@ -55,9 +59,7 @@ const progressBarClassName = cn(
 );
 
 function offsetMonth(month: string, offset: number) {
-  const date = new Date(month + "-01T00:00:00Z");
-  date.setUTCMonth(date.getUTCMonth() + offset);
-  return date.toISOString().slice(0, 7);
+  return calendarMonth(calendarMonthStart(month, offset).toISOString());
 }
 
 function SuccessCalendar({ dates, today, publishedDates, retry, refreshing, initializing }: {
@@ -73,15 +75,13 @@ function SuccessCalendar({ dates, today, publishedDates, retry, refreshing, init
   const [archiveOpen, setArchiveOpen] = useState(false);
   const archiveTrigger = useRef<HTMLButtonElement>(null);
   const published = new Set(publishedDates);
-  const currentMonth = today.slice(0, 7);
+  const currentMonth = calendarMonth(today);
   const month = view ?? currentMonth;
-  const first = new Date(month + "-01T00:00:00Z");
+  const first = calendarMonthStart(month);
   const firstDay = first.getUTCDay();
-  const last = new Date(offsetMonth(month, 1) + "-01T00:00:00Z");
-  last.setUTCDate(0);
-  const days = last.getUTCDate();
+  const days = calendarMonthEnd(month).getUTCDate();
   const caption = monthLabel.format(first);
-  const weeks = Math.ceil((days + firstDay) / 7);
+  const weeks = Math.ceil((days + firstDay) / DAYS_PER_WEEK);
 
   return (
     <Card className={journalCardClassName}>
@@ -109,8 +109,8 @@ function SuccessCalendar({ dates, today, publishedDates, retry, refreshing, init
           <tbody>
             {Array.from({ length: weeks }, (_, week) => (
               <tr key={week}>
-                {Array.from({ length: 7 }, (_, column) => {
-                  const day = week * 7 + column + 1 - firstDay;
+                {Array.from({ length: DAYS_PER_WEEK }, (_, column) => {
+                  const day = week * DAYS_PER_WEEK + column + 1 - firstDay;
                   if (day < 1 || day > days) return <td key={column} />;
                   const date = month + "-" + String(day).padStart(2, "0");
                   const result = dates.get(date);
@@ -267,7 +267,7 @@ function RecordsContent({ history, nickname, publishedDates, snapshotDate, retry
           <Star className="foodle-star-glow size-[1.35rem] flex-none" weight="Filled" aria-hidden="true" /> 최고 연속 성공 기록 {stats && <strong>{stats.best}일</strong>}
         </p>
         <FoodleButton appearance="cream" asChild>
-          <Link href="/cookbook">
+          <Link href={FOODLE_COOKBOOK_PATH}>
             <BookOpen weight="Filled" aria-hidden="true" /> 나의 요리 도감 보기 <ChevronRight weight="Filled" aria-hidden="true" />
           </Link>
         </FoodleButton>

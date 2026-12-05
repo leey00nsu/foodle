@@ -1,4 +1,4 @@
-import type { DailyPuzzle, PuzzlePublicData, RecipeAnswer } from "@/entities/puzzle";
+import type { DailyPuzzle, PuzzlePublicData, RecipeAnswer } from "@/entities/puzzle/model/contracts";
 
 export function ingredientLabels(publicData: PuzzlePublicData) {
   const optionsBySlot = new Map(publicData.slots.map(({ id, options }) => [

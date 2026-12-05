@@ -1,13 +1,10 @@
-import type { DailyPuzzle, PuzzleProgress, ShareImageRole } from "@/entities/puzzle";
+import type { DailyPuzzle, PuzzleProgress } from "@/entities/puzzle/model/contracts";
+import { MAX_STARS } from "@/entities/puzzle/model/game-rules";
 
-export function shareImagePath(puzzleId: string, role: ShareImageRole): string {
-  return "/api/share-image?" + new URLSearchParams({ puzzleId, role });
-}
-
-export function shareResultSummary(date: string, progress: PuzzleProgress): string {
+function shareResultSummary(date: string, progress: PuzzleProgress): string {
   const stars = progress.stars ?? 0;
   return date + " · " + (progress.success ? "성공" : "도전 종료")
-    + " · " + progress.attemptsUsed + "회 · " + "⭐".repeat(stars) + "☆".repeat(3 - stars);
+    + " · " + progress.attemptsUsed + "회 · " + "⭐".repeat(stars) + "☆".repeat(MAX_STARS - stars);
 }
 
 export function resultShareText(

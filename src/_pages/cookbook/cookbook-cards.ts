@@ -1,5 +1,5 @@
-import type { CookbookDish, CookbookSnapshot } from "@/entities/puzzle";
-import type { CompletedRecord } from "@/features/chef-history";
+import type { CookbookDish, CookbookSnapshot } from "@/entities/puzzle/model/archive";
+import type { CompletedRecord } from "@/features/chef-history/model/history";
 
 type CookbookCard = CookbookDish & {
   stars: number | null;

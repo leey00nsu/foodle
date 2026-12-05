@@ -3,10 +3,14 @@ import { ArrowLeft } from "reicon-react/icons/ArrowLeft";
 import { CalendarDays } from "reicon-react/icons/CalendarDays";
 import { Layers } from "reicon-react/icons/Layers";
 
+import { KST_READINESS_CHECK_HOUR } from "@/entities/puzzle/model/authoring-schedule";
+import { INGREDIENT_COMBINATION_COUNT } from "@/entities/puzzle/model/game-rules";
 import { DatePlanningActions } from "@/features/admin-menu-planning/planning-actions";
-import { menuDayStatus, menuReason } from "@/features/admin-menu-planning/menu-status";
+import { menuDayStatus, menuReason } from "@/entities/puzzle/ui/menu-status";
 import { PuzzleReviewPanel } from "@/features/admin-puzzle-review/review-panel";
-import { adminSectionTitleClassName } from "@/features/admin-shell/admin-styles";
+import { adminCalendarPath } from "@/shared/lib/admin-routes";
+import { koreanKstTimestamp } from "@/shared/lib/kst-timestamp";
+import { adminSectionTitleClassName } from "@/shared/ui/admin-styles";
 import { requireAdminPageSession } from "@/server/admin/page-auth";
 import { catalogMenu, getDateMenuPlanning } from "@/server/authoring/menu-planning";
 import { getPuzzleReviewDetail } from "@/server/authoring/puzzle-review-detail";
@@ -15,7 +19,7 @@ import { db } from "@/server/db/client";
 import type { MenuSelectionMethod } from "@/server/db/schema";
 import { blueprintCuisineLabels } from "@/shared/lib/blueprint-cuisine";
 import { toKstDate } from "@/shared/lib/kst-date";
-import { validCalendarMonth } from "@/shared/lib/menu-calendar";
+import { calendarMonth, validCalendarMonth } from "@/shared/lib/calendar-date";
 import { cn } from "@/shared/lib/utils";
 import { FoodleButton } from "@/shared/ui/foodle-button";
 import { foodleResultPanelClassName } from "@/shared/ui/foodle-layout";
@@ -25,9 +29,6 @@ export const metadata = { title: "날짜별 출제 상세" };
 const selectionLabels: Record<MenuSelectionMethod, string> = {
   automatic: "자동 편성", recommended: "AI 추천", direct: "직접 입력", existing: "기존 예약",
 };
-const koreanTimestamp = new Intl.DateTimeFormat("ko-KR", {
-  timeZone: "Asia/Seoul", dateStyle: "medium", timeStyle: "short", hourCycle: "h23",
-});
 
 function recipeLink(input: string | undefined) {
   try {
@@ -47,7 +48,7 @@ export default async function DatePlanningPage({ params, searchParams }: {
   if (!authoringDateSchema.safeParse(date).success) notFound();
 
   const { month } = await searchParams;
-  const backMonth = validCalendarMonth(month) ? month : date.slice(0, 7);
+  const backMonth = validCalendarMonth(month) ? month : calendarMonth(date);
   const now = new Date();
   const today = toKstDate(now);
   const [{ summary, history }, detail] = await Promise.all([
@@ -64,7 +65,7 @@ export default async function DatePlanningPage({ params, searchParams }: {
   return (
     <>
       <FoodleButton asChild appearance="text" className="justify-self-start">
-        <a href={`/admin/puzzles?month=${backMonth}`}>
+        <a href={adminCalendarPath(backMonth)}>
           <ArrowLeft weight="Filled" aria-hidden="true" /> 월간 편성으로 돌아가기
         </a>
       </FoodleButton>
@@ -87,7 +88,7 @@ export default async function DatePlanningPage({ params, searchParams }: {
             </li>
             {detail.native && <li className="flex items-center gap-1 tabular-nums">
               <Layers className="size-4" weight="Filled" aria-hidden="true" />
-              조합 준비 {detail.readyCount} / 220
+              조합 준비 {detail.readyCount} / {INGREDIENT_COMBINATION_COUNT}
             </li>}
             {detail.seed !== undefined && <li className="tabular-nums">시드 {detail.seed}</li>}
             {source && "category" in source && <li>{blueprintCuisineLabels[source.category]}</li>}
@@ -96,10 +97,10 @@ export default async function DatePlanningPage({ params, searchParams }: {
           {summary.failure && <p className="mt-2 text-sm text-destructive">{menuReason(summary.failure)}</p>}
           {summary.readiness && (
             <p className="mt-3 border-t border-(--foodle-line) pt-3 text-sm">
-              22시 준비 점검 · {summary.readiness.reason ? menuReason(summary.readiness.reason) : "준비 완료"}
+              {KST_READINESS_CHECK_HOUR}시 준비 점검 · {summary.readiness.reason ? menuReason(summary.readiness.reason) : "준비 완료"}
               <br />
               <time className="text-muted-foreground" dateTime={summary.readiness.checkedAt.toISOString()}>
-                {koreanTimestamp.format(summary.readiness.checkedAt)} KST
+                {koreanKstTimestamp.format(summary.readiness.checkedAt)} KST
               </time>
             </p>
           )}
@@ -117,7 +118,7 @@ export default async function DatePlanningPage({ params, searchParams }: {
                 <li key={item.revision} className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-3 text-sm wrap-anywhere">
                   <span>{item.menuName} · {selectionLabels[item.selectedBy]}</span>
                   <time className="text-muted-foreground" dateTime={item.selectedAt.toISOString()}>
-                    {koreanTimestamp.format(item.selectedAt)} KST
+                    {koreanKstTimestamp.format(item.selectedAt)} KST
                   </time>
                 </li>
               ))}

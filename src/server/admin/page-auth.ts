@@ -4,7 +4,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 
-import { ADMIN_RETURN_TO_HEADER, adminLoginUrl } from "@/features/admin-shell/routes";
+import { ADMIN_RETURN_TO_HEADER, adminLoginUrl } from "@/shared/lib/admin-routes";
 import { db } from "@/server/db/client";
 
 import { ADMIN_SESSION_COOKIE, adminConfig, readAdminSession } from "./session";

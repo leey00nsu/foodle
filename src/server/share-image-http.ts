@@ -4,17 +4,18 @@ import { join } from "node:path";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
-import { SHARE_IMAGE_ROLES } from "@/entities/puzzle";
+import { FIXTURE_TARGET_IMAGE_FILE, FIXTURE_TARGET_IMAGE_PATH } from "@/server/play/fixture-image";
+import { SHARE_IMAGE_ROLES } from "@/entities/puzzle/model/share-image-role";
 import type { FoodleDatabase } from "@/server/db/client";
 import { cookAttempts, dailyPuzzles, gameSessions } from "@/server/db/schema";
-import { DEFAULT_LEESFIELD_ASSET_HOST, isLeesfieldAssetUrl } from "@/server/generation/image-profile";
+import { getLeesfieldAssetHost, isLeesfieldAssetUrl } from "@/server/generation/image-profile";
 
 import { hashSessionToken, readSessionToken } from "./session";
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const FETCH_TIMEOUT_MS = 5_000;
-const FIXTURE_PATH = "/fixture-target.svg";
 const query = z.strictObject({ puzzleId: z.uuid(), role: z.enum(SHARE_IMAGE_ROLES) });
+const SHARE_IMAGE_QUERY_FIELD_COUNT = Object.keys(query.shape).length;
 const checks: Record<string, (bytes: Buffer) => boolean> = {
   "image/png": (bytes) => bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])),
   "image/jpeg": (bytes) => bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff,
@@ -76,7 +77,7 @@ async function fetchRemoteImage(url: string, requestSignal: AbortSignal) {
 export async function handleShareImageRequest(request: Request, database: FoodleDatabase) {
   const params = new URL(request.url).searchParams;
   const parsed = query.safeParse(Object.fromEntries(params));
-  if (!parsed.success || params.size !== 2) {
+  if (!parsed.success || params.size !== SHARE_IMAGE_QUERY_FIELD_COUNT) {
     return new Response(null, { status: 400, headers: privateHeaders });
   }
 
@@ -100,10 +101,10 @@ export async function handleShareImageRequest(request: Request, database: Foodle
   if (!url) return new Response(null, { status: 404, headers: privateHeaders });
 
   try {
-    if (url === FIXTURE_PATH) {
-      return imageResponse(await readFile(join(process.cwd(), "public", "fixture-target.svg")), "image/svg+xml");
+    if (url === FIXTURE_TARGET_IMAGE_PATH) {
+      return imageResponse(await readFile(join(process.cwd(), "public", FIXTURE_TARGET_IMAGE_FILE)), "image/svg+xml");
     }
-    const assetHost = process.env.LEESFIELD_ASSET_HOST || DEFAULT_LEESFIELD_ASSET_HOST;
+    const assetHost = getLeesfieldAssetHost();
     if (!isLeesfieldAssetUrl(url, assetHost)) {
       return new Response(null, { status: 404, headers: privateHeaders });
     }

@@ -1,13 +1,17 @@
+import { SECOND_MS } from "@/shared/lib/time-units";
 import { z } from "zod";
 
 import {
-  DEFAULT_LEESFIELD_ASSET_HOST,
+  getLeesfieldAssetHost,
   DEFAULT_LEESFIELD_BASE_URL,
   isLeesfieldAssetUrl,
   isLeesfieldPixelAssetUrl,
   type LeesfieldImageInput,
   type LeesfieldPixelParams,
 } from "./image-profile";
+
+const MAX_BATCH_WEBP_QUALITY = 100;
+const TRANSIENT_PROVIDER_STATUSES = [408, 425, 429, 499, 500, 502, 503, 504];
 
 const generationPath = "/api/external/generations";
 const batchPath = `${generationPath}/batches`;
@@ -36,10 +40,12 @@ const imageStatus = imageGeneration.extend({
 });
 const image = z.object({ url: z.unknown() });
 
+const BATCH_COMBO_KEY_MAX_LENGTH = 200;
+const batchComboKey = z.string().min(1).max(BATCH_COMBO_KEY_MAX_LENGTH);
 const batchReceipt = z.object({ batchId: z.uuid() });
 const batchItemStatus = z.enum(["waiting", "queued", "running", "completed", "failed", "reconciliation_required"]);
 const batchItem = z.object({
-  comboKey: z.string().min(1).max(200),
+  comboKey: batchComboKey,
   status: batchItemStatus,
   attempt: z.number().int().positive(),
   requestId: z.string().optional(),
@@ -53,7 +59,7 @@ const batchStatus = batchReceipt.extend({
 });
 const batchRetryReceipt = batchReceipt.extend({
   results: z.array(z.object({
-    comboKey: z.string().min(1).max(200),
+    comboKey: batchComboKey,
     status: z.enum(["accepted", "rejected"]),
   })),
 });
@@ -95,7 +101,7 @@ function retryTime(header: string | null): Date | undefined {
   if (!header) return undefined;
 
   const time = /^\d+$/.test(header)
-    ? Date.now() + Number(header) * 1_000
+    ? Date.now() + Number(header) * SECOND_MS
     : Date.parse(header);
   const retryAt = new Date(Math.max(Date.now(), time));
   return Number.isFinite(retryAt.getTime()) ? retryAt : undefined;
@@ -154,7 +160,7 @@ function hasExactComboKeys(items: { comboKey: string }[], expected: ReadonlySet<
 
 export class Leesfield {
   private readonly baseUrl = process.env.LEESFIELD_BASE_URL || DEFAULT_LEESFIELD_BASE_URL;
-  private readonly assetHost = process.env.LEESFIELD_ASSET_HOST || DEFAULT_LEESFIELD_ASSET_HOST;
+  private readonly assetHost = getLeesfieldAssetHost();
   private readonly apiKey = process.env.LEESFIELD_API_KEY;
 
   private async request(path: string, signal: AbortSignal, init?: RequestInit): Promise<unknown> {
@@ -181,7 +187,7 @@ export class Leesfield {
 
     if (!response.ok) {
       const retryAt = retryTime(response.headers.get("Retry-After"));
-      const transient = [408, 425, 429, 499, 500, 502, 503, 504].includes(response.status);
+      const transient = TRANSIENT_PROVIDER_STATUSES.includes(response.status);
       throw new LeesfieldError(
         retryAt ?? (transient ? new Date(Date.now() + LEESFIELD_POLL_INTERVAL_MS) : undefined), response.status,
       );
@@ -219,7 +225,7 @@ export class Leesfield {
   async prepareDailyImages(modelKey: string, params: DailyParams[], projectId: string, signal: AbortSignal) {
     const commonParams = params.map(({ advanced__quality, ...common }) => {
       if (advanced__quality !== undefined &&
-          (!Number.isInteger(advanced__quality) || advanced__quality < 0 || advanced__quality > 100)) {
+          (!Number.isInteger(advanced__quality) || advanced__quality < 0 || advanced__quality > MAX_BATCH_WEBP_QUALITY)) {
         throw new LeesfieldError();
       }
       return common;

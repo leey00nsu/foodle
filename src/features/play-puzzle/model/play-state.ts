@@ -1,12 +1,13 @@
+import { INGREDIENT_SELECTION_COUNT } from "@/entities/puzzle/model/game-rules";
 import type {
   CookResult,
   CookSelection,
   DailyPuzzle,
   PuzzleProgress,
   TodayPuzzle,
-} from "@/entities/puzzle";
+} from "@/entities/puzzle/model/contracts";
 
-export type Recovery = {
+type Recovery = {
   submissionId: string;
   selections?: CookSelection[];
 };
@@ -18,6 +19,7 @@ export type Draft = {
 
 type CookRequest = {
   method: "POST" | "GET";
+  lookupOnly?: boolean;
 };
 
 export type CookFailure =
@@ -31,14 +33,19 @@ export type PlaySession = Draft & {
   error?: CookFailure;
 };
 
-const INGREDIENT_SELECTION_COUNT = 3;
 const RECOVERY_ID = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i;
+
+export const STATUS_ERROR = "제출 결과를 확인하지 못했어요. 같은 제출을 다시 확인할 수 있어요.";
+
+export function isSubmissionId(value: unknown): value is string {
+  return typeof value === "string" && RECOVERY_ID.test(value);
+}
 
 export function requiredSelectionCount(puzzle: DailyPuzzle): number {
   return puzzle.ingredients ? INGREDIENT_SELECTION_COUNT : puzzle.slots.length;
 }
 
-export function validSelections(puzzle: DailyPuzzle, entries: unknown): CookSelection[] {
+function validSelections(puzzle: DailyPuzzle, entries: unknown): CookSelection[] {
   if (!Array.isArray(entries)) return [];
 
   if (puzzle.ingredients) {
@@ -66,7 +73,7 @@ export function parseDraft(puzzle: DailyPuzzle, value: unknown): Draft {
 
   return {
     selections: validSelections(puzzle, selections).slice(0, count),
-    ...(typeof recovery?.submissionId === "string" && RECOVERY_ID.test(recovery.submissionId)
+    ...(isSubmissionId(recovery?.submissionId)
       ? {
         recovery: {
           submissionId: recovery.submissionId,
@@ -229,5 +236,3 @@ export function applyCookResponse(
     attemptResultId: response.completed ? undefined : response.submissionId,
   };
 }
-
-export { clearDates, consecutiveClears } from "@/shared/lib/kst-date";

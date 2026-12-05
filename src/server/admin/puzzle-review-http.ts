@@ -3,6 +3,7 @@ import "server-only";
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 
+import { MAX_REGENERATION_SEED } from "@/entities/puzzle/model/blueprint";
 import { PuzzleReviewError, updatePuzzleReview } from "@/server/authoring/puzzle-review";
 import { checkPuzzleAssets, getReviewCombinations } from "@/server/authoring/puzzle-review-detail";
 import { authoringDateSchema } from "@/server/authoring/recipe-contract";
@@ -16,7 +17,7 @@ const comboKey = z.string().regex(/^[a-f0-9]{64}$/);
 const bodySchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.enum(["hold", "confirm", "restore", "repairMissing", "resume"]), ...edit }),
   z.strictObject({ action: z.literal("replaceImage"), ...edit, comboKey }),
-  z.strictObject({ action: z.literal("regenerate"), ...edit, blueprint: z.json(), seed: z.int().min(0).max(2_147_483_647) }),
+  z.strictObject({ action: z.literal("regenerate"), ...edit, blueprint: z.json(), seed: z.int().min(0).max(MAX_REGENERATION_SEED) }),
   z.strictObject({ action: z.literal("checkAssets"), ...date, comboKey: comboKey.optional() }),
 ]);
 

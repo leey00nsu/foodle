@@ -77,7 +77,7 @@ const irregularPlurals: Readonly<Record<string, string>> = {
   anchovies: "anchovy", fries: "fry",
 };
 
-export function ingredientWords(text: string) {
+function ingredientWords(text: string) {
   return text.normalize("NFKC").toLowerCase().replace(/[a-z]+/g, (word) =>
     irregularPlurals[word] ?? (word.length > 3 && !/(?:ss|us|is|ess|ous)$/.test(word) ? word.replace(/s$/, "") : word))
     .replace(/[-_\s]+/g, " ");

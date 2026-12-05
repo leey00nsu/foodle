@@ -1,4 +1,4 @@
-import type { CookSelection, PuzzlePublicData, PuzzleSlot } from "@/entities/puzzle";
+import type { CookSelection, PuzzlePublicData, PuzzleSlot } from "@/entities/puzzle/model/contracts";
 import { resolveIngredientSelections } from "@/server/ingredient-pool";
 import type { OptionPrompts } from "./image-profile";
 
@@ -6,6 +6,9 @@ export const FOOD_TAG_PROMPT_VERSION = "food-tags-v1";
 export const SHARED_FOOD_TAG_PROMPT_VERSION = "food-tags-v2";
 export const THREE_SLOT_FOOD_TAG_PROMPT_VERSION = "food-tags-v3";
 export const INGREDIENT_POOL_FOOD_TAG_PROMPT_VERSION = "food-tags-v4";
+
+export const MAX_FOOD_TAG_LENGTH = 100;
+const FIXED_FOOD_TAG_COUNT = 2;
 
 const vessels = [
   "black earthenware pot",
@@ -56,7 +59,7 @@ export function normalizeFoodTag(value: unknown, withSharedContext = false): str
 
 export function normalizeVisibleFoodTag(value: unknown): string | undefined {
   const tag = normalizeFoodTag(value, true);
-  if (!tag || tag.length > 100 || !/[a-z]/i.test(tag) || NONVISIBLE_TERMS.test(tag.replaceAll("-", " "))) {
+  if (!tag || tag.length > MAX_FOOD_TAG_LENGTH || !/[a-z]/i.test(tag) || NONVISIBLE_TERMS.test(tag.replaceAll("-", " "))) {
     return undefined;
   }
   return tag;
@@ -75,7 +78,7 @@ export function overlapsFixedFoodTag(tag: string, fixedTags: readonly string[]):
 }
 
 export function normalizeFixedFoodTags(values: readonly string[] | null | undefined): [string, string] | undefined {
-  if (!Array.isArray(values) || values.length !== 2) return undefined;
+  if (!Array.isArray(values) || values.length !== FIXED_FOOD_TAG_COUNT) return undefined;
   const first = normalizeVisibleFoodTag(values[0]);
   const second = normalizeVisibleFoodTag(values[1]);
   if (!first || !second || overlapsFixedFoodTag(first, [second])) return undefined;
@@ -123,6 +126,8 @@ export function composePuzzleFoodTagPrompt(
   return composeOrderedFoodTagPrompt(ordered, optionPrompts, basePromptEn, fixedFoodTagsEn);
 }
 
+const fixedCueSelectionCount = 3;
+
 function composeOrderedFoodTagPrompt(
   ordered: readonly CookSelection[],
   optionPrompts: OptionPrompts | null,
@@ -130,7 +135,7 @@ function composeOrderedFoodTagPrompt(
   fixedFoodTagsEn?: readonly string[] | null,
 ): string | undefined {
   const withSharedContext = basePromptEn != null;
-  const hasFixedCues = ordered.length === 3;
+  const hasFixedCues = ordered.length === fixedCueSelectionCount;
   const fixedTags = hasFixedCues ? normalizeFixedFoodTags(fixedFoodTagsEn) : undefined;
   if (hasFixedCues) {
     if (!fixedTags || !isThreeSlotBasePrompt(basePromptEn)) return undefined;

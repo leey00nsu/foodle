@@ -12,7 +12,7 @@ import {
 } from "react";
 
 // Read resolved values at the element so local consumer overrides work too.
-export function motionMilliseconds(element: Element, name: string): number {
+function motionMilliseconds(element: Element, name: string): number {
   const value = getComputedStyle(element)
     .getPropertyValue(`--lm-motion-${name}`)
     .trim();
@@ -20,7 +20,7 @@ export function motionMilliseconds(element: Element, name: string): number {
   return match ? Number(match[1]) * (match[2] === "s" ? 1000 : 1) : 0;
 }
 
-export function motionEasing(
+function motionEasing(
   element: Element,
   role = "reveal",
 ): [number, number, number, number] | "linear" {
@@ -45,12 +45,12 @@ export function motionEasing(
     : "linear";
 }
 
-export function motionSeconds(element: Element, name: string) {
+function motionSeconds(element: Element, name: string) {
   return motionMilliseconds(element, name) / 1000;
 }
 
 // The editor emits this after writing CSS. Consumers can emit it after local token changes.
-export function useMotionRevision() {
+function useMotionRevision() {
   const [revision, setRevision] = useState(0);
   useEffect(() => {
     const update = () => setRevision((value) => value + 1);
@@ -421,7 +421,7 @@ export function useStyleMotion<T extends HTMLElement | SVGElement>(
 }
 
 // Scoped observer: no DOM scanning or required global provider.
-export function useMotionActivity(
+function useMotionActivity(
   ref: RefObject<HTMLElement | SVGElement | null>,
 ) {
   const [state, setState] = useState({ active: false, reduced: false });

@@ -1,16 +1,16 @@
 import { createHash } from "node:crypto";
 
-import {
-  DAILY_PUZZLE_BLUEPRINT_VERSION,
-  type DailyPuzzleBlueprint,
-} from "@/server/authoring/daily-puzzle-blueprint";
+import { INGREDIENT_SELECTION_COUNT } from "@/entities/puzzle/model/game-rules";
+import type { DailyPuzzleBlueprint } from "@/entities/puzzle/model/blueprint";
+import { DAILY_PUZZLE_BLUEPRINT_VERSION } from "@/server/authoring/daily-puzzle-blueprint";
 
 export function blueprintImageComboKey(orderedKey: string) {
   return createHash("sha256").update(JSON.stringify([DAILY_PUZZLE_BLUEPRINT_VERSION, orderedKey])).digest("hex");
 }
 
 export function assembleBlueprintPrompt(blueprint: DailyPuzzleBlueprint, canonicalKeys: readonly string[]) {
-  if (canonicalKeys.length !== 3 || new Set(canonicalKeys).size !== 3) return undefined;
+  if (canonicalKeys.length !== INGREDIENT_SELECTION_COUNT ||
+      new Set(canonicalKeys).size !== INGREDIENT_SELECTION_COUNT) return undefined;
 
   const orderedKeys = [...canonicalKeys].sort();
   const descriptions = new Map(blueprint.ingredients.map(({ canonicalKey, dishPromptEn }) => [

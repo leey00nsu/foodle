@@ -1,6 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 
-import { DAILY_LEADERBOARD_LIMIT, type DailyLeaderboard, type LeaderboardEntry } from "@/entities/puzzle";
+import { DAILY_LEADERBOARD_LIMIT, LEADERBOARD_PERCENT_DECIMAL_PLACES, type DailyLeaderboard, type LeaderboardEntry } from "@/entities/puzzle/model/leaderboard";
+import { MAX_ATTEMPTS } from "@/entities/puzzle/model/game-rules";
 import type { FoodleDatabase } from "@/server/db/client";
 import { cookAttempts, dailyPuzzles, gameSessions, leaderboardEntries } from "@/server/db/schema";
 
@@ -22,6 +23,8 @@ type LeaderboardRow = {
   registered_count: number;
   mine: boolean;
 });
+
+const percentPrecision = 10 ** LEADERBOARD_PERCENT_DECIMAL_PLACES;
 
 export async function getLeaderboard(
   database: Pick<FoodleDatabase, "execute">, date: string, tokenHash?: string,
@@ -78,7 +81,9 @@ export async function getLeaderboard(
     date,
     stats: {
       completed,
-      successRate: completed ? Math.round(successful * 1000 / completed) / 10 : null,
+      successRate: completed
+        ? Math.round(successful * (100 * percentPrecision) / completed) / percentPrecision
+        : null,
       distribution: { firstTry: first_try, secondTry: second_try, thirdTry: third_try, failed },
     },
     registeredCount: first.registered_count ?? 0,
@@ -104,7 +109,7 @@ export async function registerForLeaderboard(
         eq(gameSessions.tokenHash, tokenHash),
         eq(gameSessions.completed, true),
         eq(gameSessions.success, true),
-        sql`${gameSessions.attemptCount} between 1 and 3 and ${gameSessions.stars} is not null`,
+        sql`${gameSessions.attemptCount} between 1 and ${MAX_ATTEMPTS} and ${gameSessions.stars} is not null`,
       ))
       .for("share");
     if (!session) return "REGISTRATION_INELIGIBLE";

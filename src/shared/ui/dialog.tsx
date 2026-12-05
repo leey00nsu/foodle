@@ -99,16 +99,6 @@ function DialogContent({
   )
 }
 
-function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="dialog-header"
-      className={cn("gap-2 flex flex-col", className)}
-      {...props}
-    />
-  )
-}
-
 function DialogFooter({
   className,
   showCloseButton = false,
@@ -173,9 +163,6 @@ export {
   DialogContent,
   DialogDescription,
   DialogFooter,
-  DialogHeader,
-  DialogOverlay,
-  DialogPortal,
   DialogTitle,
   DialogTrigger,
 }

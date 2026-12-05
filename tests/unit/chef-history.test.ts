@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { cookbookCards } from "@/_pages/cookbook/cookbook-cards";
-import type { CookbookSnapshot } from "@/entities/puzzle";
+import type { CookbookSnapshot } from "@/entities/puzzle/model/archive";
 import { collectedDishes, completedPuzzleRecord, parseCompletedRecord, recordStats, type CompletedRecord } from "@/features/chef-history/model/history";
 import { readChefHistory, saveCompletedRecord } from "@/features/chef-history/model/history-storage";
 import { findCookbookMenu, getCookbookCatalog, getCookbookTotals } from "@/server/cookbook-catalog";

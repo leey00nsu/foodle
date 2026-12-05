@@ -4,6 +4,7 @@ import { useRef } from "react";
 import { InfoCircle, X } from "reicon-react";
 
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "@/shared/ui/dialog";
+import { PLAYER_SESSION_MAX_AGE_DAYS } from "@/entities/puzzle/model/play-scope";
 import { FoodleButton } from "@/shared/ui/foodle-button";
 
 const email = "code.orangutan.business@gmail.com";
@@ -62,7 +63,7 @@ export function PrivacyPolicyDialog() {
           <section>
             <h3>3. 보유 및 이용 기간</h3>
             <ul>
-              <li><strong>브라우저 저장 데이터</strong> · 이용자가 사이트 데이터를 삭제할 때까지 기기에 보관됩니다. 플레이 세션 쿠키의 설정 기간은 발급일로부터 최대 400일이며, 이용자는 그 전에 삭제할 수 있습니다.</li>
+              <li><strong>브라우저 저장 데이터</strong> · 이용자가 사이트 데이터를 삭제할 때까지 기기에 보관됩니다. 플레이 세션 쿠키의 설정 기간은 발급일로부터 최대 {PLAYER_SESSION_MAX_AGE_DAYS}일이며, 이용자는 그 전에 삭제할 수 있습니다.</li>
               <li><strong>서버 플레이 기록 및 랭킹 기록</strong> · 플레이 기록은 게임 진행과 결과 복원에 필요한 동안, 날짜별 순위와 완료 통계에 필요한 플레이 항목 및 랭킹 기록은 해당 날짜의 순위와 통계를 제공하는 데 필요한 동안 보관합니다. 각 기록이 처리 목적에 더 이상 필요하지 않으면 지체 없이 파기합니다.</li>
               <li><strong>요청 제한 기록</strong> · 제한 시간이 만료된 뒤 24시간 이내에 삭제합니다.</li>
               <li><strong>문의 이메일</strong> · 문의 처리와 회신이 완료되면 파기합니다.</li>

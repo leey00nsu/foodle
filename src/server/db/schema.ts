@@ -15,29 +15,38 @@ import {
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
+import { INGREDIENT_CANDIDATE_COUNT, MAX_ATTEMPTS, MAX_STARS } from "@/entities/puzzle/model/game-rules";
+import { LEGACY_PIXEL_INGREDIENT_LABEL_MAX_LENGTH, LEGACY_PIXEL_INGREDIENT_PROMPT_MAX_LENGTH } from "@/entities/puzzle/model/ingredient-catalog";
+import { LEADERBOARD_NICKNAME_LIMIT } from "@/entities/puzzle/model/leaderboard";
+import type { AuthoringStatus, PuzzleReadiness } from "@/entities/puzzle/model/menu-calendar";
+import type { DailyPuzzleBlueprint } from "@/entities/puzzle/model/blueprint";
+import type { PuzzleAssetCheck } from "@/entities/puzzle/model/puzzle-review";
 import type {
   CookResult,
   CookSelection,
   PuzzlePublicData,
   RecipeAnswer,
-} from "@/entities/puzzle";
+} from "@/entities/puzzle/model/contracts";
 
 import type { DailyImageOutput, ImageOutputProfile, OptionPrompts, PRECOMPUTED_IMAGE_MODE } from "@/server/generation/image-profile";
 import type { COMBINATION_PROMPT_VERSION, CombinationPromptMap } from "@/server/generation/combination-prompts";
 import type { AuthoredRecipe, ReviewEvidence } from "@/server/authoring/recipe-contract";
-import type { DAILY_PUZZLE_BLUEPRINT_VERSION, DailyBlueprintDiagnostic, DailyPuzzleBlueprint } from "@/server/authoring/daily-puzzle-blueprint";
+import type { DAILY_PUZZLE_BLUEPRINT_VERSION, DailyBlueprintDiagnostic } from "@/server/authoring/daily-puzzle-blueprint";
 import type { LlmMenuSource } from "@/server/authoring/llm-menu-source";
 import type { BlueprintRecipeSource } from "@/server/authoring/blueprint-recipe-sources";
 import type { STATIC_INGREDIENT_CATALOG_VERSION } from "@/server/authoring/static-ingredient-catalog";
 import type { GroundedRecipeSource } from "@/server/authoring/recipe-sources";
 import type { IconFailure, IngredientIconJob } from "@/server/authoring/ingredient-icon-jobs";
 
+const PUZZLE_STATUS_COLUMN_LENGTH = 20;
+const SHA256_HEX_LENGTH = 64;
+
 export const dailyPuzzles = pgTable(
   "daily_puzzles",
   {
     id: uuid("id").primaryKey().defaultRandom(),
     puzzleDate: date("puzzle_date", { mode: "string" }).notNull(),
-    status: varchar("status", { length: 20 }).notNull().default("draft"),
+    status: varchar("status", { length: PUZZLE_STATUS_COLUMN_LENGTH }).notNull().default("draft"),
     targetImageUrl: text("target_image_url").notNull(),
     publicData: jsonb("public_data").$type<PuzzlePublicData>().notNull(),
     answerRecipe: jsonb("answer_recipe").$type<RecipeAnswer>().notNull(),
@@ -75,7 +84,7 @@ export const gameSessions = pgTable(
     puzzleId: uuid("puzzle_id")
       .notNull()
       .references(() => dailyPuzzles.id, { onDelete: "cascade" }),
-    tokenHash: varchar("token_hash", { length: 64 }).notNull(),
+    tokenHash: varchar("token_hash", { length: SHA256_HEX_LENGTH }).notNull(),
     attemptCount: integer("attempt_count").notNull().default(0),
     completed: boolean("completed").notNull().default(false),
     success: boolean("success").notNull().default(false),
@@ -95,11 +104,11 @@ export const gameSessions = pgTable(
     index("game_sessions_token_idx").on(table.tokenHash),
     check(
       "game_sessions_attempt_count_check",
-      sql`${table.attemptCount} between 0 and 3`,
+      sql`${table.attemptCount} between 0 and ${sql.raw(String(MAX_ATTEMPTS))}`,
     ),
     check(
       "game_sessions_stars_check",
-      sql`${table.stars} is null or ${table.stars} between 0 and 3`,
+      sql`${table.stars} is null or ${table.stars} between 0 and ${sql.raw(String(MAX_STARS))}`,
     ),
   ],
 );
@@ -109,11 +118,11 @@ export const leaderboardEntries = pgTable(
   {
     sessionId: uuid("session_id").primaryKey()
       .references(() => gameSessions.id, { onDelete: "cascade" }),
-    nickname: varchar("nickname", { length: 20 }).notNull(),
+    nickname: varchar("nickname", { length: LEADERBOARD_NICKNAME_LIMIT }).notNull(),
     registeredAt: timestamp("registered_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
-    check("leaderboard_nickname_check", sql`char_length(${table.nickname}) between 1 and 20`),
+    check("leaderboard_nickname_check", sql`char_length(${table.nickname}) between 1 and ${sql.raw(String(LEADERBOARD_NICKNAME_LIMIT))}`),
   ],
 );
 
@@ -144,14 +153,13 @@ export const cookAttempts = pgTable(
     ),
     check(
       "cook_attempts_number_check",
-      sql`${table.attemptNumber} between 1 and 3`,
+      sql`${table.attemptNumber} between 1 and ${sql.raw(String(MAX_ATTEMPTS))}`,
     ),
   ],
 );
 
 export type DailyPuzzle = typeof dailyPuzzles.$inferSelect;
 export type GameSession = typeof gameSessions.$inferSelect;
-export type CookAttempt = typeof cookAttempts.$inferSelect;
 
 export const imageCache = pgTable(
   "image_cache",
@@ -160,7 +168,7 @@ export const imageCache = pgTable(
     puzzleId: uuid("puzzle_id")
       .notNull()
       .references(() => dailyPuzzles.id, { onDelete: "cascade" }),
-    comboKey: varchar("combo_key", { length: 64 }).notNull(),
+    comboKey: varchar("combo_key", { length: SHA256_HEX_LENGTH }).notNull(),
     generationId: uuid("generation_id").notNull(),
     status: text("status").$type<"pending" | "ready" | "failed">().notNull(),
     imageUrl: text("image_url"),
@@ -286,7 +294,7 @@ export const dailyMenuPlanRevisions = pgTable("daily_menu_plan_revisions", {
 export const dailyPuzzleReadiness = pgTable("daily_puzzle_readiness", {
   puzzleDate: date("puzzle_date", { mode: "string" }).primaryKey(),
   checkedAt: timestamp("checked_at", { withTimezone: true }).notNull(),
-  status: text("status").$type<"pending" | "failed" | "draft" | "published" | "occupied" | "missing">().notNull(),
+  status: text("status").$type<PuzzleReadiness["status"]>().notNull(),
   reason: text("reason"),
 }, (table) => [
   check("daily_puzzle_readiness_status_check", sql`${table.status} in
@@ -298,7 +306,7 @@ export const dailyPuzzleAuthoring = pgTable(
   "daily_puzzle_authoring",
   {
     puzzleDate: date("puzzle_date", { mode: "string" }).primaryKey(),
-    status: text("status").$type<"pending" | "failed" | "draft" | "published" | "occupied">()
+    status: text("status").$type<AuthoringStatus>()
       .notNull().default("pending"),
     puzzleId: uuid("puzzle_id").references(() => dailyPuzzles.id),
     openaiModel: text("openai_model").notNull(),
@@ -365,7 +373,7 @@ export const dailyPuzzleAuthoring = pgTable(
         and ${table.providerRequestId} is not null))
       and (${table.ingredientIconJobs} is null or (${table.targetImageUrl} is not null
         and case when jsonb_typeof(${table.ingredientIconJobs}) = 'array'
-          then jsonb_array_length(${table.ingredientIconJobs}) = 12 else false end))`),
+          then jsonb_array_length(${table.ingredientIconJobs}) = ${sql.raw(String(INGREDIENT_CANDIDATE_COUNT))} else false end))`),
   ],
 );
 
@@ -376,7 +384,7 @@ export const dailyPuzzleCombinationImages = pgTable(
   {
     puzzleDate: date("puzzle_date", { mode: "string" }).notNull()
       .references(() => dailyPuzzleAuthoring.puzzleDate, { onDelete: "cascade" }),
-    comboKey: varchar("combo_key", { length: 64 }).notNull(),
+    comboKey: varchar("combo_key", { length: SHA256_HEX_LENGTH }).notNull(),
     startBody: text("start_body").notNull(),
     generationId: uuid("generation_id").notNull(),
     generation: integer("generation").notNull().default(1),
@@ -437,8 +445,8 @@ export const ingredientCatalog = pgTable(
   },
   (table) => [
     check("ingredient_catalog_key_check", sql`${table.key} ~ '^[a-z]+(-[a-z0-9]+)*$'`),
-    check("ingredient_catalog_label_check", sql`char_length(${table.label}) between 1 and 16`),
-    check("ingredient_catalog_prompt_check", sql`char_length(${table.pixelPrompt}) <= 60
+    check("ingredient_catalog_label_check", sql`char_length(${table.label}) between 1 and ${sql.raw(String(LEGACY_PIXEL_INGREDIENT_LABEL_MAX_LENGTH))}`),
+    check("ingredient_catalog_prompt_check", sql`char_length(${table.pixelPrompt}) <= ${sql.raw(String(LEGACY_PIXEL_INGREDIENT_PROMPT_MAX_LENGTH))}
       and ${table.pixelPrompt} ~ '^[a-z]+([ -][a-z]+)*$'`),
   ],
 );
@@ -452,6 +460,7 @@ export const adminSessions = pgTable(
   (table) => [index("admin_sessions_expires_at_idx").on(table.expiresAt)],
 );
 
+// Drizzle still tracks this table for rollback to the previous login limiter.
 export const adminLoginLimits = pgTable("admin_login_limits", {
   scope: text("scope").primaryKey(),
   attempts: integer("attempts").notNull(),
@@ -473,13 +482,6 @@ export const requestRateLimits = pgTable(
     check("request_rate_limits_attempts_check", sql`${table.attempts} > 0`),
   ],
 );
-
-export type PuzzleAssetCheck = {
-  comboKey: string;
-  imageUrl: string;
-  status: "reachable" | "missing" | "unverified";
-  checkedAt: string;
-};
 
 export type PuzzleImageRepair = {
   id: string;

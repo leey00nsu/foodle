@@ -4,12 +4,14 @@ import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Pool } from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { DAILY_LEADERBOARD_LIMIT, type CookSelection } from "@/entities/puzzle";
+import { DAILY_LEADERBOARD_LIMIT } from "@/entities/puzzle/model/leaderboard";
+import { PLAY_SCOPE_HEADER } from "@/entities/puzzle/model/play-scope";
+import type { CookSelection } from "@/entities/puzzle/model/contracts";
 import { createDatabase } from "@/server/db/client";
 import { composeFoodTagPrompt } from "@/server/generation/food-tag-prompt";
 import { DEFAULT_LEESFIELD_ASSET_HOST, DEFAULT_LEESFIELD_MODEL } from "@/server/generation/image-profile";
 import { handleGetLeaderboard, handleRegisterLeaderboard } from "@/server/leaderboard/leaderboard-http";
-import { handleCookRequest, handleCookStatus } from "@/server/play";
+import { handleCookRequest, handleCookStatus } from "@/server/play/cook-http";
 import { hashSessionToken, SESSION_COOKIE_NAME } from "@/server/session";
 import { fixtureGenerationOutput, fixtureOptionPrompts, fixturePublicData, fixtureRecipe } from "../../scripts/seed-data";
 import { applyLegacyMigrations } from "./migration-fixture";
@@ -208,6 +210,22 @@ afterAll(async () => {
 });
 
 describe("daily leaderboard against PostgreSQL", () => {
+  it("rejects an obsolete leaderboard scope after the browser cookie changes", async () => {
+    const firstRead = await read(beforeMidnight, first.cookie);
+    const secondRead = await read(beforeMidnight, second.cookie);
+    const scope = firstRead.headers.get(PLAY_SCOPE_HEADER);
+    expect(scope).toBeTruthy();
+    expect(secondRead.headers.get(PLAY_SCOPE_HEADER)).not.toBe(scope);
+    const staleRead = new Request(endpoint, { headers: { Cookie: second.cookie, [PLAY_SCOPE_HEADER]: scope! } });
+    await expectError(await handleGetLeaderboard(staleRead, db, beforeMidnight), 401, "SESSION_REQUIRED");
+    const staleRegistration = registrationRequest(
+      JSON.stringify({ puzzleId: currentPuzzle, nickname: "Stale" }), second.cookie,
+      { ...edgeHeaders(), [PLAY_SCOPE_HEADER]: scope! },
+    );
+    await expectError(await handleRegisterLeaderboard(staleRegistration, db, beforeMidnight), 401, "SESSION_REQUIRED");
+    expect((await pool.query("select 1 from leaderboard_entries where session_id = $1", [second.id])).rows).toEqual([]);
+  });
+
   it("counts completed sessions whether or not they opt in, and represents an empty day", async () => {
     const response = await read(beforeMidnight, first.cookie);
     expect(response.status).toBe(200);

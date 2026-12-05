@@ -3,6 +3,7 @@ import "server-only";
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 
+import { MENU_NAME_MAX_LENGTH } from "@/entities/puzzle/model/menu-calendar";
 import { AuthoringInputError, retryPuzzleAuthoring } from "@/server/authoring/authoring-service";
 import {
   commitMenuSelection, fillMenuPlanningHorizon, MenuPlanningError, proposeMenuEdit, retryUnplannedMenu,
@@ -16,17 +17,21 @@ import { toKstDate } from "@/shared/lib/kst-date";
 import { readAdminBody, withAdminSession } from "./http";
 import { readMenuPreview, signMenuPreview } from "./menu-recommendation-preview";
 
-const edit = { date: authoringDateSchema, revision: z.int().min(0).max(2_147_483_646) };
+// Leave room for the next revision in the PostgreSQL integer column.
+const MAX_EDITABLE_MENU_REVISION = 2_147_483_646;
+const MAX_SIGNED_MENU_PREVIEW_LENGTH = 8_192;
+
+const edit = { date: authoringDateSchema, revision: z.int().min(0).max(MAX_EDITABLE_MENU_REVISION) };
 const replacement = { replaceStarted: z.boolean().optional(), reviewVersion: z.uuid().nullable().optional() };
 const bodySchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("fill") }),
   z.strictObject({ action: z.literal("fillDate"), date: authoringDateSchema }),
   z.strictObject({ action: z.literal("recommend"), ...edit, ...replacement }),
   z.strictObject({
-    action: z.literal("saveRecommendation"), ...edit, ...replacement, preview: z.string().min(1).max(8192),
+    action: z.literal("saveRecommendation"), ...edit, ...replacement, preview: z.string().min(1).max(MAX_SIGNED_MENU_PREVIEW_LENGTH),
   }),
   z.strictObject({
-    action: z.literal("saveDirect"), ...edit, ...replacement, menuName: z.string().trim().min(1).max(60),
+    action: z.literal("saveDirect"), ...edit, ...replacement, menuName: z.string().trim().min(1).max(MENU_NAME_MAX_LENGTH),
   }),
   z.strictObject({ action: z.literal("retryAuthoring"), date: authoringDateSchema }),
 ]);

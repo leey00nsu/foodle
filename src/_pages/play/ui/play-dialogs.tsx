@@ -4,7 +4,7 @@ import { motion } from "motion/react";
 import { useRef, type RefObject } from "react";
 import { useReducedMotionPreference } from "@/shared/lib/use-reduced-motion-preference";
 
-import type { CookResult, DailyPuzzle } from "@/entities/puzzle";
+import type { CookResult, DailyPuzzle } from "@/entities/puzzle/model/contracts";
 import {
   Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle,
 } from "@/shared/ui/dialog";

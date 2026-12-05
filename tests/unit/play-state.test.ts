@@ -1,14 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import { fixturePublicData, fixtureRecipe } from "../../scripts/seed-data";
-import type { CookResult, DailyPuzzle, PuzzleProgress } from "@/entities/puzzle";
-import { msUntilNextKstDay, toKstDate } from "@/shared/lib/kst-date";
+import type { CookResult, DailyPuzzle, PuzzleProgress } from "@/entities/puzzle/model/contracts";
 import {
   applyCookError,
   applyCookResponse,
   chooseIngredients,
-  clearDates,
-  consecutiveClears,
   correctSelections,
   dismissAttemptResult,
   isCookResult,
@@ -19,6 +16,7 @@ import {
   retryStatus,
   startCook,
 } from "@/features/play-puzzle/model/play-state";
+import { clearDates, consecutiveClears, msUntilNextKstDay, toKstDate } from "@/shared/lib/kst-date";
 
 const puzzle: DailyPuzzle = {
   id: "5a4a98cf-8fdc-4ad7-8178-26168f193eb7",

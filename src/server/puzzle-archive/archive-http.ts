@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import type { FoodleDatabase } from "@/server/db/client";
 import { hashSessionToken, readSessionToken } from "@/server/session";
+import { hasSupportedCalendarYear } from "@/shared/lib/calendar-date";
 import { parseCalendarDate } from "@/shared/lib/kst-date";
 
 import { getArchiveDetail } from "./archive-service";
@@ -11,7 +12,7 @@ function reply(body: unknown, status = 200) {
 }
 
 export async function handleGetArchiveDetail(request: Request, database: FoodleDatabase, date: string, now = new Date()) {
-  if (!Number.isFinite(parseCalendarDate(date)) || date.startsWith("0000-")) {
+  if (!Number.isFinite(parseCalendarDate(date)) || !hasSupportedCalendarYear(date)) {
     return reply({ error: { code: "INVALID_DATE" } }, 400);
   }
   try {

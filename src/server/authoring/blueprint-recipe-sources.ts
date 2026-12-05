@@ -5,8 +5,6 @@ import type { GroundedRecipeSource } from "./recipe-sources";
 import { hasStaticRecipeIngredients } from "./static-ingredient-catalog";
 import { staticRecipeSources } from "./static-recipe-sources";
 
-export { blueprintCuisineCategories, type BlueprintCuisine } from "@/shared/lib/blueprint-cuisine";
-
 export type BlueprintRecipeSource = GroundedRecipeSource & {
   category: BlueprintCuisine;
   baseDetailsEn: readonly string[];

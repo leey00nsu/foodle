@@ -1,4 +1,5 @@
-import { startOfKstDay, toKstDate } from "@/shared/lib/kst-date";
+import { AUTHORING_WORKER_POLL_INTERVAL_MS, KST_AUTHORING_START_HOUR, KST_READINESS_CHECK_HOUR } from "@/entities/puzzle/model/authoring-schedule";
+import { HOUR_MS, startOfKstDay, toKstDate } from "@/shared/lib/kst-date";
 
 import {
   AuthoringInputError,
@@ -9,8 +10,7 @@ import {
 } from "./authoring-service";
 import { defaultAuthoringDate } from "./recipe-contract";
 
-const hourMs = 60 * 60_000;
-const pollMs = 5_000;
+const RATE_LIMIT_CLEANUP_INTERVAL_MS = HOUR_MS;
 
 type Readiness = Awaited<ReturnType<typeof inspectPuzzleAuthoringStatus>>;
 type ProgressOperation = "inspect" | "advance" | "publish" | "repair";
@@ -112,7 +112,7 @@ export async function runDailyPuzzleWorker(
 
   while (!signal.aborted) {
     if (cleanupRequestRateLimits && now().getTime() >= nextCleanupAt) {
-      nextCleanupAt = now().getTime() + hourMs;
+      nextCleanupAt = now().getTime() + RATE_LIMIT_CLEANUP_INTERVAL_MS;
       try {
         await cleanupRequestRateLimits();
       } catch {
@@ -125,10 +125,10 @@ export async function runDailyPuzzleWorker(
     const today = toKstDate(tickAt);
     const dates = [today];
     await processDate(today, false, false);
-    if (!signal.aborted && sinceMidnight >= 10 * hourMs) {
+    if (!signal.aborted && sinceMidnight >= KST_AUTHORING_START_HOUR * HOUR_MS) {
       const tomorrow = defaultAuthoringDate(tickAt);
       dates.push(tomorrow);
-      await processDate(tomorrow, true, sinceMidnight >= 22 * hourMs && !checkedDates.has(tomorrow));
+      await processDate(tomorrow, true, sinceMidnight >= KST_READINESS_CHECK_HOUR * HOUR_MS && !checkedDates.has(tomorrow));
     }
     if (!signal.aborted && heldDates) {
       try {
@@ -159,9 +159,9 @@ export async function runDailyPuzzleWorker(
     const delay = nextBatchDelay
       ? await nextBatchDelay(dates).catch(() => {
         log({ event: "authoring_progress_error", date: today, operation: "inspect", reason: "unexpected_error" });
-        return pollMs;
+        return AUTHORING_WORKER_POLL_INTERVAL_MS;
       })
-      : pollMs;
+      : AUTHORING_WORKER_POLL_INTERVAL_MS;
     await waitForNextTick(signal, delay);
   }
 }

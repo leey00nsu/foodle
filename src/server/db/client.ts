@@ -1,16 +1,12 @@
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { Pool, type PoolConfig } from "pg";
 
+import { getDatabaseUrl } from "./config";
 import * as schema from "./schema";
 
-export const DEFAULT_DATABASE_URL =
-  "postgresql://foodle:foodle@127.0.0.1:55432/foodle";
+const WEB_DATABASE_CONNECT_TIMEOUT_MS = 5_000;
 
 export type FoodleDatabase = NodePgDatabase<typeof schema>;
-
-export function getDatabaseUrl(): string {
-  return process.env.DATABASE_URL ?? DEFAULT_DATABASE_URL;
-}
 
 export function createDatabase(
   connectionString = getDatabaseUrl(),
@@ -29,7 +25,7 @@ const globalDatabase = globalThis as unknown as {
 
 const pool = globalDatabase.foodlePool ?? new Pool({
   connectionString: getDatabaseUrl(),
-  connectionTimeoutMillis: 5_000,
+  connectionTimeoutMillis: WEB_DATABASE_CONNECT_TIMEOUT_MS,
 });
 
 if (!globalDatabase.foodlePool) {

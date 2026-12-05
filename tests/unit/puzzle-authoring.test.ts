@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import type { CookSelection } from "@/entities/puzzle";
+import type { CookSelection } from "@/entities/puzzle/model/contracts";
 import { blueprintRecipeSources } from "@/server/authoring/blueprint-recipe-sources";
 import {
   buildBlueprintRecipe, diagnoseDailyPuzzleBlueprint, validateDailyPuzzleBlueprint, type DailyBlueprintDiagnostic,
@@ -270,7 +270,7 @@ describe("authored daily puzzle", () => {
     expect(ingredients).toHaveLength(12);
     expect(new Set(ingredients!.map(({ id }) => id)).size).toBe(12);
     expect(new Set(ingredients!.map((ingredient) => "label" in ingredient && ingredient.label)).size).toBe(12);
-    expect(ingredients).toEqual(pool.map(({ id, slotId, optionId }) => ({
+    expect(ingredients).toEqual(pool.map(({ slotId, optionId }) => ({
       id: expect.stringMatching(/^[a-f0-9-]{36}$/),
       label: publicData.slots.find((slot) => slot.id === slotId)!.options.find((option) => option.id === optionId)!.label,
     })));

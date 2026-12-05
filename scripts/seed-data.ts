@@ -1,5 +1,6 @@
 import { eq, sql } from "drizzle-orm";
 
+import { FIXTURE_TARGET_IMAGE_PATH } from "@/server/play/fixture-image";
 import { lockMenuPlanningDate } from "@/server/authoring/menu-planning";
 import { getPuzzleReview } from "@/server/authoring/puzzle-review-state";
 import type { FoodleDatabase } from "@/server/db/client";
@@ -152,7 +153,7 @@ export async function seedDailyPuzzle(database: FoodleDatabase, puzzleDate: stri
       .values({
         puzzleDate,
         status: "published",
-        targetImageUrl: "/fixture-target.svg",
+        targetImageUrl: FIXTURE_TARGET_IMAGE_PATH,
         publicData: fixturePublicData,
         answerRecipe: fixtureRecipe,
         internalMenuName: "fixture-beef-bibimbap",

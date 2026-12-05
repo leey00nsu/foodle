@@ -15,7 +15,7 @@ import {
   foodlePageClassName, foodlePageTitlePillClassName, foodleShellClassName, journalBodyClassName, journalPageClassName,
 } from "@/shared/ui/foodle-layout";
 
-import { ADMIN_HOME_PATH, ADMIN_INGREDIENTS_PATH } from "./routes";
+import { ADMIN_HOME_PATH, ADMIN_INGREDIENTS_PATH, ADMIN_LOGOUT_API_PATH } from "@/shared/lib/admin-routes";
 
 const sections = [
   { label: "월간 편성", href: ADMIN_HOME_PATH, activePath: ADMIN_HOME_PATH, Icon: CalendarDays },
@@ -92,7 +92,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
           <span className={cn(foodlePageTitlePillClassName, "col-start-2 row-start-1 justify-self-center max-[359px]:col-span-full max-[359px]:row-start-2")}>
             <ChefHat weight="Filled" aria-hidden="true" /> 푸들 어드민
           </span>
-          <form className="col-start-3 row-start-1 justify-self-end max-[359px]:col-start-2" action="/api/admin/logout" method="post">
+          <form className="col-start-3 row-start-1 justify-self-end max-[359px]:col-start-2" action={ADMIN_LOGOUT_API_PATH} method="post">
             <FoodleButton appearance="icon" type="submit" aria-label="로그아웃">
               <Logout weight="Filled" aria-hidden="true" />
             </FoodleButton>

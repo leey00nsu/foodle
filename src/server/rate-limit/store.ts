@@ -3,6 +3,8 @@ import { and, eq, lte, sql } from "drizzle-orm";
 import type { FoodleDatabase } from "@/server/db/client";
 import { requestRateLimits } from "@/server/db/schema";
 
+const RATE_LIMIT_STATEMENT_TIMEOUT_MS = 2_000;
+
 export async function reserveRequest(
   database: FoodleDatabase,
   scope: string,
@@ -14,7 +16,7 @@ export async function reserveRequest(
 
   return database.transaction(async (tx) => {
     // Bound both lock waits and SQL on this transaction's pooled connection.
-    await tx.execute(sql`set local statement_timeout = '2s'`);
+    await tx.execute(sql`set local statement_timeout = ${sql.raw(String(RATE_LIMIT_STATEMENT_TIMEOUT_MS))}`);
 
     // INSERT reserves a new row. On conflict, PostgreSQL locks the existing row
     // even when the UPDATE predicate is false. Cleanup may delete a row before

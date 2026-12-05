@@ -11,14 +11,26 @@ import { groundedRecipeSources, type GroundedRecipeSource } from "./recipe-sourc
 import { hasStaticRecipeIngredients } from "./static-ingredient-catalog";
 import { staticRecipeSources } from "./static-recipe-sources";
 
+const MENU_RESERVATION_LOCK_NAMESPACE = "foodle";
+const MENU_RESERVATION_LOCK = "daily-menu-reservations";
+
 export async function lockMenuReservations(tx: FoodleDatabase) {
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext('foodle'), hashtext('daily-menu-reservations'))`);
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${MENU_RESERVATION_LOCK_NAMESPACE}), hashtext(${MENU_RESERVATION_LOCK}))`);
 }
+
+const CALENDAR_MONTH_MAX_DAYS = 31;
+const MENU_RESERVATION_WINDOW_DAYS = 30;
 
 function inReservationWindow(column: AnyPgColumn, date: string) {
   // Keep the date index usable, then compare against the later date's clamped prior month.
-  return sql`${column} between ${date}::date - 31 and ${date}::date + 31
+  return sql`${column} between ${date}::date - ${CALENDAR_MONTH_MAX_DAYS}::integer
+    and ${date}::date + ${CALENDAR_MONTH_MAX_DAYS}::integer
     and least(${column}, ${date}::date) >= greatest(${column}, ${date}::date) - interval '1 month'`;
+}
+
+function inPlanningWindow(column: AnyPgColumn, date: string) {
+  return sql`${column} between ${date}::date - ${MENU_RESERVATION_WINDOW_DAYS}::integer
+    and ${date}::date + ${MENU_RESERVATION_WINDOW_DAYS}::integer`;
 }
 
 type MenuSource = Pick<GroundedRecipeSource, "id" | "menuName" | "aliases">;
@@ -30,7 +42,7 @@ export async function readMenuReservations(
   const date = job.puzzleDate;
   const window = (column: AnyPgColumn) => sql`${column} <> ${date}::date and
     (${inReservationWindow(column, date)}
-      or (${planning} and ${column} between ${date}::date - 30 and ${date}::date + 30))`;
+      or (${planning} and ${inPlanningWindow(column, date)}))`;
   // Read committed puzzles and active reservations in the same statement snapshot.
   const { rows } = await tx.execute<{
     menuName: string | null;
@@ -58,7 +70,7 @@ export async function readMenuReservations(
       and ${plans.revision} = ${revisions.revision}
     where ${plans.puzzleDate} <> ${date}::date and
       (${inReservationWindow(plans.puzzleDate, date)}
-        or ${plans.puzzleDate} between ${date}::date - 30 and ${date}::date + 30)
+        or ${inPlanningWindow(plans.puzzleDate, date)})
   `);
 
   const usedIds = new Set<string>();
@@ -93,7 +105,7 @@ export async function readMenuReservations(
   return { isUsed, names: [...usedNames.values()] };
 }
 
-export async function findAvailableRecipeSources<T extends MenuSource>(
+async function findAvailableRecipeSources<T extends MenuSource>(
   tx: FoodleDatabase, job: Pick<DailyPuzzleAuthoring, "puzzleDate" | "rejectedDrafts">, sources: readonly T[],
   planning = false,
 ): Promise<T[]> {

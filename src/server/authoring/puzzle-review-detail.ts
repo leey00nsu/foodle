@@ -1,29 +1,21 @@
 import { desc, eq } from "drizzle-orm";
 
+import { INGREDIENT_COMBINATION_COUNT } from "@/entities/puzzle/model/game-rules";
+import type { PuzzleAssetCheck, PuzzleReviewDetail, ReviewCombination } from "@/entities/puzzle/model/puzzle-review";
 import type { FoodleDatabase } from "@/server/db/client";
 import {
   dailyPuzzleAuthoring as jobs, dailyPuzzleReviewEvents as events, dailyPuzzles as puzzles,
-  dailyPuzzleReviews as reviews, type PuzzleAssetCheck,
+  dailyPuzzleReviews as reviews,
 } from "@/server/db/schema";
-import { DEFAULT_LEESFIELD_ASSET_HOST, isLeesfieldAssetUrl, PRECOMPUTED_IMAGE_MODE } from "@/server/generation/image-profile";
+import { getLeesfieldAssetHost, isLeesfieldAssetUrl, PRECOMPUTED_IMAGE_MODE } from "@/server/generation/image-profile";
 import { completedPuzzleRecipe, publicPuzzleOptions } from "@/server/public-puzzle-slots";
 import { toKstDate } from "@/shared/lib/kst-date";
 
 import { sealedBlueprint } from "./authoring-service";
 import { isReadyCombinationImage, loadCombinationImages, planImages, validCombinationInputs } from "./daily-combination-images";
 import { lockMenuPlanningDate } from "./menu-planning";
-import { getPuzzleReview, recordReviewEvent, reviewDate } from "./puzzle-review-state";
+import { getPuzzleReview, recordReviewEvent } from "./puzzle-review-state";
 import { staticIngredientForKey } from "./static-ingredient-catalog";
-
-type CombinationStatus = "ready" | "waiting" | "failed" | "missing" | "replacing";
-export type ReviewCombination = {
-  comboKey: string;
-  ingredients: string[];
-  answer: boolean;
-  status: CombinationStatus;
-  imageUrl: string | null;
-  assetCheck: PuzzleAssetCheck | null;
-};
 
 function reviewRecipe({ publicData, answerRecipe }: Pick<typeof puzzles.$inferSelect, "publicData" | "answerRecipe">) {
   const { title, slots, distractors } = completedPuzzleRecipe(publicData, answerRecipe);
@@ -69,7 +61,7 @@ async function readDate(tx: FoodleDatabase, date: string) {
       const missing = row?.confirmedMissing && validRequest;
       const imageUrl = validAsset ? row.imageUrl : null;
       const check = checks.get(comboKey);
-      let status: CombinationStatus = "waiting";
+      let status: ReviewCombination["status"] = "waiting";
       if (replacements.has(comboKey)) status = review?.repair?.failure ? "failed" : "replacing";
       else if (missing) status = "missing";
       else if (row?.failure || (row && !validRequest) || (row?.imageUrl && !validAsset)) status = "failed";
@@ -86,11 +78,13 @@ async function readDate(tx: FoodleDatabase, date: string) {
   return { job, puzzle, review, blueprint, readyCount, missingCount, combinations };
 }
 
-export async function getPuzzleReviewDetail(database: FoodleDatabase, date: string, now = new Date()) {
+const REVIEW_HISTORY_LIMIT = 30;
+
+export async function getPuzzleReviewDetail(database: FoodleDatabase, date: string, now = new Date()): Promise<PuzzleReviewDetail> {
   return database.transaction(async (tx) => {
     const { job, puzzle, review, blueprint, readyCount, missingCount, combinations } = await readDate(tx, date);
     const history = await tx.select().from(events).where(eq(events.puzzleDate, date))
-      .orderBy(desc(events.occurredAt)).limit(30);
+      .orderBy(desc(events.occurredAt)).limit(REVIEW_HISTORY_LIMIT);
     const today = toKstDate(now);
     const native = job?.imageMode === PRECOMPUTED_IMAGE_MODE && job.status !== "occupied" &&
       (!puzzle || puzzle.id === job.puzzleId);
@@ -108,16 +102,16 @@ export async function getPuzzleReviewDetail(database: FoodleDatabase, date: stri
       targetImageUrl: puzzle?.targetImageUrl ?? answerImage?.imageUrl ?? job?.targetImageUrl,
       resultRecipe: storedRecipe && reviewRecipe(storedRecipe),
       hasBackup: !!review?.backup, hasRepair: !!review?.repair,
-      canConfirm: mutable && !!review?.held && !review.repair && readyCount === 220 && !!puzzle,
+      canConfirm: mutable && !!review?.held && !review.repair && readyCount === INGREDIENT_COMBINATION_COUNT && !!puzzle,
       canResume: mutable && !!review?.held && (review.repair ? !!review.repair.failure : job?.status === "failed"),
-      canReplace: mutable && !review?.repair && !!puzzle && readyCount === 220,
+      canReplace: mutable && !review?.repair && !!puzzle && readyCount === INGREDIENT_COMBINATION_COUNT,
       canRepairMissing: mutable && !review?.repair && job?.failure === "leesfield_failed" && missingCount > 0,
       missingCount, readyCount, answerReady: !!answerImage?.imageUrl, combinations, history,
     };
   }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }
 
-export async function getReviewCombinations(database: FoodleDatabase, date: string) {
+export async function getReviewCombinations(database: FoodleDatabase, date: string): Promise<ReviewCombination[]> {
   return database.transaction(async (tx) => (await readDate(tx, date)).combinations,
     { isolationLevel: "repeatable read", accessMode: "read only" });
 }
@@ -125,6 +119,7 @@ export async function getReviewCombinations(database: FoodleDatabase, date: stri
 
 const checkTimeoutMs = 15_000;
 const parallelChecks = 12;
+const assetRequestTimeoutMs = 3_000;
 
 export async function checkPuzzleAssets(
   database: FoodleDatabase, date: string, comboKey?: string, fetchAsset = fetch,
@@ -132,7 +127,7 @@ export async function checkPuzzleAssets(
   const combinations = await getReviewCombinations(database, date);
   const targets = combinations.filter((row) => !comboKey || row.comboKey === comboKey)
     .flatMap(({ comboKey, imageUrl }) => isLeesfieldAssetUrl(
-      imageUrl, process.env.LEESFIELD_ASSET_HOST || DEFAULT_LEESFIELD_ASSET_HOST,
+      imageUrl, getLeesfieldAssetHost(),
     ) ? [{ comboKey, imageUrl }] : []);
   if (targets.length === 0) return 0;
 
@@ -147,7 +142,7 @@ export async function checkPuzzleAssets(
       try {
         const response = await fetchAsset(target.imageUrl, {
           method: "HEAD", redirect: "error", cache: "no-store",
-          signal: AbortSignal.any([overall, AbortSignal.timeout(3_000)]),
+          signal: AbortSignal.any([overall, AbortSignal.timeout(assetRequestTimeoutMs)]),
         });
         if (response.ok && response.headers.get("content-type")?.toLowerCase().startsWith("image/")) status = "reachable";
         else if (response.status === 404 || response.status === 410) status = "missing";

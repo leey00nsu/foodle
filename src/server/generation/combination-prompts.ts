@@ -1,3 +1,4 @@
+import { INGREDIENT_CANDIDATE_COUNT, INGREDIENT_SELECTION_COUNT } from "@/entities/puzzle/model/game-rules";
 import type { AuthoredRecipe } from "@/server/authoring/recipe-contract";
 
 import {
@@ -9,10 +10,12 @@ import {
 } from "./food-tag-prompt";
 
 export const COMBINATION_PROMPT_VERSION = "combination-prompts-v1";
-export const COMBINATION_PROMPT_BATCH_SIZE = 10;
-export const COMBINATION_PROMPT_COUNT = 220;
+const COMBINATION_PROMPT_BATCH_SIZE = 10;
 export const COMBINATION_TEMPLATE_MAX_LENGTH = 640;
 const legacyTemplateMaxLength = 480;
+const LEGACY_COMBINATION_MAX_SENTENCES = 2;
+const LEGACY_MIN_ACTION_SENTENCES = 1;
+const MIN_COMBINATION_ACTION_SENTENCES = 2;
 
 export type CombinationPromptMap = Record<string, string>;
 
@@ -31,7 +34,8 @@ export type CombinationPromptPlan = {
 };
 
 export function combinationPromptKey(ids: readonly string[]): string | undefined {
-  if (ids.length !== 3 || new Set(ids).size !== 3 || ids.some((id) => !id.trim())) return undefined;
+  if (ids.length !== INGREDIENT_SELECTION_COUNT ||
+      new Set(ids).size !== INGREDIENT_SELECTION_COUNT || ids.some((id) => !id.trim())) return undefined;
   return JSON.stringify([...ids].sort());
 }
 
@@ -48,7 +52,7 @@ export function buildCombinationPromptPlan(
   const { answerRecipe, basePromptEn, publicData, optionPrompts } = recipe;
   const pool = publicData.ingredientPool;
   const fixedFoodTagsEn = normalizeFixedFoodTags(recipe.fixedFoodTagsEn);
-  if (!pool || pool.length !== 12 || !optionPrompts || !fixedFoodTagsEn || !isThreeSlotBasePrompt(basePromptEn)) {
+  if (!pool || pool.length !== INGREDIENT_CANDIDATE_COUNT || !optionPrompts || !fixedFoodTagsEn || !isThreeSlotBasePrompt(basePromptEn)) {
     return undefined;
   }
 
@@ -275,12 +279,12 @@ function isStoredCombinationPrompt(plan: CombinationPromptPlan, combination: Com
     description.length);
   if (templateLength > COMBINATION_TEMPLATE_MAX_LENGTH || !renderedSyntax.test(description)) return false;
   // The same stored map can contain an earlier short batch and newly generated prose.
-  const isLegacy = description.split(".").length <= 3;
+  const isLegacy = description.split(".").length <= LEGACY_COMBINATION_MAX_SENTENCES + 1;
   if (isLegacy && templateLength > legacyTemplateMaxLength) return false;
   const allowedWords = isLegacy ? legacyDescriptionWords
     : plan.groundedDetails ? groundedDetailDescriptionWords : descriptionWords;
   const allowedVerbs = isLegacy ? legacyVerbs : verbs;
-  const minimumActionSentences = isLegacy ? 1 : 2;
+  const minimumActionSentences = isLegacy ? LEGACY_MIN_ACTION_SENTENCES : MIN_COMBINATION_ACTION_SENTENCES;
   const groundedWords = isLegacy ? undefined : groundedDescriptionWords(plan, combination);
 
   // A rendered phrase may overlap another phrase or ordinary description words.
@@ -355,7 +359,7 @@ function renderTemplate(
   const suffix = ` ${plan.basePromptEn}.`;
   // Some completions expand every token themselves. Accept only an exact rendering
   // of the five permitted tags under the same grammar as stored prompts.
-  if (!template.includes("{") && template.split(".").length >= 4) {
+  if (!template.includes("{") && template.split(".").length > LEGACY_COMBINATION_MAX_SENTENCES + 1) {
     const prompt = template + suffix;
     return isStoredCombinationPrompt(plan, combination, prompt) ? prompt : undefined;
   }
@@ -371,7 +375,7 @@ function renderTemplate(
     .map((sentence) => ({ sentence, words: [...sentence.matchAll(wordSyntax)] }));
   if (sentences.some(({ sentence, words }) => words.some(({ 0: word, index }) =>
     !allowedWords.has(word) && !isGroundedWord(word, sentence.slice(index + word.length), groundedWords))) ||
-    sentences.filter(({ words }) => words.some(([word]) => verbs.has(word))).length < 2) return undefined;
+    sentences.filter(({ words }) => words.some(([word]) => verbs.has(word))).length < MIN_COMBINATION_ACTION_SENTENCES) return undefined;
 
   const description = template.replaceAll(referenceSyntax, (token) => {
     const index = tokens.indexOf(token as typeof tokens[number]);

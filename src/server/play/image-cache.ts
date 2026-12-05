@@ -2,7 +2,8 @@ import { createHash } from "node:crypto";
 
 import { eq, sql } from "drizzle-orm";
 
-import type { CookSelection } from "@/entities/puzzle";
+import { LEGACY_THREE_SLOT_COUNT } from "@/entities/puzzle/model/game-rules";
+import type { CookSelection } from "@/entities/puzzle/model/contracts";
 import { blueprintOptionKeys, DAILY_PUZZLE_BLUEPRINT_VERSION } from "@/server/authoring/daily-puzzle-blueprint";
 import { hasStaticIngredientIconPaths } from "@/server/authoring/static-ingredient-catalog";
 import type { FoodleDatabase } from "@/server/db/client";
@@ -36,7 +37,7 @@ export function imageComboKey(
     ? [FOOD_TAG_PROMPT_VERSION, orderedIds]
     : [SHARED_FOOD_TAG_PROMPT_VERSION, orderedIds, basePromptEn];
   const version = isIngredientPool ? INGREDIENT_POOL_FOOD_TAG_PROMPT_VERSION : THREE_SLOT_FOOD_TAG_PROMPT_VERSION;
-  const combo = isIngredientPool || (selections.length === 3 && fixedFoodTagsEn != null)
+  const combo = isIngredientPool || (selections.length === LEGACY_THREE_SLOT_COUNT && fixedFoodTagsEn != null)
     ? [version, orderedIds, basePromptEn, fixedFoodTagsEn]
     : legacyCombo;
   return createHash("sha256").update(JSON.stringify(combo)).digest("hex");

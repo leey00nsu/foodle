@@ -1,9 +1,11 @@
 import { createHash } from "node:crypto";
 
-import type { CatalogMenu, CatalogTotals, CookbookCategory } from "@/entities/puzzle";
+import type { CatalogMenu, CatalogTotals, CookbookCategory } from "@/entities/puzzle/model/cookbook-catalog";
 
 import { normalizedMenuName, sourceNames } from "./authoring/recipe-source-names";
 import { groundedRecipeSources } from "./authoring/recipe-sources";
+
+const COOKBOOK_ID_NAMESPACE = "foodle-cookbook-v1:";
 
 const desserts = new Set(["patbingsu", "yaksik"]);
 
@@ -12,7 +14,7 @@ function menuCategory(id: string): CookbookCategory {
 }
 
 function catalogId(sourceId: string) {
-  return createHash("sha256").update("foodle-cookbook-v1:" + sourceId).digest("hex");
+  return createHash("sha256").update(COOKBOOK_ID_NAMESPACE + sourceId).digest("hex");
 }
 
 export function getCookbookCatalog(): CatalogMenu[] {

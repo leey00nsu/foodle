@@ -6,6 +6,8 @@ import { msUntilNextKstDay, toKstDate } from "@/shared/lib/kst-date";
 
 import { historyChanged, isHistoryStorageEvent, readChefHistory } from "./history-storage";
 
+const MIDNIGHT_REFRESH_BUFFER_MS = 50;
+
 export function useChefHistory() {
   const [history, setHistory] = useState<ReturnType<typeof readChefHistory>>();
 
@@ -16,7 +18,7 @@ export function useChefHistory() {
       const date = toKstDate(now);
       setHistory(readChefHistory(date));
       clearTimeout(midnightTimer);
-      midnightTimer = setTimeout(refresh, msUntilNextKstDay(date, now) + 50);
+      midnightTimer = setTimeout(refresh, msUntilNextKstDay(date, now) + MIDNIGHT_REFRESH_BUFFER_MS);
     }
 
     function onStorage(event: StorageEvent) {

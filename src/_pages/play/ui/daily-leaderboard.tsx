@@ -1,3 +1,4 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Image from "next/image";
 import {
   BoltLightning, ChartBar, Crown, Edit,
@@ -5,26 +6,31 @@ import {
 } from "reicon-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 
-import {
-  LEADERBOARD_NICKNAME_LIMIT, readLeaderboardNickname, saveLeaderboardNickname,
-  type DailyLeaderboard, type DailyPlayStats, type DailyPuzzle, type LeaderboardErrorCode, type PuzzleProgress,
-} from "@/entities/puzzle";
-import { ResultShareActions } from "@/features/share-result";
+import { invalidateArchiveDetail } from "@/entities/puzzle/api/archive-detail";
+import { dailyLeaderboardQuery, registerForDailyLeaderboard } from "@/entities/puzzle/api/daily-leaderboard";
+import { LEADERBOARD_NICKNAME_LIMIT, LEADERBOARD_PERCENT_DECIMAL_PLACES, type DailyLeaderboard, type DailyPlayStats } from "@/entities/puzzle/model/leaderboard";
+import { readLeaderboardNickname, saveLeaderboardNickname } from "@/entities/puzzle/lib/leaderboard-nickname-storage";
+import type { DailyPuzzle, PuzzleProgress } from "@/entities/puzzle/model/contracts";
+import { ResultShareActions } from "@/features/share-result/ui/result-share-actions";
+import { JsonHttpError } from "@/shared/api/request-json";
+import { usePrivateViewRevision } from "@/shared/lib/use-private-view-revision";
 import { cn } from "@/shared/lib/utils";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/shared/ui/dialog";
 import { FoodleButton } from "@/shared/ui/foodle-button";
 import { foodleLoadingRegionClassName, leaderboardMessageClassName } from "@/shared/ui/foodle-layout";
 import { Spinner } from "@/shared/ui/spinner";
-import { LeaderboardTable } from "@/widgets/leaderboard-table";
+import { LeaderboardTable } from "@/widgets/leaderboard-table/leaderboard-table";
 
 import { Reveal } from "./play-motion";
 import { resultRibbonClassName, resultRibbonTitleClassName } from "./result-ribbon";
 
 const formatCount = new Intl.NumberFormat("ko-KR");
 const formatPercent = new Intl.NumberFormat("ko-KR", {
-  style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1,
+  style: "percent",
+  minimumFractionDigits: LEADERBOARD_PERCENT_DECIMAL_PLACES,
+  maximumFractionDigits: LEADERBOARD_PERCENT_DECIMAL_PLACES,
 });
-const registrationErrors: Partial<Record<LeaderboardErrorCode, string>> = {
+const registrationErrors: Partial<Record<string, string>> = {
   INVALID_REGISTRATION: "닉네임은 1~20자로, 한글·영문 등 문자나 숫자를 넣어 주세요. 공백과 # . _ -도 쓸 수 있어요.",
   SESSION_REQUIRED: "플레이 세션을 찾을 수 없어요. 페이지를 새로고침해 주세요.",
   REGISTRATION_CLOSED: "오늘의 랭킹 등록이 마감됐어요.",
@@ -32,32 +38,14 @@ const registrationErrors: Partial<Record<LeaderboardErrorCode, string>> = {
   REGISTRATION_LIMIT: "랭킹 등록 요청이 너무 많아요. 잠시 후 다시 시도해 주세요.",
 };
 
-const requestTimeoutMs = 8_000;
-type LeaderboardPayload = DailyLeaderboard | { error?: { code: LeaderboardErrorCode } };
+const registrationFailure = "랭킹에 등록하지 못했어요. 다시 시도해 주세요.";
+const missingRank = "오늘의 순위를 확인하지 못했어요. 다시 시도해 주세요.";
 
 const rankPanelClassName = "min-w-0 rounded-[1.1rem] border p-[clamp(.72rem,2.2vw,1.1rem)] [box-shadow:inset_0_0_0_2px_#fff8ea,0_.21rem_.45rem_#8d49161a]";
 const rankHeadingClassName = "m-0 flex items-center gap-[.35em] font-brand text-[clamp(1rem,3.25vw,1.36rem)]/[1.25] font-[750] text-[#572c22] [&>svg]:size-[1.25em] [&>svg]:flex-none";
 const rankInlineClassName = "flex flex-wrap items-center gap-x-[.7rem] gap-y-[.35rem]";
 const rankTextClassName = "m-0 text-[.84rem]/[1.4] font-[660] text-[#6c4335]";
 const statsSummaryClassName = "grid gap-[.15rem] rounded-[.82rem] border border-[#eed7bf] bg-[linear-gradient(#fff9f2,#f9eddc)] px-[.2rem] py-[.45rem] [&>dt]:text-[.75rem] [&>dt]:font-[750] [&>dt]:text-[#694638] [&>dd]:m-0 [&>dd]:wrap-anywhere [&>dd]:text-[clamp(1rem,3.3vw,1.45rem)] [&>dd]:font-[850] [&>dd]:text-[#50271e]";
-
-async function requestLeaderboard(request: AbortController, init?: RequestInit) {
-  const deadline = new AbortController();
-  const cancel = () => deadline.abort();
-  const timer = setTimeout(cancel, requestTimeoutMs);
-  request.signal.addEventListener("abort", cancel, { once: true });
-  if (request.signal.aborted) cancel();
-  try {
-    const response = await fetch("/api/leaderboard", {
-      ...init, signal: deadline.signal,
-    });
-    const data: LeaderboardPayload | null = await response.json().catch(() => null);
-    return { ok: response.ok, status: response.status, data };
-  } finally {
-    clearTimeout(timer);
-    request.signal.removeEventListener("abort", cancel);
-  }
-}
 
 type LoadState =
   | { status: "loading" }
@@ -160,24 +148,49 @@ function RankDialog({ data, puzzle, progress, open, close, returnFocus }: {
   );
 }
 
-export function DailyLeaderboardResult({ puzzle, progress, countdown }: {
+export function DailyLeaderboardResult({ puzzle, progress, countdown, playScope, reloadToday }: {
   puzzle: DailyPuzzle;
   progress: PuzzleProgress;
   countdown: ReactNode;
+  playScope: string | null;
+  reloadToday: () => void;
 }) {
-  const [state, setState] = useState<LoadState>({ status: "loading" });
-  const [loadAttempt, setLoadAttempt] = useState(0);
+  const queryClient = useQueryClient();
+  const { revision, visible } = usePrivateViewRevision();
+  const options = dailyLeaderboardQuery(puzzle.date, puzzle.id, playScope, revision);
+  const leaderboard = useQuery({ ...options, enabled: visible });
+  const registration = useMutation({
+    mutationFn: async ({ date, puzzleId, nickname, signal, scope }: {
+      date: string; puzzleId: string; nickname: string; signal: AbortSignal; scope: string | null;
+    }) => {
+      const data = await registerForDailyLeaderboard({ puzzleId, nickname }, signal, scope).catch((error: unknown) => {
+        if (error instanceof JsonHttpError && error.code === "SESSION_REQUIRED" && playScope) {
+          reloadToday();
+        }
+        if (error instanceof JsonHttpError && error.code && Object.hasOwn(registrationErrors, error.code)) {
+          throw new Error(registrationErrors[error.code]);
+        }
+        throw new Error(error instanceof SyntaxError ? missingRank : registrationFailure);
+      });
+      if (data?.date !== date || !data.myEntry) throw new Error(missingRank);
+      return data;
+    },
+  });
+  const state: LoadState = !visible || leaderboard.isFetching || !leaderboard.isFetchedAfterMount
+    ? { status: "loading" }
+    : leaderboard.isSuccess
+      ? leaderboard.data ? { status: "ready", data: leaderboard.data.data } : { status: "unavailable" }
+      : { status: "error" };
   const [nickname, setNickname] = useState("");
   const [prefilled, setPrefilled] = useState(false);
   const [open, setOpen] = useState(false);
-  const [registrationError, setRegistrationError] = useState<string>();
   const [pendingLabel, setPendingLabel] = useState<string>();
   const registrationRequest = useRef<AbortController | null>(null);
   const rankButton = useRef<HTMLButtonElement>(null);
-  const submitting = pendingLabel !== undefined;
-  const registrationLabel = pendingLabel ?? (
-    registrationError ? "다시 등록하기" : prefilled ? "이 닉네임으로 등록" : "랭킹 등록"
-  );
+  const submitting = registration.isPending;
+  const registrationError = registration.error?.message;
+  const registrationLabel = submitting ? pendingLabel
+    : registrationError ? "다시 등록하기" : prefilled ? "이 닉네임으로 등록" : "랭킹 등록";
   const RegistrationIcon = prefilled ? BoltLightning : Crown;
 
   useEffect(() => {
@@ -186,67 +199,42 @@ export function DailyLeaderboardResult({ puzzle, progress, countdown }: {
       setNickname(remembered);
       setPrefilled(true);
     }
-    return () => registrationRequest.current?.abort();
   }, []);
-
+  useEffect(() => () => registrationRequest.current?.abort(), [revision, playScope]);
   useEffect(() => {
-    const request = new AbortController();
-    async function load() {
-      try {
-        const { ok, status, data } = await requestLeaderboard(request);
-        if (request.signal.aborted) return;
-        if (status === 404 && data && "error" in data && data.error?.code === "PUZZLE_UNAVAILABLE") {
-          setState({ status: "unavailable" });
-          return;
-        }
-        if (!ok || !data || !("date" in data) || data.date !== puzzle.date) throw new Error();
-        setState({ status: "ready", data });
-      } catch {
-        if (!request.signal.aborted) setState({ status: "error" });
-      }
+    if (playScope && leaderboard.error instanceof JsonHttpError && leaderboard.error.code === "SESSION_REQUIRED") {
+      reloadToday();
     }
-    void load();
-    return () => request.abort();
-  }, [loadAttempt, puzzle.date]);
+  }, [leaderboard.error, playScope, reloadToday]);
 
   async function register(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (registrationRequest.current || !nickname.trim()) return;
+    const current = queryClient.getQueryData(options.queryKey);
+    if (state.status !== "ready" || registrationRequest.current || !nickname.trim() || !current || current.data.myEntry) return;
+    const scope = current.scope ?? playScope;
     const request = new AbortController();
     registrationRequest.current = request;
     setPendingLabel(registrationLabel);
-    setRegistrationError(undefined);
-    const failureMessage = "랭킹에 등록하지 못했어요. 다시 시도해 주세요.";
     try {
-      const { ok, data } = await requestLeaderboard(request, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ puzzleId: puzzle.id, nickname }),
+      const data = await registration.mutateAsync({
+        date: puzzle.date, puzzleId: puzzle.id, nickname, signal: request.signal, scope,
       });
       if (request.signal.aborted) return;
-      if (!ok) {
-        const message = data && "error" in data && data.error && registrationErrors[data.error.code];
-        setRegistrationError(message || failureMessage);
-        return;
-      }
-      if (!data || !("date" in data) || data.date !== puzzle.date || !data.myEntry) {
-        setRegistrationError("오늘의 순위를 확인하지 못했어요. 다시 시도해 주세요.");
-        return;
-      }
-      setState({ status: "ready", data });
+      await queryClient.cancelQueries({ queryKey: options.queryKey, exact: true });
+      if (request.signal.aborted) return;
+      queryClient.setQueryData(options.queryKey, () => ({ data, scope }));
+      void invalidateArchiveDetail(queryClient, puzzle.date);
       // Move focus to the next action when the submitted form is replaced.
       requestAnimationFrame(() => rankButton.current?.focus());
     } catch {
-      if (!request.signal.aborted) setRegistrationError(failureMessage);
+      // The mutation exposes the error to the form.
     } finally {
       registrationRequest.current = null;
-      if (!request.signal.aborted) setPendingLabel(undefined);
     }
   }
 
   function retry() {
-    setState({ status: "loading" });
-    setLoadAttempt((attempt) => attempt + 1);
+    void leaderboard.refetch({ cancelRefetch: false });
   }
 
   const data = state.status === "ready" ? state.data : null;
@@ -301,7 +289,7 @@ export function DailyLeaderboardResult({ puzzle, progress, countdown }: {
                               onChange={(event) => {
                                 setNickname(event.target.value);
                                 setPrefilled(false);
-                                setRegistrationError(undefined);
+                                registration.reset();
                               }}
                             />
                           </label>

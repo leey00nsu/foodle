@@ -1,6 +1,6 @@
 import { and, desc, eq, exists, lte, sql } from "drizzle-orm";
 
-import type { ArchiveDetail, CookbookSnapshot } from "@/entities/puzzle";
+import type { ArchiveDetail, CookbookSnapshot } from "@/entities/puzzle/model/archive";
 import { findCookbookMenu } from "@/server/cookbook-catalog";
 import type { FoodleDatabase } from "@/server/db/client";
 import { dailyPuzzles, gameSessions } from "@/server/db/schema";

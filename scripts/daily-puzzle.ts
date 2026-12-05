@@ -1,6 +1,7 @@
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
+import { MAX_ATTEMPTS } from "@/entities/puzzle/model/game-rules";
 import { createDatabase, type FoodleDatabase } from "@/server/db/client";
 import {
   advancePuzzleAuthoring,
@@ -9,8 +10,10 @@ import {
   publishPuzzleAuthoring,
   rejectPuzzleAuthoring,
   retryPuzzleAuthoring,
-} from "@/server/authoring";
+} from "@/server/authoring/authoring-service";
 import { loadLocalEnvironment } from "./load-env";
+
+const MAX_COMMAND_POSITIONALS = 2;
 
 const usage = [
   "pnpm puzzle:daily advance [YYYY-MM-DD]",
@@ -37,7 +40,7 @@ export async function runDailyPuzzleCommand(database: FoodleDatabase, args: stri
   const [command, date] = positionals;
   const optionNames = command === "publish" ? ["blind", "reviewer", "attempts", "evidence"]
     : command === "reject" ? ["reason"] : [];
-  if (positionals.length > 2 || Object.keys(values).some((name) => !optionNames.includes(name))) {
+  if (positionals.length > MAX_COMMAND_POSITIONALS || Object.keys(values).some((name) => !optionNames.includes(name))) {
     throw new Error(usage);
   }
   if (command === "advance") return advancePuzzleAuthoring(database, date, now);
@@ -51,13 +54,17 @@ export async function runDailyPuzzleCommand(database: FoodleDatabase, args: stri
     case "hints":
     case "answer":
       return inspectPuzzleAuthoring(database, date, command === "answer");
-    case "publish":
+    case "publish": {
+      const attempts = Number(values.attempts);
+      const validAttempts = Number.isInteger(attempts) && attempts >= 1 && attempts <= MAX_ATTEMPTS &&
+        String(attempts) === values.attempts;
       return publishPuzzleAuthoring(database, date, {
         blind: values.blind,
         reviewer: values.reviewer,
-        attempts: /^[1-3]$/.test(values.attempts ?? "") ? Number(values.attempts) : undefined,
+        attempts: validAttempts ? attempts : undefined,
         evidence: values.evidence,
       }, now);
+    }
     default:
       throw new Error(usage);
   }

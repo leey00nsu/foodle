@@ -6,8 +6,10 @@ import { useId, useState } from "react";
 import { cn } from "@/shared/lib/utils";
 import { FoodleButton } from "@/shared/ui/foodle-button";
 import { foodleResultPanelClassName } from "@/shared/ui/foodle-layout";
-import type { DailyPuzzle, PuzzleProgress } from "@/entities/puzzle";
+import type { DailyPuzzle, PuzzleProgress } from "@/entities/puzzle/model/contracts";
 import { resultShareText } from "../lib/result-share";
+
+const SHARE_TEXT_MIN_ROWS = 2;
 
 export function ResultShareActions({ puzzle, progress, layout = "default", className }: {
   puzzle: DailyPuzzle;
@@ -68,7 +70,7 @@ export function ResultShareActions({ puzzle, progress, layout = "default", class
               className="mt-[.35rem] w-full rounded-[.4rem] border border-[#d9bba5] bg-[#fffcf9] p-[.4rem]"
               aria-label="공유 결과 텍스트"
               readOnly
-              rows={Math.max(2, progress.attempts.length + 1)}
+              rows={Math.max(SHARE_TEXT_MIN_ROWS, progress.attempts.length + 1)}
               value={text}
               onFocus={(event) => event.currentTarget.select()}
             />

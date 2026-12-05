@@ -1,6 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 
+import { AUTHORING_WORKER_POLL_INTERVAL_MS } from "@/entities/puzzle/model/authoring-schedule";
+import { INGREDIENT_COMBINATION_COUNT } from "@/entities/puzzle/model/game-rules";
+import type { DailyPuzzleBlueprint } from "@/entities/puzzle/model/blueprint";
 import { and, eq, inArray, sql } from "drizzle-orm";
 
 import type { FoodleDatabase } from "@/server/db/client";
@@ -17,7 +20,7 @@ import {
 import { assembleBlueprintPrompt, blueprintImageComboKey } from "@/server/generation/blueprint-prompt";
 import {
   DAILY_IMAGE_OUTPUT,
-  DEFAULT_LEESFIELD_ASSET_HOST,
+  getLeesfieldAssetHost,
   isLeesfieldAssetUrl,
   LEGACY_DAILY_IMAGE_OUTPUT,
   PRECOMPUTED_IMAGE_MODE,
@@ -26,14 +29,14 @@ import {
 import { isConfirmedMissingBatchImage, LEESFIELD_POLL_INTERVAL_MS, Leesfield, LeesfieldError, type DailyParams } from "@/server/generation/leesfield";
 
 import { activeAuthoringLease, dbAfter, type AuthoringLease } from "./authoring-lease";
+import { createCombinationBatchRetryKey, MAX_COMBINATION_BATCH_IMAGE_ATTEMPTS } from "./combination-image-policy";
 import { getPuzzleReview } from "./puzzle-review-state";
-import type { DailyPuzzleBlueprint } from "./daily-puzzle-blueprint";
 
-const combinationCount = 220;
 const submitIntervalMs = 6_000;
+const MIN_COMBINATION_BATCH_WAIT_MS = 50;
 const pollTimeoutMs = 5_000;
 const maxPollsPerStage = 8;
-const maxGenerations = 3;
+const maxSingleImageGenerations = 3;
 const submitLock = "foodle:daily-image-submission";
 const clearLease = { leaseToken: null, leaseUntil: null };
 
@@ -60,7 +63,7 @@ export function planImages(blueprint: DailyPuzzleBlueprint) {
   }
   const answer = assembleBlueprintPrompt(blueprint, blueprint.correctKeys);
   const answerKey = answer && blueprintImageComboKey(answer.key);
-  if (!answerKey || !prompts.has(answerKey) || prompts.size !== combinationCount) return undefined;
+  if (!answerKey || !prompts.has(answerKey) || prompts.size !== INGREDIENT_COMBINATION_COUNT) return undefined;
   return { prompts, answerKey, ingredients };
 }
 
@@ -157,7 +160,7 @@ export async function initializeCombinationImages(
 
 export function isReadyCombinationImage(image: ImageWork): image is ReadyImage {
   return !!image.readyAt && !image.failure && !!image.providerRequestId?.trim() &&
-    isLeesfieldAssetUrl(image.imageUrl, process.env.LEESFIELD_ASSET_HOST || DEFAULT_LEESFIELD_ASSET_HOST);
+    isLeesfieldAssetUrl(image.imageUrl, getLeesfieldAssetHost());
 }
 
 export function sealedCombinationImages(job: DailyPuzzleAuthoring, blueprint: DailyPuzzleBlueprint, rows: ImageWork[]) {
@@ -281,7 +284,7 @@ async function reserveProviderWork(database: FoodleDatabase, lease: AuthoringLea
 }
 
 function terminalUpdate(image: ImageWork, reason: NonNullable<ImageWork["failure"]>, providerRequestId?: string) {
-  if (image.generation >= maxGenerations) {
+  if (image.generation >= maxSingleImageGenerations) {
     return {
       update: { failure: reason, ...(providerRequestId ? { providerRequestId, acceptedAt: new Date() } : {}) },
       halt: reason,
@@ -440,7 +443,7 @@ async function pollBatch(
   const recoveredKeys: string[] = [];
   const retries: ImageBatchRetryItem[] = [];
   let halt: AuthoringFailure | undefined;
-  const assetHost = process.env.LEESFIELD_ASSET_HOST || DEFAULT_LEESFIELD_ASSET_HOST;
+  const assetHost = getLeesfieldAssetHost();
 
   for (const item of items) {
     const { comboKey, status, attempt, requestId, images: outputs, retryable } = item;
@@ -464,7 +467,7 @@ async function pollBatch(
       completed.push({ comboKey, attempt, requestId, imageUrl });
     } else if (isReadyCombinationImage(saved)) {
       throw new LeesfieldError();
-    } else if (status === "failed" && (!retryable || attempt >= maxGenerations)) {
+    } else if (status === "failed" && (!retryable || attempt >= MAX_COMBINATION_BATCH_IMAGE_ATTEMPTS)) {
       failedKeys.push(comboKey);
       if (isConfirmedMissingBatchImage(item)) missingKeys.push(comboKey);
     } else {
@@ -475,7 +478,7 @@ async function pollBatch(
 
   const stopped = failedKeys.length ? "leesfield_failed" : halt;
   const retry = !halt && retries.length
-    ? { key: `foodle-retry-${randomUUID()}`, items: retries.sort((a, b) => a.comboKey.localeCompare(b.comboKey)) }
+    ? { key: createCombinationBatchRetryKey(), items: retries.sort((a, b) => a.comboKey.localeCompare(b.comboKey)) }
     : null;
   const due = retry || ready.length + completed.length === rows.length ? 0 : LEESFIELD_POLL_INTERVAL_MS;
   await database.transaction(async (tx) => {
@@ -540,7 +543,7 @@ export async function progressCombinationImages(
   }
 }
 
-export async function nextCombinationBatchDelay(database: FoodleDatabase, dates: string[], maxWaitMs = 5_000) {
+export async function nextCombinationBatchDelay(database: FoodleDatabase, dates: string[], maxWaitMs = AUTHORING_WORKER_POLL_INTERVAL_MS) {
   if (!dates.length) return maxWaitMs;
   const { rows: [{ wait }] } = await database.execute<{ wait: number | null }>(sql`
     select extract(epoch from (min(least(${jobs.deadlineAt},
@@ -549,5 +552,5 @@ export async function nextCombinationBatchDelay(database: FoodleDatabase, dates:
     where ${inArray(jobs.puzzleDate, dates)} and ${jobs.status} = 'pending'
       and ${jobs.imageMode} = ${PRECOMPUTED_IMAGE_MODE} and ${jobs.imageBatchModelId} is not null
   `);
-  return wait === null ? maxWaitMs : Math.min(maxWaitMs, Math.max(50, wait));
+  return wait === null ? maxWaitMs : Math.min(maxWaitMs, Math.max(MIN_COMBINATION_BATCH_WAIT_MS, wait));
 }

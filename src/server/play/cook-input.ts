@@ -1,8 +1,15 @@
 import { z } from "zod";
 
+import { INGREDIENT_SELECTION_COUNT, LEGACY_FIVE_SLOT_COUNT, LEGACY_THREE_SLOT_COUNT } from "@/entities/puzzle/model/game-rules";
+const supportedSelectionCounts: readonly number[] = [
+  INGREDIENT_SELECTION_COUNT, LEGACY_THREE_SLOT_COUNT, LEGACY_FIVE_SLOT_COUNT,
+];
+
+const COOK_SELECTION_ID_MAX_LENGTH = 100;
+
 const selectionSchema = z.object({
-  slotId: z.string().min(1).max(100),
-  optionId: z.string().min(1).max(100),
+  slotId: z.string().min(1).max(COOK_SELECTION_ID_MAX_LENGTH),
+  optionId: z.string().min(1).max(COOK_SELECTION_ID_MAX_LENGTH),
 });
 
 export const cookInputSchema = z
@@ -10,7 +17,7 @@ export const cookInputSchema = z
     puzzleId: z.uuid(),
     submissionId: z.uuid(),
     selections: z.array(selectionSchema).refine(
-      (selections) => selections.length === 3 || selections.length === 5,
+      (selections) => supportedSelectionCounts.includes(selections.length),
       "선택은 세 개 또는 다섯 개여야 합니다.",
     ),
   })

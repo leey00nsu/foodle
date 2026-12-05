@@ -8,16 +8,18 @@ import { cva } from "class-variance-authority";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { MotionConfig, motion } from "motion/react";
+import { FOODLE_PLAY_PATH, FOODLE_RESULT_PATH } from "@/shared/lib/foodle-routes";
 import { useReducedMotionPreference } from "@/shared/lib/use-reduced-motion-preference";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode, type RefObject } from "react";
 
-import type { CookResult, DailyPuzzle, PuzzleProgress } from "@/entities/puzzle";
-import { slotIcon } from "@/entities/puzzle/ui";
-import { HomeLogo, PageControls } from "@/widgets/foodle-navigation";
-import {
-  correctSelections, LOAD_ERROR, missedIngredientIds, requiredSelectionCount, type useFoodleGame, type usePlaySession,
-  type CookFailure,
-} from "@/features/play-puzzle";
+import type { CookResult, DailyPuzzle, PuzzleProgress } from "@/entities/puzzle/model/contracts";
+import { LEGACY_FIVE_SLOT_COUNT, LEGACY_THREE_SLOT_COUNT } from "@/entities/puzzle/model/game-rules";
+import { slotIcon } from "@/entities/puzzle/ui/recipe-slot-icon";
+import { HomeLogo, PageControls } from "@/widgets/foodle-navigation/ui/foodle-navigation";
+import type { AvailableToday, TodayScreen } from "@/features/play-puzzle/api/play-requests";
+import { LOAD_ERROR, useCookNetwork, usePlayActions, usePlayStore, useTodayScreen } from "@/features/play-puzzle/model/play-context";
+import { correctSelections, missedIngredientIds, requiredSelectionCount, type CookFailure, type PlaySession } from "@/features/play-puzzle/model/play-state";
+import { useWelcomeActions, useWelcomePending } from "@/features/play-puzzle/model/welcome";
 import { cn } from "@/shared/lib/utils";
 import { Card } from "@/shared/ui/card";
 import { FoodleButton } from "@/shared/ui/foodle-button";
@@ -36,13 +38,9 @@ import { ScoreMark } from "@/shared/ui/score-mark";
 import { AttemptResultDialog, CookingDialog } from "./play-dialogs";
 import { FailureDialog, HelpDialog, HelpTrigger } from "./play-guidance";
 import { Reveal } from "./play-motion";
-import { useFoodleRoutes } from "./foodle-routes";
 
 const MotionTag = motion.create(ToggleGroupItem);
-type Play = NonNullable<ReturnType<typeof usePlaySession>>;
-
-type Game = ReturnType<typeof useFoodleGame>;
-type Available = Extract<Game["screen"], { status: "available" }>;
+type PickerState = Pick<PlaySession, "progress" | "recovery" | "selections">;
 
 const startRuleClassName = "grid content-start place-items-center gap-[.37rem] px-[.3rem] text-[.91rem]/[1.26] font-[760] [@media(max-width:520px)]:text-[.71rem]";
 const startRuleImageClassName = "h-auto w-16 max-w-full [@media(max-width:720px)]:w-11";
@@ -197,7 +195,7 @@ const ingredientTagStyles = cva([
 
 function IngredientPicker({ puzzle, session, onChange }: {
   puzzle: DailyPuzzle;
-  session: Play["session"];
+  session: PickerState;
   onChange: (ids: string[]) => void;
 }) {
   const reduced = useReducedMotionPreference();
@@ -291,8 +289,8 @@ const slotColors = [
 
 function LegacySlotPicker({ puzzle, session, choose }: {
   puzzle: DailyPuzzle;
-  session: Play["session"];
-  choose: Play["choose"];
+  session: PickerState;
+  choose: (slotId: string, optionId?: string) => void;
 }) {
   const { progress, recovery, selections } = session;
   const locked = correctSelections(puzzle, progress);
@@ -304,7 +302,7 @@ function LegacySlotPicker({ puzzle, session, choose }: {
       className={cn(
         "mx-[.85rem] grid grid-cols-3 items-stretch gap-[.48rem] rounded-2xl border border-[#fffaf5] bg-[#fffbf5b8] p-[.45rem]",
         "[@media(max-width:520px)]:mx-[.33rem] [@media(max-width:520px)]:gap-[.33rem] [@media(max-width:520px)]:p-[.29rem]",
-        puzzle.slots.length === 5 && "[@media(width>720px)]:grid-cols-5 [@media(max-width:360px)]:grid-cols-2",
+        puzzle.slots.length === LEGACY_FIVE_SLOT_COUNT && "[@media(width>720px)]:grid-cols-5 [@media(max-width:360px)]:grid-cols-2",
       )}
       aria-label="재료 고르기"
     >
@@ -351,7 +349,7 @@ function LegacySlotPicker({ puzzle, session, choose }: {
                           picker: "slot",
                           status: fixedSelection ? "correct" : wrong ? selected ? "missedSelected" : "missed" : selected ? "selected" : "available",
                         }),
-                        puzzle.slots.length === 3 && "[@media(max-width:520px)]:min-h-11",
+                        puzzle.slots.length === LEGACY_THREE_SLOT_COUNT && "[@media(max-width:520px)]:min-h-11",
                       )}
                       key={option.id}
                       value={option.id}
@@ -407,14 +405,20 @@ const playActionMessageClassName = "m-0 text-[.77rem] font-[650]";
 const unavailableCardClassName = "grid justify-items-center gap-[.58rem] border-none border-current bg-transparent bg-position-[0px_0px] px-4 py-8 text-center has-[>img:first-child]:pt-8";
 const unavailableTitleClassName = "m-0 font-brand text-[1.3rem]";
 
-function GameBoard({ puzzle, play }: { puzzle: DailyPuzzle; play: Play }) {
+function GameBoard({ today: { puzzle, progress }, source }: AvailableToday) {
   const router = useRouter();
-  const { completeWelcome, deferWelcome } = useFoodleRoutes();
+  const { completeWelcome, deferWelcome } = useWelcomeActions();
   const ingredientMode = Boolean(puzzle.ingredients);
   const selectionCount = requiredSelectionCount(puzzle);
   const pickerReveals = ingredientMode ? 1 : puzzle.slots.length;
-  const { session, choose, chooseIngredients, submit, recheck, dismissResult } = play;
-  const { selections, progress, recovery, request, error, attemptResultId } = session;
+  const { choose, chooseIngredients, submit, recheck, dismissResult } = usePlayActions(source);
+  const selections = usePlayStore((state) => state.selections);
+  const recovery = usePlayStore((state) => state.recovery);
+  const request = usePlayStore((state) => state.request);
+  const { pending, failure: error } = useCookNetwork(source, recovery?.submissionId);
+  const cooking = Boolean(request) || pending;
+  const attemptResultId = usePlayStore((state) => state.attemptResultId);
+  const session = { selections, progress, recovery };
   const [manualHelp, setManualHelp] = useState(false);
   const [dismissedFailure, setDismissedFailure] = useState<CookFailure>();
   const [comparison, setComparison] = useState<{ attempt: CookResult; trigger: HTMLButtonElement; open: boolean }>();
@@ -433,7 +437,7 @@ function GameBoard({ puzzle, play }: { puzzle: DailyPuzzle; play: Play }) {
     if (resultButton.current) {
       resultButton.current.scrollIntoView({ block: "center" });
       resultButton.current.focus({ preventScroll: true });
-    } else if (!request && !attemptResultOpen && !failureOpen && !comparison?.open) {
+    } else if (!cooking && !attemptResultOpen && !failureOpen && !comparison?.open) {
       playTitle.current?.focus({ preventScroll: true });
     }
   });
@@ -494,16 +498,16 @@ function GameBoard({ puzzle, play }: { puzzle: DailyPuzzle; play: Play }) {
         <Reveal className="grid justify-items-center gap-[.35rem] px-[.9rem] pt-3 pb-[.7rem] text-center" order={3 + pickerReveals}>
           {error && !failureOpen && <p className={cn(playActionMessageClassName, "rounded-[.65rem] bg-[#ffe4df] px-[.7rem] py-2 text-[#862121]")} role="alert">{error.message}</p>}
           {progress.completed ? (
-            <FoodleButton ref={resultButton} appearance="cocoa" size="large" className={playActionButtonClassName} onClick={() => router.push("/play/result")}>
+            <FoodleButton ref={resultButton} appearance="cocoa" size="large" className={playActionButtonClassName} onClick={() => router.push(FOODLE_RESULT_PATH)}>
               결과 보기 <ArrowRight weight="Filled" aria-hidden="true" />
             </FoodleButton>
-          ) : recovery && !request ? (
+          ) : recovery && !cooking ? (
             <FoodleButton ref={cookButton} appearance="cocoa" size="large" className={playActionButtonClassName} onClick={recheck}><RotateRight weight="Filled" aria-hidden="true" /> 같은 제출 다시 확인</FoodleButton>
           ) : (
             <>
-              <FoodleButton ref={cookButton} appearance="cocoa" size="large" className={playActionButtonClassName} disabled={Boolean(request || recovery) || selections.length !== selectionCount}
-                aria-busy={Boolean(request) || undefined} onClick={submit}>
-                {request ? <Spinner /> : <ChefHat weight="Filled" aria-hidden="true" />} 요리하기
+              <FoodleButton ref={cookButton} appearance="cocoa" size="large" className={playActionButtonClassName} disabled={cooking || Boolean(recovery) || selections.length !== selectionCount}
+                aria-busy={cooking || undefined} onClick={submit}>
+                {cooking ? <Spinner /> : <ChefHat weight="Filled" aria-hidden="true" />} 요리하기
               </FoodleButton>
               <p className={cn(playActionMessageClassName, "text-[#795340]")} role="status">{selections.length} / {selectionCount}가지 선택</p>
             </>
@@ -537,7 +541,7 @@ function GameBoard({ puzzle, play }: { puzzle: DailyPuzzle; play: Play }) {
           />
         )}
         {!progress.completed && !attemptResultOpen && !failureOpen && (
-          <CookingDialog open={Boolean(request)} returnFocus={cookButton} />
+          <CookingDialog open={cooking} returnFocus={cookButton} />
         )}
         {error && (
           <FailureDialog
@@ -577,7 +581,7 @@ function PuzzleLoadFailure({ reload }: { reload: () => void }) {
 
 function BoardFallback({ page, screen, reload }: {
   page: "home" | "game" | "result";
-  screen: Exclude<Game["screen"], Available>;
+  screen: Exclude<TodayScreen, AvailableToday>;
   reload: () => void;
 }) {
   return (
@@ -615,7 +619,8 @@ export function FoodleRouteFrame({ children }: { children: ReactNode }) {
 
 function HomeStart({ puzzle, completed }: { puzzle: DailyPuzzle; completed: boolean }) {
   const router = useRouter();
-  const { welcomePending, completeWelcome, deferWelcome } = useFoodleRoutes();
+  const welcomePending = useWelcomePending();
+  const { completeWelcome, deferWelcome } = useWelcomeActions();
   const [manualHelp, setManualHelp] = useState(false);
   const startButton = useRef<HTMLButtonElement>(null);
   const helpButton = useRef<HTMLButtonElement>(null);
@@ -627,7 +632,7 @@ function HomeStart({ puzzle, completed }: { puzzle: DailyPuzzle; completed: bool
   useEffect(() => focusOnEntry(), []);
 
   function start() {
-    router.push(completed ? "/play/result" : "/play");
+    router.push(completed ? FOODLE_RESULT_PATH : FOODLE_PLAY_PATH);
   }
 
   return (
@@ -646,37 +651,41 @@ function HomeStart({ puzzle, completed }: { puzzle: DailyPuzzle; completed: bool
 }
 
 export function FoodleHome() {
-  const { screen, progress, reloadToday } = useFoodleRoutes();
+  const { screen, reloadToday } = useTodayScreen();
 
   return (
     <FoodleRouteFrame>
       {screen.status === "available"
-        ? <HomeStart key={screen.today.puzzle.id} puzzle={screen.today.puzzle} completed={Boolean(progress?.completed)} />
+        ? <HomeStart key={screen.today.puzzle.id} puzzle={screen.today.puzzle} completed={screen.today.progress.completed} />
         : <BoardFallback page="home" screen={screen} reload={reloadToday} />}
     </FoodleRouteFrame>
   );
 }
 
 export function FoodleGamePage() {
-  const { screen, play, reloadToday } = useFoodleRoutes();
+  const { screen, reloadToday } = useTodayScreen();
+  const ready = usePlayStore((state) => screen.status === "available" && screen.source === state.source);
   if (screen.status !== "available") return <BoardFallback page="game" screen={screen} reload={reloadToday} />;
-  if (!play) return <BoardFallback page="game" screen={{ status: "loading" }} reload={reloadToday} />;
-  return <GameBoard key={screen.today.puzzle.id} puzzle={screen.today.puzzle} play={play} />;
+  if (!ready) return <BoardFallback page="game" screen={{ status: "loading" }} reload={reloadToday} />;
+  return <GameBoard key={screen.source.puzzleId + ":" + screen.source.session} {...screen} />;
 }
 
 export function FoodleResultPage() {
   const router = useRouter();
-  const { screen, progress, reloadToday } = useFoodleRoutes();
+  const { screen, reloadToday } = useTodayScreen();
   if (screen.status !== "available") return <BoardFallback page="result" screen={screen} reload={reloadToday} />;
-  if (!progress?.completed) return <BoardFallback page="result" screen={{ status: "loading" }} reload={reloadToday} />;
+  const { puzzle, progress } = screen.today;
+  if (!progress.completed) return <BoardFallback page="result" screen={{ status: "loading" }} reload={reloadToday} />;
 
   return (
     <FinalResult
-      key={screen.today.puzzle.id}
-      puzzle={screen.today.puzzle}
+      key={screen.source.puzzleId + ":" + screen.source.session}
+      puzzle={puzzle}
       progress={progress}
+      playScope={screen.source.session}
+      reloadToday={reloadToday}
       header={<PlayHeader result />}
-      onBack={() => router.push("/play")}
+      onBack={() => router.push(FOODLE_PLAY_PATH)}
     />
   );
 }
