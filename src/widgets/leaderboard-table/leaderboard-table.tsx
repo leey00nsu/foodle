@@ -1,10 +1,10 @@
+import { useTranslations } from "next-intl";
 import { Medal } from "reicon-react";
 
 import type { DailyLeaderboard, LeaderboardEntry } from "@/entities/puzzle/model/leaderboard";
 import { cn } from "@/shared/lib/utils";
 import { Stars } from "@/entities/puzzle/ui/result-stars";
 
-const formatCount = new Intl.NumberFormat("ko-KR");
 const medalStyles: Partial<Record<number, string>> = {
   1: "border-[#c7831e] bg-[linear-gradient(#fff0a2,#ffd450)] text-[#85500e]",
   2: "border-[#8d9aa9] bg-[linear-gradient(#f9fbfc,#cbd6e1)] text-[#425568]",
@@ -12,6 +12,7 @@ const medalStyles: Partial<Record<number, string>> = {
 };
 
 function RankRow({ entry, mine }: { entry: LeaderboardEntry; mine?: boolean }) {
+  const t = useTranslations("Ranking");
   const medalStyle = medalStyles[entry.rank];
   return (
     <tr className="data-mine:bg-[#ffe59d] data-mine:text-[#562a15]" data-mine={mine || undefined}>
@@ -22,11 +23,11 @@ function RankRow({ entry, mine }: { entry: LeaderboardEntry; mine?: boolean }) {
               <Medal weight="Filled" />
             </span>
           )}
-          {formatCount.format(entry.rank)}위
+          {t("position", { rank: entry.rank })}
         </span>
       </td>
-      <th scope="row">{entry.nickname}{mine && <span className="mx-[.28em] my-[.12em] inline-block rounded-[999px] bg-[#893619] px-[.4em] py-[.08em] text-[.82em] whitespace-nowrap text-[#fff9ec]">내 순위</span>}</th>
-      <td>{entry.attempts}회</td>
+      <th scope="row">{entry.nickname}{mine && <span className="mx-[.28em] my-[.12em] inline-block rounded-[999px] bg-[#893619] px-[.4em] py-[.08em] text-[.82em] whitespace-nowrap text-[#fff9ec]">{t("myRank")}</span>}</th>
+      <td>{t("tries", { count: entry.attempts })}</td>
       <td><Stars count={entry.stars} variant="leaderboard" /></td>
     </tr>
   );
@@ -36,6 +37,7 @@ export function LeaderboardTable({ data, caption }: {
   data: Pick<DailyLeaderboard, "registeredCount" | "entries" | "myEntry">;
   caption: string;
 }) {
+  const t = useTranslations("Ranking");
   const mine = data.myEntry;
   const hidden = data.registeredCount - data.entries.length;
   return (
@@ -43,12 +45,12 @@ export function LeaderboardTable({ data, caption }: {
       <table className="foodle-rank-table w-full table-fixed border-spacing-0 text-[clamp(.72rem,2.3vw,.88rem)] tabular-nums [&_:is(th,td)]:px-[.2rem] [&_:is(th,td)]:py-[.44rem] [&_:is(th,td)]:text-center [&_:is(th,td)]:wrap-anywhere">
         <caption className="sr-only">{caption}</caption>
         <thead className="bg-[#f4e4d0] text-[#573426]">
-          <tr><th className="w-1/5" scope="col">순위</th><th scope="col">닉네임</th><th className="w-[14%]" scope="col">시도</th><th className="w-[24%]" scope="col">획득 별</th></tr>
+          <tr><th className="w-1/5" scope="col">{t("rank")}</th><th scope="col">{t("nickname")}</th><th className="w-[14%]" scope="col">{t("triesHeading")}</th><th className="w-[24%]" scope="col">{t("earnedStars")}</th></tr>
         </thead>
         <tbody className="[&_:is(th,td)]:border-t [&_:is(th,td)]:border-[#f0dfcc]">
           {data.entries.map((entry, index) => <RankRow key={index} entry={entry} mine={index === mine?.topIndex} />)}
           {hidden > 0 && (
-            <tr className="text-[#78523d]"><td colSpan={4}>상위 {data.entries.length}명 표시 · 나머지 {formatCount.format(hidden)}명</td></tr>
+            <tr className="text-[#78523d]"><td colSpan={4}>{t("hiddenRanks", { shown: data.entries.length, hidden })}</td></tr>
           )}
           {mine?.topIndex === null && <RankRow entry={mine} mine />}
         </tbody>

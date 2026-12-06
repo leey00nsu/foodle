@@ -3,7 +3,7 @@ import { z } from "zod";
 import { LEGACY_PIXEL_INGREDIENT_LABEL_MAX_LENGTH, LEGACY_PIXEL_INGREDIENT_PROMPT_MAX_LENGTH } from "@/entities/puzzle/model/ingredient-catalog";
 import { INGREDIENT_CANDIDATE_COUNT, LEGACY_THREE_SLOT_COUNT } from "@/entities/puzzle/model/game-rules";
 import type { DailyPuzzleBlueprint } from "@/entities/puzzle/model/blueprint";
-import { blueprintCuisineLabels, type BlueprintCuisine } from "@/shared/lib/blueprint-cuisine";
+import { blueprintCuisineLabels } from "@/shared/lib/blueprint-cuisine";
 
 import {
   COMBINATION_TEMPLATE_MAX_LENGTH,
@@ -174,23 +174,14 @@ For a menuName request, check whether that exact named dish is real and suitable
 For either request, return menu as null if there is no suitable dish or the named dish is unfamiliar or ambiguous.
 A suitable dish must have three recognizable, visually distinct correct ingredients from the official catalog that can be separated
 from the base present in every image. Prefer widely recognized dishes and authentic variants with genuinely distinct names and recipes.
-Avoid each date's excluded names and aliases, as well as duplicate dishes anywhere in this batch.
-Return only menuName, category and up to eight common alternate names for the same dish. For non-Korean suggestions include
-the full original-language title or conventional English name as an alias when applicable. Use that alias to disambiguate a Korean gloss.
-Do not invent names, aliases or dishes, and do not return ingredients, links, a recipe or an image prompt.
+Avoid each date's excluded Korean and English names and duplicate dishes anywhere in this batch.
+Return only menuName (the Korean name), menuNameEn (one conventional English name or widely used Latin-script
+romanization when there is no conventional English name), and category. Prefer the same standard English spelling for the same dish.
+Do not invent names or dishes, and do not return ingredients, links, a recipe or an image prompt.
 Use dessert for desserts, western for European and other Western cuisines, and other only if none of the specific categories fit.`;
 
 const nonDishLabels = new Set(["시식", "tasting", "요리", "메뉴", ...Object.values(blueprintCuisineLabels)]
   .map(normalizedMenuName));
-const cuisinesWithOriginalLanguageAlias = new Set<BlueprintCuisine>([
-  "chinese", "western", "japanese", "mexican", "vietnamese", "other",
-]);
-
-function hasOriginalLanguageAlias(source: LlmMenuSource) {
-  return source.aliases.some((alias) => [...alias].some((character) =>
-    /\p{L}/u.test(character) && !/\p{Script=Hangul}/u.test(character)));
-}
-
 const blueprintCorrectionInstructions = `The single supplied menu is fixed. Return a complete replacement blueprint for it.
 When present, the correction object gives the failed validation stage, rule code, and fieldPath.
 Array indices in fieldPath are zero-based. Address any reported rule and satisfy all the same blueprint requirements.`;
@@ -363,8 +354,7 @@ Never choose the soft-boiled egg key for a hard-boiled egg.`
       const source = createLlmMenuSource(parsed.data.menu);
       if (!source || nonDishLabels.has(normalizedMenuName(source.menuName))) continue;
       if ("category" in request) {
-        if (source.category !== request.category ||
-            (cuisinesWithOriginalLanguageAlias.has(source.category) && !hasOriginalLanguageAlias(source))) continue;
+        if (source.category !== request.category) continue;
       } else if (source.menuName !== request.menuName) {
         continue;
       }

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 
+import type { DishNames } from "@/entities/puzzle/model/menu-calendar";
 import type { CatalogMenu, CatalogTotals, CookbookCategory } from "@/entities/puzzle/model/cookbook-catalog";
 
 import { normalizedMenuName, sourceNames } from "./authoring/recipe-source-names";
@@ -29,16 +30,10 @@ export function getCookbookTotals(catalog = getCookbookCatalog()): CatalogTotals
   return totals;
 }
 
-function findByName(name: string) {
-  const normalized = normalizedMenuName(name);
-  return groundedRecipeSources.find((source) =>
-    sourceNames(source).some((candidate) => normalizedMenuName(candidate) === normalized),
-  );
-}
-
-export function findCookbookMenu(internalMenuName: string, answerTitle: string): CatalogMenu | undefined {
-  const source = groundedRecipeSources.find(({ id }) => id === internalMenuName)
-    ?? findByName(internalMenuName)
-    ?? findByName(answerTitle);
+export function findCookbookMenu(internalMenuName: string, names: DishNames): CatalogMenu | undefined {
+  const sourceId = internalMenuName === "fixture-beef-bibimbap" ? "bibimbap" : internalMenuName;
+  const keys = new Set(sourceNames(names).map(normalizedMenuName));
+  const source = groundedRecipeSources.find(({ id }) => id === sourceId)
+    ?? groundedRecipeSources.find((candidate) => sourceNames(candidate).some((name) => keys.has(normalizedMenuName(name))));
   return source ? { id: catalogId(source.id), category: menuCategory(source.id) } : undefined;
 }

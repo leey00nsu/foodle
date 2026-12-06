@@ -64,7 +64,7 @@ describe("play draft", () => {
     expect(isCookResult(legacyBody)).toBe(false);
     expect(isCookResult({ ...firstAttempt, slots: undefined })).toBe(false);
 
-    const uncertain = applyCookError(submitting, { kind: "uncertain", message: "제출 결과 확인 필요" });
+    const uncertain = applyCookError(submitting, { kind: "uncertain", messageKey: "uncertain" });
     expect(uncertain.progress.attemptsUsed).toBe(0);
     expect(uncertain.recovery).toEqual({ submissionId, selections });
 
@@ -330,13 +330,13 @@ describe.each([
 
   it("keeps result feedback closed after a request error", () => {
     const waiting = restorePlay({ ...currentToday, progress: { ...progress, pending } }, currentDraft);
-    const uncertain = applyCookError(waiting, { kind: "uncertain", message: "연결 오류" });
+    const uncertain = applyCookError(waiting, { kind: "uncertain", messageKey: "uncertain" });
     expect(uncertain.attemptResultId).toBeUndefined();
     expect(uncertain.recovery).toBe(waiting.recovery);
     expect(applyCookResponse(currentPuzzle, uncertain, attempt)).toBe(uncertain);
     expect(applyCookResponse(currentPuzzle, retryStatus(uncertain), attempt).attemptResultId).toBe(submissionId);
 
-    const failed = applyCookError(waiting, { kind: "image-unavailable", message: "준비된 요리 이미지 없음", retryWithSelections: true });
+    const failed = applyCookError(waiting, { kind: "image-unavailable", messageKey: "imageUnavailable", retryWithSelections: true });
     expect(failed.attemptResultId).toBeUndefined();
     expect(failed.recovery).toBeUndefined();
     expect(failed.progress.pending).toBeUndefined();

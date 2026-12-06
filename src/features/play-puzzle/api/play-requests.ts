@@ -1,6 +1,6 @@
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
 
-import type { CookSelection, TodayPuzzle, TodayPuzzleResponse } from "@/entities/puzzle/model/contracts";
+import { PUZZLE_DISPLAY_NAMES_HEADER, type CookSelection, type TodayPuzzle, type TodayPuzzleResponse } from "@/entities/puzzle/model/contracts";
 import { PLAY_SCOPE_HEADER } from "@/entities/puzzle/model/play-scope";
 import { postJson, requestJson } from "@/shared/api/request-json";
 
@@ -22,7 +22,9 @@ export function todayQuery(queryKey: TodayKey) {
   return queryOptions({
     queryKey,
     queryFn: async ({ signal }): Promise<AvailableToday | { status: "unavailable" }> => {
-      const { data, headers } = await requestJson<TodayPuzzleResponse>(TODAY_PUZZLE_URL, { signal, timeoutMs: PLAY_REQUEST_TIMEOUT_MS });
+      const { data, headers } = await requestJson<TodayPuzzleResponse>(TODAY_PUZZLE_URL, {
+        headers: displayHeaders(), signal, timeoutMs: PLAY_REQUEST_TIMEOUT_MS,
+      });
       if (data?.status === "unavailable") return data;
       const date = queryKey[3];
       if (data?.status !== "available" || data.puzzle?.date !== date) throw new Error("Invalid puzzle date");
@@ -52,13 +54,13 @@ export function cookFeedbackKey(instance: string, { date, puzzleId, session }: P
   return ["play", "cook-feedback", instance, date, puzzleId, session] as const;
 }
 
-function scopeHeaders(session: string | null) {
-  return session ? { [PLAY_SCOPE_HEADER]: session } : undefined;
+function displayHeaders(session?: string | null): HeadersInit {
+  return { [PUZZLE_DISPLAY_NAMES_HEADER]: "1", ...(session && { [PLAY_SCOPE_HEADER]: session }) };
 }
 
 export function submitCook({ puzzleId, submissionId, selections, session }: CookCommand) {
   return postJson<unknown>(COOK_URL, { puzzleId, submissionId, selections }, {
-    headers: scopeHeaders(session), timeoutMs: PLAY_REQUEST_TIMEOUT_MS,
+    headers: displayHeaders(session), timeoutMs: PLAY_REQUEST_TIMEOUT_MS,
   });
 }
 
@@ -71,7 +73,7 @@ export function readCookStatus(client: QueryClient, instance: string, target: Co
   const url = COOK_URL + "/" + encodeURIComponent(submissionId) + "?puzzleId=" + encodeURIComponent(puzzleId);
   return client.fetchQuery({
     queryKey: cookStatusKey(instance, target),
-    queryFn: ({ signal }) => requestJson<unknown>(url, { headers: scopeHeaders(session), signal, timeoutMs: PLAY_REQUEST_TIMEOUT_MS }),
+    queryFn: ({ signal }) => requestJson<unknown>(url, { headers: displayHeaders(session), signal, timeoutMs: PLAY_REQUEST_TIMEOUT_MS }),
     staleTime: 0,
     gcTime: 0,
     retry: false,

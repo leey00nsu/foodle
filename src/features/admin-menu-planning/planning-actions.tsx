@@ -34,7 +34,7 @@ const errors: Partial<Record<string, string>> = {
   ADMIN_SESSION_REQUIRED: "관리자 로그인 세션이 만료됐습니다.",
 };
 
-type Suggestion = { preview: string; name: string; category: BlueprintCuisine };
+type Suggestion = { preview: string; name: string; nameEn: string; category: BlueprintCuisine };
 type PlanningEdit = { date: string; revision: number; replaceStarted?: boolean; reviewVersion?: string | null };
 type PlanningSave =
   | ({ action: "saveRecommendation"; preview: string } & PlanningEdit)
@@ -167,7 +167,7 @@ export function DatePlanningActions({ date, revision, canEdit, canRetry, replace
           {suggestion && (
             <div className="grid min-w-0 gap-3 rounded-[.75rem] border border-(--foodle-line) bg-(--lm-color-surface-muted) p-3">
               <div role="status">
-                <p className={adminSectionTitleClassName}>{suggestion.name}</p>
+                <p className={adminSectionTitleClassName}>{suggestion.name} <span lang="en">{suggestion.nameEn}</span></p>
                 <p className="text-sm text-muted-foreground">{blueprintCuisineLabels[suggestion.category]}</p>
               </div>
               <div className="flex flex-wrap gap-2">

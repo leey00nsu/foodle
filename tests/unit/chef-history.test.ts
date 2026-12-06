@@ -92,12 +92,12 @@ describe("chef history", () => {
     const unrelated = { ...record, puzzleId: "puzzle-4", menu: undefined };
 
     expect(collectedDishes([second, best, latest, unrelated])).toEqual([best]);
-    const mapped = findCookbookMenu("old-name", "소고기 비빔밥");
-    expect(mapped).toEqual(findCookbookMenu("bibimbap", "비빔밥"));
+    const mapped = findCookbookMenu("fixture-beef-bibimbap", { menuName: "소고기 비빔밥", menuNameEn: "Beef Bibimbap" });
+    expect(mapped).toEqual(findCookbookMenu("bibimbap", { menuName: "비빔밥", menuNameEn: "Bibimbap" }));
     expect(mapped?.id).toMatch(/^[0-9a-f]{64}$/);
     expect(getCookbookCatalog()).toContainEqual(mapped);
     expect(JSON.stringify(getCookbookCatalog())).not.toMatch(/bibimbap|팥빙수/);
-    expect(findCookbookMenu("patbingsu", "팥빙수")).toEqual({ id: expect.stringMatching(/^[0-9a-f]{64}$/), category: "dessert" });
+    expect(findCookbookMenu("patbingsu", { menuName: "팥빙수", menuNameEn: "Patbingsu" })).toEqual({ id: expect.stringMatching(/^[0-9a-f]{64}$/), category: "dessert" });
     expect(Object.keys(getCookbookTotals())).toEqual(["korean", "dessert"]);
     expect(Object.values(getCookbookTotals()).every(Number.isInteger)).toBe(true);
   });
@@ -154,6 +154,14 @@ describe("cookbook completion cards", () => {
     const pastOnly = [{ ...pastDish, stars: null, isToday: false }];
     expect(cookbookCards(cookbookSnapshot)).toEqual(pastOnly);
     expect(cookbookCards(cookbookSnapshot, { today, records: [] })).toEqual(pastOnly);
+    const currentDishName = { puzzleId: record.puzzleId, title: "대표 요리명", titleEn: "Verified recipe name" };
+    const bilingual = { ...cookbookSnapshot, currentDishName };
+    expect(cookbookCards(bilingual, { today, records: [] })).toEqual(pastOnly);
+    expect(cookbookCards(bilingual, { today, records: [record] })[0]).toMatchObject(currentDishName);
+    expect(record).not.toHaveProperty("titleEn");
+    expect(cookbookCards({
+      ...bilingual, currentDishName: { ...currentDishName, puzzleId: "wrong" },
+    }, { today, records: [record] })[0]).not.toHaveProperty("titleEn");
     expect(cookbookCards({ ...cookbookSnapshot, currentPuzzleId: null }, { today, records: [record] }))
       .toEqual(pastOnly);
     expect(cookbookCards(cookbookSnapshot, { today, records: [{ ...record, puzzleId: "wrong" }] }))

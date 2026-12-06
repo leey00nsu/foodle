@@ -1,0 +1,54 @@
+{
+  "featureRef": "261205174413ZRW8RS-public-i18n-kr-en",
+  "executor": "subagent",
+  "reviewer": {
+    "name": "Dirac",
+    "id": "01a24765-a699-73e0-bd61-3be795cd05e1",
+    "model": "inherit"
+  },
+  "decision": "changes_requested",
+  "reviewRound": 1,
+  "specHash": "09283d1094f01147b879c5a21204d0cf882f93317d6c75d6121bebf0915dd6ee",
+  "planHash": "219651a6a1fffdeb2f8173a633eb58decf21fe094acfd74dac6224ddc9fa45ef",
+  "reviewTarget": {
+    "specHash": "09283d1094f01147b879c5a21204d0cf882f93317d6c75d6121bebf0915dd6ee",
+    "planHash": "219651a6a1fffdeb2f8173a633eb58decf21fe094acfd74dac6224ddc9fa45ef"
+  },
+  "findings": [
+    {
+      "severity": "P1",
+      "summary": "이관 검증에 실제 배치 재개와 보류 퍼즐 복원·게시 추가"
+    },
+    {
+      "severity": "P1",
+      "summary": "백필 실패 시 시작 차단, 쓰기 재개 전후 복구 경계 명시"
+    },
+    {
+      "severity": "P1",
+      "summary": "날짜별 중복 경계 및 공용 잠금과 동시 저장 검증"
+    },
+    {
+      "severity": "P1",
+      "summary": "전환 중 대기 요청의 소유자와 동일 ID의 브라우저 복원 확정"
+    },
+    {
+      "severity": "P1",
+      "summary": "이전 저장 결과와 구형 재료의 이름 공개·번역 경계 명시"
+    },
+    {
+      "severity": "P2",
+      "summary": "다섯 공개 URL 쌍과 관리 경계의 SSR·탐색 확인"
+    }
+  ],
+  "checks": [
+    "lee-spec-kit 검수 대상 hashes 일치",
+    "명세, 계획과 실제 출제·플레이·운영 경계 읽기 검토"
+  ],
+  "remediation": [
+    "plan.md 리뷰에서 확정한 경계와 Tasks 확인 조건에 여섯 항목을 반영",
+    "D001에 운영 적용 및 제출 소유권 보완"
+  ],
+  "remainingRisk": [
+    "운영 데이터의 대응표와 이관 전후 비교는 운영 적용 직전에 확인해야 한다. 구현에서는 격리 데이터를 사용한다."
+  ]
+}

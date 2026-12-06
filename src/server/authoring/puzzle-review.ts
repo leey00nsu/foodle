@@ -20,7 +20,7 @@ import {
   buildRepairBatchBody, deleteCombinationImages, isReadyCombinationImage,
   loadCombinationImages, submissionKey, validCombinationInputs,
 } from "./daily-combination-images";
-import { buildBlueprintRecipe, validateDailyPuzzleBlueprint } from "./daily-puzzle-blueprint";
+import { buildBlueprintRecipe, validateDailyPuzzleBlueprint, validateSavedDailyPuzzleBlueprint } from "./daily-puzzle-blueprint";
 import { isBlueprintMenu, lockMenuPlanningDate, MenuPlanningError, restorePlannedMenu } from "./menu-planning";
 import { lockMenuReservations } from "./menu-reservation";
 import { clearReviewLease, getPuzzleReview, recordReviewEvent, reviewDate } from "./puzzle-review-state";
@@ -93,7 +93,7 @@ async function resetGeneration(
   await tx.update(jobs).set({
     ...unpublished, ...clearJobLease,
     status: "pending", puzzleId: null, failure: null,
-    recipe: null, blueprint: null, recipeSource: null, blueprintRecovery: null, blueprintSavedAt: null,
+    recipe: null, blueprint: null, recipeSource: null, menuName: null, menuNameEn: null, blueprintRecovery: null, blueprintSavedAt: null,
     generationId: randomUUID(), startBody: null, providerRequestId: null, targetImageUrl: null,
     imageBatchModelId: null, imageProjectId: null, imageBatchSubmitBody: null, imageBatchSubmitKey: null,
     imageBatchProviderId: null, imageBatchRetry: null, imageBatchReadyAt: null,
@@ -154,7 +154,7 @@ async function restoreBackup(
   const date = review.puzzleDate;
   const backup = timestamps(review.backup);
   await lockMenuReservations(tx);
-  const revision = await restorePlannedMenu(tx, date, backup.job, backup.puzzle.internalMenuName);
+  const revision = await restorePlannedMenu(tx, date, backup.job, backup.puzzle);
   await tx.update(jobs).set({ ...unpublished, status: "pending", failure: null, puzzleId: null, ...clearJobLease })
     .where(jobsOn(date));
   if (puzzle) await tx.delete(puzzles).where(eq(puzzles.id, puzzle.id));
@@ -249,14 +249,18 @@ async function changeReview(
         await publishReviewed(tx, job, puzzle, clock);
       } else if (action === "regenerate") {
         const source = job.recipeSource;
-        const blueprint = isBlueprintMenu(source) && validateDailyPuzzleBlueprint(input.blueprint, job.puzzleDate, [source]);
+        if (!isBlueprintMenu(source)) throw new PuzzleReviewError("invalid_blueprint");
+        const authoredTitle = sealedBlueprint(job)?.dishNameKo;
+        const validated = validateDailyPuzzleBlueprint(input.blueprint, job.puzzleDate, [source]) ??
+          (authoredTitle && validateSavedDailyPuzzleBlueprint(input.blueprint, job.puzzleDate, source, authoredTitle));
+        const blueprint = validated && { ...validated, dishNameKo: source.menuName };
         const recipe = blueprint && buildBlueprintRecipe(blueprint);
         if (!recipe || !Number.isInteger(input.seed) || input.seed < 0 || input.seed > MAX_REGENERATION_SEED) {
           throw new PuzzleReviewError("invalid_blueprint");
         }
         await enterHold(tx, review, job, puzzle);
         await resetGeneration(tx, job, puzzle, {
-          blueprint, recipe, recipeSource: source, generationSeed: input.seed, blueprintSavedAt: dbAfter(0),
+          blueprint, recipe, recipeSource: source, menuName: source.menuName, menuNameEn: source.menuNameEn, generationSeed: input.seed, blueprintSavedAt: dbAfter(0),
         });
       }
     }

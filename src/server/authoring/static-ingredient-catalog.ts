@@ -34,7 +34,7 @@ export function matchesStaticRecipeAnswers(
   source: GroundedRecipeSource, recipe: AuthoredRecipe, answerRecipe: RecipeAnswer,
 ) {
   const { ingredientPool } = recipe.publicData;
-  return source.menuName === answerRecipe.title && source.slots.length === answerRecipe.slots.length &&
+  return recipe.answerRecipe.title === answerRecipe.title && source.slots.length === answerRecipe.slots.length &&
     source.slots.every(({ label, answer }, index) => {
       const choice = answerRecipe.slots[index];
       const sealed = recipe.answerRecipe.slots[index];

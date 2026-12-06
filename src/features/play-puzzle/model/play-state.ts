@@ -23,8 +23,9 @@ type CookRequest = {
 };
 
 export type CookFailure =
-  | { kind: "image-unavailable"; message: string; retryWithSelections: boolean }
-  | { kind: "uncertain" | "request"; message: string };
+  | { kind: "image-unavailable"; messageKey: "imageUnavailable" | "imageUnavailableReselect"; retryWithSelections: boolean }
+  | { kind: "uncertain"; messageKey: "uncertain" }
+  | { kind: "request"; messageKey: "invalidSelections" | "submissionMissing" };
 
 export type PlaySession = Draft & {
   progress: PuzzleProgress;
@@ -34,8 +35,6 @@ export type PlaySession = Draft & {
 };
 
 const RECOVERY_ID = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i;
-
-export const STATUS_ERROR = "제출 결과를 확인하지 못했어요. 같은 제출을 다시 확인할 수 있어요.";
 
 export function isSubmissionId(value: unknown): value is string {
   return typeof value === "string" && RECOVERY_ID.test(value);

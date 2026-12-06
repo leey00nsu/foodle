@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { GallerySlash } from "reicon-react";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
@@ -13,10 +14,15 @@ type DishImageProps = (DishPhotoProps | { placeholder: "loading" | "locked" }) &
   emptyClassName?: string;
 };
 
+const koreanCopy = { error: "이미지를 불러오지 못했어요", missing: "저장된 이미지가 없어요" };
+
 const skeletonDelayMs = 150;
 const dishLoadingClassName = "foodle-dish-loading pointer-events-none absolute inset-0 size-full rounded-[inherit] bg-[#e9c6ae]";
 
-function DishPhoto({ src, alt, priority, emptyClassName }: DishPhotoProps & { emptyClassName?: string }) {
+function DishPhoto({ src, alt, priority, emptyClassName, copy }: DishPhotoProps & {
+  emptyClassName?: string;
+  copy: typeof koreanCopy;
+}) {
   const imageRef = useRef<HTMLImageElement>(null);
   const [status, setStatus] = useState<"pending" | "waiting" | "loaded" | "error">("pending");
 
@@ -40,7 +46,7 @@ function DishPhoto({ src, alt, priority, emptyClassName }: DishPhotoProps & { em
     return (
       <span className={cn("foodle-image-empty absolute inset-0 grid place-content-center justify-items-center gap-[.3rem] p-[.4rem] text-center text-[.76rem] text-[#735044]", emptyClassName)}>
         <GallerySlash weight="Filled" size={20} aria-hidden="true" />
-        {src ? "이미지를 불러오지 못했어요" : "저장된 이미지가 없어요"}
+        {src ? copy.error : copy.missing}
       </span>
     );
   }
@@ -64,7 +70,12 @@ function DishPhoto({ src, alt, priority, emptyClassName }: DishPhotoProps & { em
   );
 }
 
-export function DishImage({ className, emptyClassName, ...props }: DishImageProps) {
+export function PublicDishImage(props: DishImageProps) {
+  const t = useTranslations("Common");
+  return <DishImage {...props} copy={{ error: t("imageError"), missing: t("imageMissing") }} />;
+}
+
+export function DishImage({ className, emptyClassName, copy = koreanCopy, ...props }: DishImageProps & { copy?: typeof koreanCopy }) {
   return (
     <span className={cn("foodle-dish-frame relative block aspect-square w-full min-w-0 overflow-hidden rounded-[.56rem] bg-[#f0d9c3]", className)}>
       {"placeholder" in props ? (
@@ -77,7 +88,7 @@ export function DishImage({ className, emptyClassName, ...props }: DishImageProp
           >?</span>
         )
       ) : (
-        <DishPhoto key={props.src ?? undefined} emptyClassName={emptyClassName} {...props} />
+        <DishPhoto key={props.src ?? undefined} emptyClassName={emptyClassName} copy={copy} {...props} />
       )}
     </span>
   );

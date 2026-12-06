@@ -23,22 +23,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: foodle
 - **브랜치**: `feat/261205174413ZRW8RS-public-i18n-kr-en`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: docs/features/261205174413ZRW8RS-public-i18n-kr-en/artifacts/feature-review.json
+- **Feature 리뷰 Decision**: 결정: changes_requested · 과거 영문명 봉인, 결과 탐색과 언어 접근성 보완
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: 2e861b30c791350858e5a8fa9e82b9951402cf8d
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: 8b9bb11e4f9cf57593b187b293556c315de36e2c
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -77,6 +77,106 @@
 
 ---
 
+- [DONE][PRD-FR-011] T-261205174413ZRW8RS-public-i18n-kr-en-01 요리 한·영 대표명 저장과 과거 데이터 이관
+  - Date: 2026-12-06
+  - Acceptance:
+    - 신규 추천·편성·직접 입력·저장·복원은 두 대표명을 쓰고 최근 한글 또는 영문 중복을 막는다.
+    - 누락·충돌은 쓰기 없이 보고하며 과거 편성·출제·반려·복원 이력이 배치·이미지·기록을 보존한 채 변환된다.
+  - Checklist:
+    - [x] Drizzle, 변환 명령, 관련 LLM·편성·워커·검수·어드민과 기존 fixture를 변경한다.
+    - [x] 구형 PostgreSQL 이관 실패·재시도, 배치 재개, 검수 복원·게시, 영문 중복 경합 및 월말 경계를 검증하고 운영 적용·복구 계약을 갱신한다.
+  - Docs:
+    - docs:prd/runtime-contract.md
+  - 검증 결과 — 단위 267개, 통합 158개, 최종 이관 시나리오 2개 재검증, TypeScript, 프로덕션 빌드, Compose 확인. 구형 DB의 220개 이미지와 저장 시도를 보존했고 동일 배치의 재개와 보류 원본의 복원·게시를 검증했다.
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-FR-001] T-261205174413ZRW8RS-public-i18n-kr-en-02 공개 한·영 URL과 로고 옆 언어 메뉴
+  - Date: 2026-12-06
+  - Acceptance:
+    - 모든 공개 주소의 SSR lang·메타데이터·내부 탐색이 언어와 일치하고 관리자와 API가 기존 주소를 사용한다.
+    - 메인 로고 옆과 공개 헤더 옆 Filled 지구본 메뉴가 로딩·오류·모바일·키보드에서도 동작한다.
+  - Checklist:
+    - [x] next-intl 설정·공개 레이아웃·로고·탐색·메뉴·메타데이터를 연결한다.
+    - [x] 다섯 주소 쌍의 SSR lang·메타데이터·뒤로/앞으로·쿼리 보존·locale별 플레이 리다이렉트와 관리자 proxy를 검증하고 디자인·라우팅 문서를 갱신한다.
+  - Docs:
+    - docs:designs/design-system.md
+    - docs:prd/architecture-overview.md
+  - 검증 결과 — 다섯 한·영 주소 쌍의 SSR lang과 메타데이터, 관리자·API 경계, Chromium 320px/1100px 탐색·쿼리·뒤로/앞으로. Orca에서 Escape 초점 복귀·320px 너비·선택 유지와 대기 중 제출 1회 및 영어 결과 이동을 확인했다. 단위 267개, 범위 통합 63개와 빌드가 통과했다.
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-FR-006] T-261205174413ZRW8RS-public-i18n-kr-en-03 공개 화면 번역과 익명 플레이 연속성
+  - Date: 2026-12-06
+  - Acceptance:
+    - 홈·게임·결과·기록·도감의 표시와 공유·개인정보·접근성 문구가 선택한 언어로 표현된다.
+    - 권한 내 공개 이름을 표시하고 같은 세션으로 선택·조리 대기·결과와 랭킹을 이어 간다.
+  - Checklist:
+    - [x] 메시지와 허용된 데이터만 번역하고 KST 날짜, 익명 진행, 숨겨진 힌트 규칙을 유지한다.
+    - [x] POST 응답 지연 중 양방향 이동, 새로고침 뒤 동일 ID 복원, 이전 완료 자료·구형 재료의 번역 및 잠긴 이름 미노출을 검증하고 PRD에 반영한다.
+  - Docs:
+    - docs:prd/foodle-prd.md
+  - 검증 결과 — 저장된 시도·구형 재료, 잠금 상태 응답, 어드민 레시피, 개인정보·공유를 검증했다. 최종 빌드에서 브라우저 조리 대기 중 한·영 양방향 전환과 완료 후 첫 새로고침을 실행했고 기존 제출 ID 및 1회 기록을 확인했다. 320px 결과 화면과 영문 도감, 공개 5개 주소 쌍을 확인했다.
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-FR-001] T-261205174413ZRW8RS-public-i18n-kr-en-04 한영 메인 화면 겹침과 시작 버튼 줄바꿈 보정
+  - Date: 2026-12-06
+  - Acceptance:
+    - 320px·390px·데스크톱에서 한국어와 영어 모두 홈 소개가 셰프·요리 사진·시작 버튼과 겹치지 않고 CTA가 한 줄이다.
+    - 로고를 중앙에 두고 44px 지구본을 오른쪽에 배치한다. 기존 한국어 문구, 아트워크와 게임 진입·언어 메뉴를 유지한다.
+  - Checklist:
+    - [x] 영문 소개와 버튼을 간결하게 바꾸고 홈 콘텐츠를 Tailwind로 배치한다.
+    - [x] 3088의 한영 홈에서 320px·390px·데스크톱 레이아웃과 탐색 버튼을 확인하고 빌드와 타입 검사를 통과한다.
+  - 검증 결과 — Aside로 320·390·520·720·1100px의 두 언어를 확인했다. 소개·아트워크·버튼이 겹치지 않고 시작 버튼이 한 줄이며 로고 중심 오차가 0px이었다. 1100×768에서 시작 버튼이 첫 화면에 있으며 셰프와 사진의 너비는 보정 전과 같다. 언어 전환 후 시작 버튼으로 접근했다. 단위 267개, 통합 164개, 프로덕션 빌드 및 타입 검사 통과.
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-FR-001] T-261205174413ZRW8RS-public-i18n-kr-en-05 홈 언어 버튼을 게임 방법 옆으로 이동
+  - Date: 2026-12-06
+  - Acceptance:
+    - 한·영 홈 시작 화면에서 지구본은 왼쪽 상단 물음표 바로 오른쪽의 같은 행에 있으며 로고는 중앙에 있다.
+    - 지구본은 하나이며 두 언어 전환, 공통 헤더 및 기존 시작·도움말 동작을 보존한다.
+  - Checklist:
+    - [x] 홈 도구 그룹, 디자인 시스템과 PRD 문구를 사용자 지정 위치에 맞춘다.
+    - [x] 3088의 양쪽 홈에서 모바일·데스크톱의 표시 순서와 언어 전환을 확인한다.
+  - 검증 결과 — 3088의 한국어·영어 각각 320·390·1100px에서 지구본 하나가 물음표와 같은 행에 있고 6.4px 오른쪽에 배치된 것을 확인했다. 로고 가운데, 양방향 언어 전환과 도움말 열기, 가로 넘침 없음. 단위 267개, 통합 164개, TypeScript 및 프로덕션 빌드 통과.
+  - Docs:
+    - docs:designs/design-system.md
+    - docs:prd/foodle-prd.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-FR-001] T-261205174413ZRW8RS-public-i18n-kr-en-06 홈 원래 구도 복원과 한영 게임 시작 유지
+  - Date: 2026-12-06
+  - Acceptance:
+    - 기존의 주방 배경 높이, 로고와 소개 위치, 양옆 셰프·요리 사진 크기와 배치 및 하단 시작 버튼 구도를 복원한다.
+    - 홈에서 지구본이 물음표 바로 오른쪽에 있고 한·영 문구와 한 줄 시작 버튼을 지원한다.
+  - Checklist:
+    - [x] 홈의 구조와 위치만 복원하고 필요한 문구 줄바꿈·간격을 적용한다.
+    - [x] 3088에서 두 언어의 데스크톱 및 좁은 화면 구도, 시작 버튼과 언어 전환을 확인한다.
+  - 검증 결과 — 3088의 한·영 320·390·520·540·580·620·720·750·1100px에서 문구와 시작 버튼 간격, 시작 버튼 한 줄과 가로 넘침 없음 확인. 데스크톱 주방 576px, 셰프 293px, 기울어진 목표 사진 249px 및 하단 버튼 위치를 기존 구도와 대조했다. 양방향 언어 전환, 도움말 열기와 한·영 각각의 게임 진입 확인. 프로덕션 빌드·TypeScript·단위 267개·통합 164개 통과.
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Repository Knowledge (완료 비차단)
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -89,9 +189,11 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+
+- 구현 결과 승인 (2026-12-06 KST) — 사용자가 `A`를 선택했다. 로컬 `main` 병합은 별도 승인 단계에서 결정한다.
 
 ### 테스트 실행 기록
 
@@ -100,6 +202,13 @@
 
 | 명령어                   | 마지막 실행(로컬, YYYY-MM-DD) | 결과               |
 | ------------------------ | ----------------------------- | ------------------ |
-| `{실행한 테스트 명령어}` | `-`                           | `{PASS/FAIL 요약}` |
+| `pnpm test` | 2026-12-06 | PASS · 267개 |
+| `pnpm test:integration` | 2026-12-06 | PASS · 격리 PostgreSQL 164개 |
+| `pnpm build` | 2026-12-06 | PASS · Next.js production build |
+| `pnpm exec tsc --noEmit --incremental false` | 2026-12-06 | PASS |
+| `npx lee-spec-kit docs-audit --json --enforce` | 2026-12-06 | PASS |
+| Orca 브라우저와 HTTP | 2026-12-06 | PASS · 다섯 한·영 URL, 키보드 초점·320px, 같은 제출 복원, 결과 탐색 경합, 영문 결과·도감·공유·개인정보, 보정한 홈의 한·영 5개 너비와 게임 진입, 최신 홈 도구 배치, 기존 홈 구도, 언어 전환과 한·영 게임 진입 |
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.
+
+<!-- lee-spec-kit:workflow-sync sha256:c89249dad5266d6357bdbb9026463d63502d5aa051887d0c89ec310634c3e882 -->

@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 
-import { migrate } from "drizzle-orm/node-postgres/migrator";
+import { migrateDishNames } from "../../scripts/migrate-dish-names";
 import { Pool } from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -108,7 +108,7 @@ async function legacyState() {
   return (await pool.query(`
     select
       (select jsonb_agg(to_jsonb(p) - 'combination_prompt_version' - 'combination_prompts'
-        - 'blueprint_version' - 'blueprint' - 'image_mode' order by p.id)
+        - 'blueprint_version' - 'blueprint' - 'image_mode' - 'menu_name' - 'menu_name_en' order by p.id)
         from daily_puzzles p) as puzzles,
       (select jsonb_agg(to_jsonb(s) order by s.id) from game_sessions s) as sessions,
       (select jsonb_agg(to_jsonb(c) - 'submitted_at' order by c.id) from pending_cooks c) as pending,
@@ -174,7 +174,7 @@ beforeAll(async () => {
   `, [generationError.id, randomUUID(), cache.id, generationId]);
 
   const original = await legacyState();
-  await migrate(db, { migrationsFolder: "drizzle" });
+  await migrateDishNames(databaseUrl.toString(), { apply: true });
   expect(await legacyState()).toEqual(original);
   const { rows: converted } = await pool.query(`
     select id from daily_puzzles

@@ -115,7 +115,7 @@ beforeAll(async () => {
     answerRecipe: { ...fixtureRecipe, title: "소고기 비빔밥" }, targetImageUrl: "/archive-cover.webp",
   }).where(eq(dailyPuzzles.id, rankedPuzzleId));
   await db.update(dailyPuzzles).set({
-    internalMenuName: "uncatalogued-fixture", answerRecipe: { ...fixtureRecipe, title: "특별한 지난 요리" },
+    internalMenuName: "uncatalogued-fixture", menuName: "특별한 지난 요리", menuNameEn: "Special Past Dish", answerRecipe: { ...fixtureRecipe, title: "특별한 지난 요리" },
   }).where(eq(dailyPuzzles.id, uncategorizedPuzzleId));
   await db.update(dailyPuzzles).set({ status: "draft" }).where(eq(dailyPuzzles.id, draftId));
 

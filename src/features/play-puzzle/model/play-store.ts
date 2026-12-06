@@ -3,7 +3,7 @@ import { createStore } from "zustand/vanilla";
 import type { PuzzleProgress } from "@/entities/puzzle/model/contracts";
 
 import type { AvailableToday, PlaySource } from "../api/play-requests";
-import { applyCookError, restorePlay, STATUS_ERROR, type Draft, type PlaySession } from "./play-state";
+import { applyCookError, restorePlay, type Draft, type PlaySession } from "./play-state";
 
 type PlayUi = Omit<PlaySession, "progress" | "error">;
 type PlayState = PlayUi & { source?: PlaySource };
@@ -23,7 +23,7 @@ export function createPlayStore() {
       let next = restorePlay(today, draft);
       if (recoveryMode === "manual" && next.recovery) {
         next = applyCookError(next, {
-          kind: "uncertain", message: STATUS_ERROR,
+          kind: "uncertain", messageKey: "uncertain",
         });
       }
       if (recoveryMode === "lookup-only" && next.request) next.request.lookupOnly = true;

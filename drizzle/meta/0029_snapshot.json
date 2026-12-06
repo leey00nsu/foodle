@@ -1,0 +1,1948 @@
+{
+  "id": "d5673e8d-e766-4c0d-a7d3-97b4005e55ff",
+  "prevId": "a707b795-329b-420f-9a75-ef25af5defe6",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.admin_login_limits": {
+      "name": "admin_login_limits",
+      "schema": "",
+      "columns": {
+        "scope": {
+          "name": "scope",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "attempts": {
+          "name": "attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "resets_at": {
+          "name": "resets_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.admin_sessions": {
+      "name": "admin_sessions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "admin_sessions_expires_at_idx": {
+          "name": "admin_sessions_expires_at_idx",
+          "columns": [
+            {
+              "expression": "expires_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.cook_attempts": {
+      "name": "cook_attempts",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "session_id": {
+          "name": "session_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "client_submission_id": {
+          "name": "client_submission_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "attempt_number": {
+          "name": "attempt_number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "selections": {
+          "name": "selections",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "result": {
+          "name": "result",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "submitted_at": {
+          "name": "submitted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "cook_attempts_session_submission_unique": {
+          "name": "cook_attempts_session_submission_unique",
+          "columns": [
+            {
+              "expression": "session_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "client_submission_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "cook_attempts_session_number_unique": {
+          "name": "cook_attempts_session_number_unique",
+          "columns": [
+            {
+              "expression": "session_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "attempt_number",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "cook_attempts_session_id_game_sessions_id_fk": {
+          "name": "cook_attempts_session_id_game_sessions_id_fk",
+          "tableFrom": "cook_attempts",
+          "tableTo": "game_sessions",
+          "columnsFrom": [
+            "session_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "cook_attempts_number_check": {
+          "name": "cook_attempts_number_check",
+          "value": "\"cook_attempts\".\"attempt_number\" between 1 and 3"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.daily_menu_plan_revisions": {
+      "name": "daily_menu_plan_revisions",
+      "schema": "",
+      "columns": {
+        "puzzle_date": {
+          "name": "puzzle_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "menu_id": {
+          "name": "menu_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "menu_name": {
+          "name": "menu_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "menu_name_en": {
+          "name": "menu_name_en",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source": {
+          "name": "source",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "selected_by": {
+          "name": "selected_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "selected_at": {
+          "name": "selected_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "daily_menu_plan_revisions_puzzle_date_daily_menu_plans_puzzle_date_fk": {
+          "name": "daily_menu_plan_revisions_puzzle_date_daily_menu_plans_puzzle_date_fk",
+          "tableFrom": "daily_menu_plan_revisions",
+          "tableTo": "daily_menu_plans",
+          "columnsFrom": [
+            "puzzle_date"
+          ],
+          "columnsTo": [
+            "puzzle_date"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "daily_menu_plan_revisions_puzzle_date_revision_pk": {
+          "name": "daily_menu_plan_revisions_puzzle_date_revision_pk",
+          "columns": [
+            "puzzle_date",
+            "revision"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "daily_menu_plan_revisions_menu_names_check": {
+          "name": "daily_menu_plan_revisions_menu_names_check",
+          "value": "\"daily_menu_plan_revisions\".\"menu_name\" ~ '[^[:space:]]' and \"daily_menu_plan_revisions\".\"menu_name_en\" ~ '[^[:space:]]'"
+        },
+        "daily_menu_plan_revisions_value_check": {
+          "name": "daily_menu_plan_revisions_value_check",
+          "value": "\"daily_menu_plan_revisions\".\"revision\" > 0 and\n    \"daily_menu_plan_revisions\".\"selected_by\" in ('automatic', 'recommended', 'direct', 'existing') and\n    (\"daily_menu_plan_revisions\".\"selected_by\" = 'existing' or (\"daily_menu_plan_revisions\".\"source\" is not null and \"daily_menu_plan_revisions\".\"menu_id\" is not null))"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.daily_menu_plans": {
+      "name": "daily_menu_plans",
+      "schema": "",
+      "columns": {
+        "puzzle_date": {
+          "name": "puzzle_date",
+          "type": "date",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "failure": {
+          "name": "failure",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "worker_attempted_at": {
+          "name": "worker_attempted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "daily_menu_plans_revision_check": {
+          "name": "daily_menu_plans_revision_check",
+          "value": "\"daily_menu_plans\".\"revision\" >= 0"
+        },
+        "daily_menu_plans_failure_check": {
+          "name": "daily_menu_plans_failure_check",
+          "value": "\"daily_menu_plans\".\"failure\" is null or\n    (\"daily_menu_plans\".\"revision\" = 0 and \"daily_menu_plans\".\"failure\" = 'menu_unavailable')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.daily_puzzle_authoring": {
+      "name": "daily_puzzle_authoring",
+      "schema": "",
+      "columns": {
+        "puzzle_date": {
+          "name": "puzzle_date",
+          "type": "date",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'pending'"
+        },
+        "puzzle_id": {
+          "name": "puzzle_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "openai_model": {
+          "name": "openai_model",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "menu_plan_revision": {
+          "name": "menu_plan_revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "menu_name": {
+          "name": "menu_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "menu_name_en": {
+          "name": "menu_name_en",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "recipe": {
+          "name": "recipe",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "recipe_source": {
+          "name": "recipe_source",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ingredient_catalog_version": {
+          "name": "ingredient_catalog_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "combination_prompt_version": {
+          "name": "combination_prompt_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "combination_prompts": {
+          "name": "combination_prompts",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "blueprint_version": {
+          "name": "blueprint_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "blueprint": {
+          "name": "blueprint",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "blueprint_recovery": {
+          "name": "blueprint_recovery",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "generation_id": {
+          "name": "generation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "generation_model": {
+          "name": "generation_model",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "pixel_model": {
+          "name": "pixel_model",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "image_project_id": {
+          "name": "image_project_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "image_batch_model_id": {
+          "name": "image_batch_model_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "image_batch_submit_body": {
+          "name": "image_batch_submit_body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "image_batch_submit_key": {
+          "name": "image_batch_submit_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "image_batch_provider_id": {
+          "name": "image_batch_provider_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "image_batch_retry": {
+          "name": "image_batch_retry",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "image_next_submit_at": {
+          "name": "image_next_submit_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "started_at": {
+          "name": "started_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "blueprint_saved_at": {
+          "name": "blueprint_saved_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "image_batch_ready_at": {
+          "name": "image_batch_ready_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "generation_seed": {
+          "name": "generation_seed",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "image_mode": {
+          "name": "image_mode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "generation_output": {
+          "name": "generation_output",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "start_body": {
+          "name": "start_body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "provider_request_id": {
+          "name": "provider_request_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "target_image_url": {
+          "name": "target_image_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ingredient_icon_jobs": {
+          "name": "ingredient_icon_jobs",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "failure": {
+          "name": "failure",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "next_check_at": {
+          "name": "next_check_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "deadline_at": {
+          "name": "deadline_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "lease_token": {
+          "name": "lease_token",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "lease_until": {
+          "name": "lease_until",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "review_evidence": {
+          "name": "review_evidence",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reviewed_at": {
+          "name": "reviewed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "admin_published_at": {
+          "name": "admin_published_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "auto_published_at": {
+          "name": "auto_published_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rejected_drafts": {
+          "name": "rejected_drafts",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "daily_puzzle_authoring_puzzle_id_daily_puzzles_id_fk": {
+          "name": "daily_puzzle_authoring_puzzle_id_daily_puzzles_id_fk",
+          "tableFrom": "daily_puzzle_authoring",
+          "tableTo": "daily_puzzles",
+          "columnsFrom": [
+            "puzzle_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "daily_puzzle_authoring_menu_names_check": {
+          "name": "daily_puzzle_authoring_menu_names_check",
+          "value": "(\n      (\"daily_puzzle_authoring\".\"menu_name\" is null and \"daily_puzzle_authoring\".\"menu_name_en\" is null)\n      or (\"daily_puzzle_authoring\".\"menu_name\" ~ '[^[:space:]]' and \"daily_puzzle_authoring\".\"menu_name_en\" ~ '[^[:space:]]')\n    ) is true"
+        },
+        "daily_puzzle_authoring_status_check": {
+          "name": "daily_puzzle_authoring_status_check",
+          "value": "\"daily_puzzle_authoring\".\"status\" in ('pending', 'failed', 'draft', 'published', 'occupied')"
+        },
+        "daily_puzzle_authoring_failure_check": {
+          "name": "daily_puzzle_authoring_failure_check",
+          "value": "(\"daily_puzzle_authoring\".\"status\" = 'failed') = (\"daily_puzzle_authoring\".\"failure\" is not null)"
+        },
+        "daily_puzzle_authoring_puzzle_check": {
+          "name": "daily_puzzle_authoring_puzzle_check",
+          "value": "(\"daily_puzzle_authoring\".\"status\" in ('draft', 'published', 'occupied')) = (\"daily_puzzle_authoring\".\"puzzle_id\" is not null)"
+        },
+        "daily_puzzle_authoring_lease_check": {
+          "name": "daily_puzzle_authoring_lease_check",
+          "value": "(\"daily_puzzle_authoring\".\"lease_token\" is null) = (\"daily_puzzle_authoring\".\"lease_until\" is null)\n      and (\"daily_puzzle_authoring\".\"lease_token\" is null or \"daily_puzzle_authoring\".\"status\" = 'pending')"
+        },
+        "daily_puzzle_authoring_image_check": {
+          "name": "daily_puzzle_authoring_image_check",
+          "value": "(\"daily_puzzle_authoring\".\"provider_request_id\" is null or \"daily_puzzle_authoring\".\"start_body\" is not null)\n      and (\"daily_puzzle_authoring\".\"start_body\" is null or \"daily_puzzle_authoring\".\"recipe\" is not null)\n      and (\"daily_puzzle_authoring\".\"status\" not in ('draft', 'published') or \"daily_puzzle_authoring\".\"provider_request_id\" is not null)"
+        },
+        "daily_puzzle_authoring_batch_transport_check": {
+          "name": "daily_puzzle_authoring_batch_transport_check",
+          "value": "(\"daily_puzzle_authoring\".\"image_batch_submit_body\" is null) = (\"daily_puzzle_authoring\".\"image_batch_submit_key\" is null)\n      and (\"daily_puzzle_authoring\".\"image_batch_provider_id\" is null or \"daily_puzzle_authoring\".\"image_batch_submit_body\" is not null)\n      and (\"daily_puzzle_authoring\".\"image_batch_retry\" is null or \"daily_puzzle_authoring\".\"image_batch_provider_id\" is not null)"
+        },
+        "daily_puzzle_authoring_review_check": {
+          "name": "daily_puzzle_authoring_review_check",
+          "value": "(\"daily_puzzle_authoring\".\"status\" = 'published') =\n      (num_nonnulls(\"daily_puzzle_authoring\".\"review_evidence\", \"daily_puzzle_authoring\".\"auto_published_at\", \"daily_puzzle_authoring\".\"admin_published_at\") = 1)\n      and num_nonnulls(\"daily_puzzle_authoring\".\"review_evidence\", \"daily_puzzle_authoring\".\"auto_published_at\", \"daily_puzzle_authoring\".\"admin_published_at\") <= 1\n      and (\"daily_puzzle_authoring\".\"review_evidence\" is null) = (\"daily_puzzle_authoring\".\"reviewed_at\" is null)"
+        },
+        "daily_puzzle_authoring_icon_jobs_check": {
+          "name": "daily_puzzle_authoring_icon_jobs_check",
+          "value": "(\"daily_puzzle_authoring\".\"target_image_url\" is null\n      or ((\"daily_puzzle_authoring\".\"pixel_model\" is not null or \"daily_puzzle_authoring\".\"ingredient_catalog_version\" is not null)\n        and \"daily_puzzle_authoring\".\"provider_request_id\" is not null))\n      and (\"daily_puzzle_authoring\".\"ingredient_icon_jobs\" is null or (\"daily_puzzle_authoring\".\"target_image_url\" is not null\n        and case when jsonb_typeof(\"daily_puzzle_authoring\".\"ingredient_icon_jobs\") = 'array'\n          then jsonb_array_length(\"daily_puzzle_authoring\".\"ingredient_icon_jobs\") = 12 else false end))"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.daily_puzzle_combination_images": {
+      "name": "daily_puzzle_combination_images",
+      "schema": "",
+      "columns": {
+        "puzzle_date": {
+          "name": "puzzle_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "combo_key": {
+          "name": "combo_key",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "start_body": {
+          "name": "start_body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "generation_id": {
+          "name": "generation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "generation": {
+          "name": "generation",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "batch_retry_attempt": {
+          "name": "batch_retry_attempt",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "confirmed_missing": {
+          "name": "confirmed_missing",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "replacement_batch_id": {
+          "name": "replacement_batch_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "submit_attempts": {
+          "name": "submit_attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "first_submitted_at": {
+          "name": "first_submitted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_submitted_at": {
+          "name": "last_submitted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "provider_request_id": {
+          "name": "provider_request_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "accepted_at": {
+          "name": "accepted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "image_url": {
+          "name": "image_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ready_at": {
+          "name": "ready_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "next_check_at": {
+          "name": "next_check_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "failure": {
+          "name": "failure",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "daily_puzzle_combination_images_puzzle_date_daily_puzzle_authoring_puzzle_date_fk": {
+          "name": "daily_puzzle_combination_images_puzzle_date_daily_puzzle_authoring_puzzle_date_fk",
+          "tableFrom": "daily_puzzle_combination_images",
+          "tableTo": "daily_puzzle_authoring",
+          "columnsFrom": [
+            "puzzle_date"
+          ],
+          "columnsTo": [
+            "puzzle_date"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "daily_puzzle_combination_images_puzzle_date_combo_key_pk": {
+          "name": "daily_puzzle_combination_images_puzzle_date_combo_key_pk",
+          "columns": [
+            "puzzle_date",
+            "combo_key"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "daily_puzzle_combination_images_missing_check": {
+          "name": "daily_puzzle_combination_images_missing_check",
+          "value": "not \"daily_puzzle_combination_images\".\"confirmed_missing\"\n      or (\"daily_puzzle_combination_images\".\"failure\" is not distinct from 'leesfield_failed' and \"daily_puzzle_combination_images\".\"image_url\" is null)"
+        },
+        "daily_puzzle_combination_images_ready_check": {
+          "name": "daily_puzzle_combination_images_ready_check",
+          "value": "(\"daily_puzzle_combination_images\".\"image_url\" is null) = (\"daily_puzzle_combination_images\".\"ready_at\" is null)\n      and (\"daily_puzzle_combination_images\".\"image_url\" is null or (\"daily_puzzle_combination_images\".\"provider_request_id\" is not null and \"daily_puzzle_combination_images\".\"failure\" is null))"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.daily_puzzle_readiness": {
+      "name": "daily_puzzle_readiness",
+      "schema": "",
+      "columns": {
+        "puzzle_date": {
+          "name": "puzzle_date",
+          "type": "date",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "checked_at": {
+          "name": "checked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "daily_puzzle_readiness_status_check": {
+          "name": "daily_puzzle_readiness_status_check",
+          "value": "\"daily_puzzle_readiness\".\"status\" in\n    ('pending', 'failed', 'draft', 'published', 'occupied', 'missing') and\n    (\"daily_puzzle_readiness\".\"status\" = 'published') = (\"daily_puzzle_readiness\".\"reason\" is null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.daily_puzzle_review_events": {
+      "name": "daily_puzzle_review_events",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "puzzle_date": {
+          "name": "puzzle_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "action": {
+          "name": "action",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "success": {
+          "name": "success",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "generation_id": {
+          "name": "generation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "occurred_at": {
+          "name": "occurred_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "daily_puzzle_review_events_date_time": {
+          "name": "daily_puzzle_review_events_date_time",
+          "columns": [
+            {
+              "expression": "puzzle_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "occurred_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "daily_puzzle_review_events_puzzle_date_daily_puzzle_reviews_puzzle_date_fk": {
+          "name": "daily_puzzle_review_events_puzzle_date_daily_puzzle_reviews_puzzle_date_fk",
+          "tableFrom": "daily_puzzle_review_events",
+          "tableTo": "daily_puzzle_reviews",
+          "columnsFrom": [
+            "puzzle_date"
+          ],
+          "columnsTo": [
+            "puzzle_date"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.daily_puzzle_reviews": {
+      "name": "daily_puzzle_reviews",
+      "schema": "",
+      "columns": {
+        "puzzle_date": {
+          "name": "puzzle_date",
+          "type": "date",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "held": {
+          "name": "held",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "backup": {
+          "name": "backup",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "repair": {
+          "name": "repair",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "asset_checks": {
+          "name": "asset_checks",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "next_check_at": {
+          "name": "next_check_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "lease_token": {
+          "name": "lease_token",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "lease_until": {
+          "name": "lease_until",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "daily_puzzle_reviews_hold_check": {
+          "name": "daily_puzzle_reviews_hold_check",
+          "value": "\"daily_puzzle_reviews\".\"held\" or (\"daily_puzzle_reviews\".\"backup\" is null and \"daily_puzzle_reviews\".\"repair\" is null)"
+        },
+        "daily_puzzle_reviews_lease_check": {
+          "name": "daily_puzzle_reviews_lease_check",
+          "value": "(\"daily_puzzle_reviews\".\"lease_token\" is null) = (\"daily_puzzle_reviews\".\"lease_until\" is null)\n    and (\"daily_puzzle_reviews\".\"repair\" is not null or (\"daily_puzzle_reviews\".\"lease_token\" is null and \"daily_puzzle_reviews\".\"next_check_at\" is null))"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.daily_puzzles": {
+      "name": "daily_puzzles",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "puzzle_date": {
+          "name": "puzzle_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "varchar(20)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'draft'"
+        },
+        "target_image_url": {
+          "name": "target_image_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "public_data": {
+          "name": "public_data",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "answer_recipe": {
+          "name": "answer_recipe",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "internal_menu_name": {
+          "name": "internal_menu_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "menu_name": {
+          "name": "menu_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "menu_name_en": {
+          "name": "menu_name_en",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "generation_prompt": {
+          "name": "generation_prompt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "combination_prompt_version": {
+          "name": "combination_prompt_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "combination_prompts": {
+          "name": "combination_prompts",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "blueprint_version": {
+          "name": "blueprint_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "blueprint": {
+          "name": "blueprint",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "base_prompt_en": {
+          "name": "base_prompt_en",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "fixed_food_tags_en": {
+          "name": "fixed_food_tags_en",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "generation_seed": {
+          "name": "generation_seed",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "generation_model": {
+          "name": "generation_model",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "generation_model_id": {
+          "name": "generation_model_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "image_mode": {
+          "name": "image_mode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "generation_output": {
+          "name": "generation_output",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "option_prompts": {
+          "name": "option_prompts",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "daily_puzzles_date_unique": {
+          "name": "daily_puzzles_date_unique",
+          "columns": [
+            {
+              "expression": "puzzle_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "daily_puzzles_status_check": {
+          "name": "daily_puzzles_status_check",
+          "value": "\"daily_puzzles\".\"status\" in ('draft', 'published')"
+        },
+        "daily_puzzles_menu_names_check": {
+          "name": "daily_puzzles_menu_names_check",
+          "value": "\"daily_puzzles\".\"menu_name\" ~ '[^[:space:]]' and \"daily_puzzles\".\"menu_name_en\" ~ '[^[:space:]]'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.game_sessions": {
+      "name": "game_sessions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "puzzle_id": {
+          "name": "puzzle_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "token_hash": {
+          "name": "token_hash",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "attempt_count": {
+          "name": "attempt_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "completed": {
+          "name": "completed",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "success": {
+          "name": "success",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "stars": {
+          "name": "stars",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "game_sessions_puzzle_token_unique": {
+          "name": "game_sessions_puzzle_token_unique",
+          "columns": [
+            {
+              "expression": "puzzle_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "token_hash",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "game_sessions_token_idx": {
+          "name": "game_sessions_token_idx",
+          "columns": [
+            {
+              "expression": "token_hash",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "game_sessions_puzzle_id_daily_puzzles_id_fk": {
+          "name": "game_sessions_puzzle_id_daily_puzzles_id_fk",
+          "tableFrom": "game_sessions",
+          "tableTo": "daily_puzzles",
+          "columnsFrom": [
+            "puzzle_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "game_sessions_attempt_count_check": {
+          "name": "game_sessions_attempt_count_check",
+          "value": "\"game_sessions\".\"attempt_count\" between 0 and 3"
+        },
+        "game_sessions_stars_check": {
+          "name": "game_sessions_stars_check",
+          "value": "\"game_sessions\".\"stars\" is null or \"game_sessions\".\"stars\" between 0 and 3"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.image_cache": {
+      "name": "image_cache",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "puzzle_id": {
+          "name": "puzzle_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "combo_key": {
+          "name": "combo_key",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "generation_id": {
+          "name": "generation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "image_url": {
+          "name": "image_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "provider_request_id": {
+          "name": "provider_request_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "use_count": {
+          "name": "use_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "start_body": {
+          "name": "start_body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "deadline_at": {
+          "name": "deadline_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "next_check_at": {
+          "name": "next_check_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "lease_token": {
+          "name": "lease_token",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "lease_until": {
+          "name": "lease_until",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "image_cache_puzzle_combo_unique": {
+          "name": "image_cache_puzzle_combo_unique",
+          "columns": [
+            {
+              "expression": "puzzle_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "combo_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "image_cache_puzzle_id_daily_puzzles_id_fk": {
+          "name": "image_cache_puzzle_id_daily_puzzles_id_fk",
+          "tableFrom": "image_cache",
+          "tableTo": "daily_puzzles",
+          "columnsFrom": [
+            "puzzle_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "image_cache_status_check": {
+          "name": "image_cache_status_check",
+          "value": "\"image_cache\".\"status\" in ('pending', 'ready', 'failed')"
+        },
+        "image_cache_ready_check": {
+          "name": "image_cache_ready_check",
+          "value": "(\"image_cache\".\"status\" = 'ready') = (\"image_cache\".\"image_url\" is not null)\n      and (\"image_cache\".\"status\" <> 'ready' or \"image_cache\".\"provider_request_id\" is not null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.ingredient_catalog": {
+      "name": "ingredient_catalog",
+      "schema": "",
+      "columns": {
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "label": {
+          "name": "label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "pixel_prompt": {
+          "name": "pixel_prompt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "legacy_aliases": {
+          "name": "legacy_aliases",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::text[]"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "ingredient_catalog_label_unique": {
+          "name": "ingredient_catalog_label_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "label"
+          ]
+        },
+        "ingredient_catalog_pixel_prompt_unique": {
+          "name": "ingredient_catalog_pixel_prompt_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "pixel_prompt"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "ingredient_catalog_key_check": {
+          "name": "ingredient_catalog_key_check",
+          "value": "\"ingredient_catalog\".\"key\" ~ '^[a-z]+(-[a-z0-9]+)*$'"
+        },
+        "ingredient_catalog_label_check": {
+          "name": "ingredient_catalog_label_check",
+          "value": "char_length(\"ingredient_catalog\".\"label\") between 1 and 16"
+        },
+        "ingredient_catalog_prompt_check": {
+          "name": "ingredient_catalog_prompt_check",
+          "value": "char_length(\"ingredient_catalog\".\"pixel_prompt\") <= 60\n      and \"ingredient_catalog\".\"pixel_prompt\" ~ '^[a-z]+([ -][a-z]+)*$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.ingredient_icon_cache": {
+      "name": "ingredient_icon_cache",
+      "schema": "",
+      "columns": {
+        "pixel_model": {
+          "name": "pixel_model",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ingredient_key": {
+          "name": "ingredient_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "generation_id": {
+          "name": "generation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "start_body": {
+          "name": "start_body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "provider_request_id": {
+          "name": "provider_request_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "image_url": {
+          "name": "image_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "next_check_at": {
+          "name": "next_check_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "failure": {
+          "name": "failure",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "lease_token": {
+          "name": "lease_token",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "lease_until": {
+          "name": "lease_until",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "ingredient_icon_cache_pixel_model_ingredient_key_pk": {
+          "name": "ingredient_icon_cache_pixel_model_ingredient_key_pk",
+          "columns": [
+            "pixel_model",
+            "ingredient_key"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "ingredient_icon_cache_image_check": {
+          "name": "ingredient_icon_cache_image_check",
+          "value": "\"ingredient_icon_cache\".\"image_url\" is null\n      or (\"ingredient_icon_cache\".\"provider_request_id\" is not null and \"ingredient_icon_cache\".\"failure\" is null)"
+        },
+        "ingredient_icon_cache_lease_check": {
+          "name": "ingredient_icon_cache_lease_check",
+          "value": "(\"ingredient_icon_cache\".\"lease_token\" is null) = (\"ingredient_icon_cache\".\"lease_until\" is null)\n      and (\"ingredient_icon_cache\".\"lease_token\" is null or (\"ingredient_icon_cache\".\"image_url\" is null and \"ingredient_icon_cache\".\"failure\" is null))"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.leaderboard_entries": {
+      "name": "leaderboard_entries",
+      "schema": "",
+      "columns": {
+        "session_id": {
+          "name": "session_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "nickname": {
+          "name": "nickname",
+          "type": "varchar(20)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "registered_at": {
+          "name": "registered_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "leaderboard_entries_session_id_game_sessions_id_fk": {
+          "name": "leaderboard_entries_session_id_game_sessions_id_fk",
+          "tableFrom": "leaderboard_entries",
+          "tableTo": "game_sessions",
+          "columnsFrom": [
+            "session_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "leaderboard_nickname_check": {
+          "name": "leaderboard_nickname_check",
+          "value": "char_length(\"leaderboard_entries\".\"nickname\") between 1 and 20"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.pending_cooks": {
+      "name": "pending_cooks",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "session_id": {
+          "name": "session_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "client_submission_id": {
+          "name": "client_submission_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "selections": {
+          "name": "selections",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cache_id": {
+          "name": "cache_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "generation_id": {
+          "name": "generation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "failed": {
+          "name": "failed",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "submitted_at": {
+          "name": "submitted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "pending_cooks_session_submission_unique": {
+          "name": "pending_cooks_session_submission_unique",
+          "columns": [
+            {
+              "expression": "session_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "client_submission_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "pending_cooks_session_active_unique": {
+          "name": "pending_cooks_session_active_unique",
+          "columns": [
+            {
+              "expression": "session_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "not \"pending_cooks\".\"failed\"",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "pending_cooks_cache_generation_idx": {
+          "name": "pending_cooks_cache_generation_idx",
+          "columns": [
+            {
+              "expression": "cache_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "generation_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "pending_cooks_session_id_game_sessions_id_fk": {
+          "name": "pending_cooks_session_id_game_sessions_id_fk",
+          "tableFrom": "pending_cooks",
+          "tableTo": "game_sessions",
+          "columnsFrom": [
+            "session_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "pending_cooks_cache_id_image_cache_id_fk": {
+          "name": "pending_cooks_cache_id_image_cache_id_fk",
+          "tableFrom": "pending_cooks",
+          "tableTo": "image_cache",
+          "columnsFrom": [
+            "cache_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.request_rate_limits": {
+      "name": "request_rate_limits",
+      "schema": "",
+      "columns": {
+        "scope": {
+          "name": "scope",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "client_key": {
+          "name": "client_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "attempts": {
+          "name": "attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "request_rate_limits_expires_at_idx": {
+          "name": "request_rate_limits_expires_at_idx",
+          "columns": [
+            {
+              "expression": "expires_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "request_rate_limits_scope_client_key_pk": {
+          "name": "request_rate_limits_scope_client_key_pk",
+          "columns": [
+            "scope",
+            "client_key"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "request_rate_limits_client_key_check": {
+          "name": "request_rate_limits_client_key_check",
+          "value": "\"request_rate_limits\".\"client_key\" ~ '^[0-9a-f]{64}$'"
+        },
+        "request_rate_limits_attempts_check": {
+          "name": "request_rate_limits_attempts_check",
+          "value": "\"request_rate_limits\".\"attempts\" > 0"
+        }
+      },
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

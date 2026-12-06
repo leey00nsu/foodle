@@ -6,6 +6,7 @@ import type { FoodleDatabase } from "@/server/db/client";
 import { dailyPuzzles, gameSessions } from "@/server/db/schema";
 import { getLeaderboard } from "@/server/leaderboard/leaderboard-service";
 import { publicPuzzleRecipe } from "@/server/public-puzzle-slots";
+import { puzzleDisplayNames } from "@/server/puzzle-display-names";
 import { toKstDate } from "@/shared/lib/kst-date";
 
 const published = eq(dailyPuzzles.status, "published");
@@ -15,13 +16,23 @@ const dishFields = {
   imageUrl: dailyPuzzles.targetImageUrl,
 };
 
-export async function getCookbookSnapshot(database: FoodleDatabase, now = new Date()): Promise<CookbookSnapshot> {
+export async function getCookbookSnapshot(
+  database: FoodleDatabase, now = new Date(), display?: { tokenHash?: string },
+): Promise<CookbookSnapshot> {
   const date = toKstDate(now);
 
+  const completedSession = display?.tokenHash && database.select({ id: gameSessions.id }).from(gameSessions).where(and(
+    eq(gameSessions.puzzleId, dailyPuzzles.id),
+    eq(gameSessions.tokenHash, display.tokenHash),
+    eq(gameSessions.completed, true),
+  ));
   const rows = await database.select({
     ...dishFields,
+    ...(completedSession ? { completed: sql<boolean>`${exists(completedSession)}` } : {}),
     puzzleId: dailyPuzzles.id,
     internalMenuName: dailyPuzzles.internalMenuName,
+    menuName: dailyPuzzles.menuName,
+    menuNameEn: dailyPuzzles.menuNameEn,
   })
     .from(dailyPuzzles)
     .where(and(published, lte(dailyPuzzles.puzzleDate, date)))
@@ -32,9 +43,13 @@ export async function getCookbookSnapshot(database: FoodleDatabase, now = new Da
   return {
     date,
     currentPuzzleId: current?.puzzleId ?? null,
-    dishes: rows.filter((dish) => dish.date < date).map(({ internalMenuName, ...dish }) => ({
-      ...dish,
-      category: findCookbookMenu(internalMenuName, dish.title)?.category,
+    ...(current?.completed && {
+      currentDishName: { puzzleId: current.puzzleId, title: current.menuName, titleEn: current.menuNameEn },
+    }),
+    dishes: rows.filter((dish) => dish.date < date).map(({ puzzleId, date, title, imageUrl, internalMenuName, menuName, menuNameEn }) => ({
+      puzzleId, date, title: display ? menuName : title, imageUrl,
+      ...(display && { titleEn: menuNameEn }),
+      category: findCookbookMenu(internalMenuName, { menuName, menuNameEn })?.category,
     })),
   };
 }
@@ -48,7 +63,7 @@ export async function getPublishedDates(database: FoodleDatabase, now = new Date
 }
 
 export async function getArchiveDetail(
-  database: FoodleDatabase, date: string, tokenHash: string | undefined, now: Date,
+  database: FoodleDatabase, date: string, tokenHash: string | undefined, now: Date, includeDisplayNames = false,
 ): Promise<ArchiveDetail | null> {
   const today = toKstDate(now);
   if (date > today) return null;
@@ -76,10 +91,14 @@ export async function getArchiveDetail(
       imageUrl: dailyPuzzles.targetImageUrl,
       publicData: dailyPuzzles.publicData,
       answerRecipe: dailyPuzzles.answerRecipe,
+      menuName: dailyPuzzles.menuName,
+      menuNameEn: dailyPuzzles.menuNameEn,
+      blueprint: dailyPuzzles.blueprint,
     }).from(dailyPuzzles).where(eq(dailyPuzzles.id, access.id));
     if (!dish) return null;
 
-    const { title, slots } = publicPuzzleRecipe(dish.publicData, dish.answerRecipe);
+    const recipe = publicPuzzleRecipe(dish.publicData, dish.answerRecipe);
+    const { title, titleEn, slots } = includeDisplayNames ? puzzleDisplayNames(dish).recipe(recipe) : recipe;
     const { ingredientIcons } = dish.publicData;
     const ingredientIconUrls = ingredientIcons && slots.map(({ optionId }) => {
       const url = ingredientIcons[optionId];
@@ -91,6 +110,7 @@ export async function getArchiveDetail(
       title,
       imageUrl: dish.imageUrl,
       ingredientLabels: slots.map(({ optionLabel }) => optionLabel),
+      ...(includeDisplayNames && { titleEn, ingredientLabelsEn: slots.map(({ optionLabelEn }) => optionLabelEn ?? null) }),
       ...(ingredientIconUrls && { ingredientIconUrls }),
       leaderboard: archiveLeaderboard,
     };

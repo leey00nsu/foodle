@@ -197,6 +197,20 @@
       "when": 1796368934859,
       "tag": "0027_request_rate_limits",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796494609146,
+      "tag": "0028_dish_name_columns",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796494609555,
+      "tag": "0029_canonical_dish_names",
+      "breakpoints": true
     }
   ]
 }

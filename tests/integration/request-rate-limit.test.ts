@@ -1,6 +1,6 @@
 import { createHmac, randomUUID } from "node:crypto";
 
-import { migrate } from "drizzle-orm/node-postgres/migrator";
+import { migrateDishNames } from "../../scripts/migrate-dish-names";
 import { Pool } from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
@@ -33,7 +33,7 @@ beforeAll(async () => {
   databaseCreated = true;
   await applyLegacyMigrations(db, 27);
   original = await seedLegacyRecords();
-  await migrate(db, { migrationsFolder: "drizzle" });
+  await migrateDishNames(databaseUrl.toString(), { apply: true });
 });
 
 beforeEach(async () => {
@@ -72,7 +72,7 @@ async function seedLegacyRecords() {
     with puzzle as (
       insert into daily_puzzles
         (puzzle_date, status, target_image_url, public_data, answer_recipe, internal_menu_name, generation_prompt, generation_seed)
-        values ('2026-01-12', 'published', '/fixture.svg', '{}', '{}', 'fixture', 'fixture', 1)
+        values ('2026-01-12', 'published', '/fixture.svg', '{}', '{"title":"소고기 비빔밥"}', 'fixture-beef-bibimbap', 'fixture', 1)
         returning id
     ), play as (
       insert into game_sessions (puzzle_id, token_hash, attempt_count, completed, success, stars)

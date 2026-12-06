@@ -26,6 +26,7 @@ import {
 } from "@/server/generation/image-profile";
 import { resolveIngredientSelections } from "@/server/ingredient-pool";
 import { completedPuzzleRecipe, ingredientLabels, publicPuzzleOptions, publicPuzzleRecipe } from "@/server/public-puzzle-slots";
+import { puzzleDisplayNames } from "@/server/puzzle-display-names";
 import { hashSessionToken } from "@/server/session";
 import { toKstDate } from "@/shared/lib/kst-date";
 
@@ -201,7 +202,7 @@ async function recordAttempt(
   const success = slots.every((slot) => slot.correct);
   const completed = success || attemptNumber === MAX_ATTEMPTS;
   const stars = success ? starsForSuccess(attemptNumber) : completed ? 0 : null;
-  const catalogMenu = success ? findCookbookMenu(puzzle.internalMenuName, puzzle.answerRecipe.title) : undefined;
+  const catalogMenu = success ? findCookbookMenu(puzzle.internalMenuName, puzzle) : undefined;
   const labels = puzzle.publicData.ingredientIcons ? ingredientLabels(puzzle.publicData) : undefined;
   const result: CookResult = {
     puzzleId: puzzle.id,
@@ -240,6 +241,7 @@ export async function getTodayPuzzle(
   database: FoodleDatabase,
   sessionToken: string,
   now = new Date(),
+  includeDisplayNames = false,
 ): Promise<TodayPuzzleResponse> {
   const rows = await database
     .select({
@@ -250,6 +252,9 @@ export async function getTodayPuzzle(
         publicData: dailyPuzzles.publicData,
         answerRecipe: dailyPuzzles.answerRecipe,
         internalMenuName: dailyPuzzles.internalMenuName,
+        menuName: dailyPuzzles.menuName,
+        menuNameEn: dailyPuzzles.menuNameEn,
+        blueprint: dailyPuzzles.blueprint,
       },
       session: {
         attemptCount: gameSessions.attemptCount,
@@ -285,10 +290,13 @@ export async function getTodayPuzzle(
   }
 
   const { puzzle, session, pending } = rows[0];
-  const attempts = rows.flatMap(({ attempt }) => attempt ? [attempt.result] : []);
+  const display = includeDisplayNames ? puzzleDisplayNames(puzzle) : undefined;
+  const attempts = rows.flatMap(({ attempt }) => attempt ? [display?.attempt(attempt.result) ?? attempt.result] : []);
+  const options = publicPuzzleOptions(puzzle.publicData);
+  const recipe = session?.completed ? completedPuzzleRecipe(puzzle.publicData, puzzle.answerRecipe) : undefined;
   const attemptsUsed = session?.attemptCount ?? 0;
   const catalogMenu = session?.completed && session.success
-    ? findCookbookMenu(puzzle.internalMenuName, puzzle.answerRecipe.title) : undefined;
+    ? attempts.find(({ success }) => success)?.catalogMenu ?? findCookbookMenu(puzzle.internalMenuName, puzzle) : undefined;
 
   return {
     status: "available" as const,
@@ -296,7 +304,7 @@ export async function getTodayPuzzle(
       id: puzzle.id,
       date: puzzle.date,
       targetImageUrl: puzzle.targetImageUrl,
-      ...publicPuzzleOptions(puzzle.publicData),
+      ...(display?.options(options) ?? options),
     },
     progress: {
       attemptsUsed,
@@ -306,7 +314,7 @@ export async function getTodayPuzzle(
       stars: session?.stars ?? null,
       attempts,
       ...(pending ? { pending: pendingResponse(puzzle.id, pending.submissionId) } : {}),
-      ...(session?.completed ? { recipe: completedPuzzleRecipe(puzzle.publicData, puzzle.answerRecipe) } : {}),
+      ...(recipe && { recipe: display?.recipe(recipe) ?? recipe }),
       ...(catalogMenu ? { catalogMenu } : {}),
     },
   };
@@ -317,6 +325,7 @@ export async function submitCook(
   sessionToken: string,
   input: CookInput,
   now = new Date(),
+  includeDisplayNames = false,
 ): Promise<CookResult> {
   const tokenHash = hashSessionToken(sessionToken);
 
@@ -337,7 +346,11 @@ export async function submitCook(
       .where(sessionFilter(puzzle.id, tokenHash)).for("update");
     if (session) {
       const existing = await findSubmission(tx, { puzzle, session, submissionId: input.submissionId }, input.selections);
-      if (existing) return existing;
+      if (existing) {
+        return includeDisplayNames && !(existing instanceof GameError)
+          ? puzzleDisplayNames(puzzle).attempt(existing)
+          : existing;
+      }
     }
 
     if (!isToday) {
@@ -397,7 +410,7 @@ export async function submitCook(
     if (active) await failPending(tx, active.pending.id);
     const attempt = await recordAttempt(tx, submission, orderedSelections, slots, imageUrl, now);
     if (cacheId) await countImageUse(tx, cacheId);
-    return attempt;
+    return includeDisplayNames ? puzzleDisplayNames(puzzle).attempt(attempt) : attempt;
   });
   // Commit a legacy submission's failure before reporting it to the client.
   if (result instanceof GameError) throw result;
@@ -409,6 +422,7 @@ export async function getCookStatus(
   sessionToken: string,
   puzzleId: string,
   submissionId: string,
+  includeDisplayNames = false,
 ): Promise<CookResult> {
   const tokenHash = hashSessionToken(sessionToken);
   const result = await database.transaction(async (tx) => {
@@ -421,7 +435,9 @@ export async function getCookStatus(
     if (!cook) {
       throw new GameError("SUBMISSION_NOT_FOUND", "제출을 찾을 수 없습니다.");
     }
-    return cook;
+    return includeDisplayNames && !(cook instanceof GameError) && puzzle.status === "published"
+      ? puzzleDisplayNames(puzzle).attempt(cook)
+      : cook;
   });
   if (result instanceof GameError) throw result;
   return result;

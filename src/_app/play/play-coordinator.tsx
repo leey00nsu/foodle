@@ -15,6 +15,9 @@ import { createPlayDraftStorage } from "@/features/play-puzzle/model/play-drafts
 import { createPlayRuntime } from "@/features/play-puzzle/model/play-runtime";
 import { createPlayStore } from "@/features/play-puzzle/model/play-store";
 import { WelcomeProvider } from "@/features/play-puzzle/model/welcome";
+import { useLocaleNavigation } from "@/shared/i18n/locale-navigation";
+import { getPathname } from "@/shared/i18n/navigation";
+import { readPublicRoute } from "@/shared/i18n/routing";
 import { FOODLE_HOME_PATH, FOODLE_PLAY_PATH, FOODLE_RESULT_PATH, FOODLE_RECORDS_PATH } from "@/shared/lib/foodle-routes";
 import { msUntilNextKstDay, toKstDate } from "@/shared/lib/kst-date";
 
@@ -94,9 +97,13 @@ function useTodayKey(enabled: boolean, visibleRoute: boolean) {
 export function PlayCoordinator({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
+  const { switchingLocale } = useLocaleNavigation();
+  const page = readPublicRoute(pathname)?.path;
   const client = useQueryClient();
-  const observesToday = pathname === FOODLE_HOME_PATH || pathname === FOODLE_PLAY_PATH || pathname === FOODLE_RESULT_PATH;
-  const showsRecords = pathname === FOODLE_RECORDS_PATH;
+  const observesToday = page === FOODLE_HOME_PATH || page === FOODLE_PLAY_PATH || page === FOODLE_RESULT_PATH;
+  const showsRecords = page === FOODLE_RECORDS_PATH;
+  const [completedDate, setCompletedDate] = useState<string>();
+  const requestedResult = useRef<string>(undefined);
   const [observingToday, setObservingToday] = useState(observesToday);
   if (observesToday && !observingToday) setObservingToday(true);
   const { key, currentKey, returning, reloadToday } = useTodayKey(observingToday || showsRecords, observesToday);
@@ -122,9 +129,7 @@ export function PlayCoordinator({ children }: { children: ReactNode }) {
         void client.cancelQueries(leaderboard).then(() => client.invalidateQueries(leaderboard));
         void invalidateArchiveDetail(client, puzzle.date);
       }
-      if (origin === "current" && puzzle.date === toKstDate(new Date()) && window.location.pathname === FOODLE_PLAY_PATH) {
-        router.push(FOODLE_RESULT_PATH);
-      }
+      if (origin === "current") setCompletedDate(puzzle.date);
     },
     onSessionChange(source) {
       void client.resetQueries({ queryKey: dailyLeaderboardKey(source.date, source.puzzleId) });
@@ -144,14 +149,40 @@ export function PlayCoordinator({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (snapshot?.status !== "available" || key !== currentKey.current
       || snapshot.source.date !== toKstDate(new Date())) return;
-    runtime.sync(snapshot, pathname === FOODLE_PLAY_PATH
-      || (pathname === FOODLE_RESULT_PATH && snapshot.today.progress.completed), returning);
-    if (pathname === FOODLE_RESULT_PATH && !snapshot.today.progress.completed && window.location.pathname === pathname) {
+    runtime.sync(snapshot, page === FOODLE_PLAY_PATH
+      || (page === FOODLE_RESULT_PATH && snapshot.today.progress.completed), returning);
+  }, [currentKey, key, page, returning, runtime, snapshot]);
+
+  useEffect(() => {
+    if (switchingLocale) {
+      requestedResult.current = undefined;
+      return;
+    }
+    if (window.location.pathname !== pathname) return;
+    const route = readPublicRoute(pathname);
+    if (completedDate) {
+      if (route?.path === FOODLE_PLAY_PATH && completedDate === toKstDate(new Date())) {
+        const href = getPathname({ href: FOODLE_RESULT_PATH, locale: route.locale });
+        // Retain the completion until navigation commits. A language switch can supersede the first push.
+        if (requestedResult.current !== href) {
+          requestedResult.current = href;
+          router.push(href);
+        }
+        return;
+      }
+      requestedResult.current = undefined;
+      setCompletedDate(undefined);
+    }
+    if (route?.path === FOODLE_RESULT_PATH && snapshot?.status === "available"
+      && !snapshot.today.progress.completed && key === currentKey.current
+      && snapshot.source.date === toKstDate(new Date())) {
       // Check the live cache in case a status check settled after this render.
       const latest = client.getQueryData(todayQuery(key).queryKey);
-      if (latest?.status === "available" && !latest.today.progress.completed) router.replace(FOODLE_PLAY_PATH);
+      if (latest?.status === "available" && !latest.today.progress.completed) {
+        router.replace(getPathname({ href: FOODLE_PLAY_PATH, locale: route.locale }));
+      }
     }
-  }, [client, currentKey, key, pathname, returning, router, runtime, snapshot]);
+  }, [client, completedDate, currentKey, key, pathname, router, snapshot, switchingLocale]);
 
   useEffect(() => {
     if (source && request) void runtime.run(source, request, post);

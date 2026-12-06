@@ -7,7 +7,7 @@ type CookbookCard = CookbookDish & {
 };
 
 export function cookbookCards(
-  { date, currentPuzzleId, dishes }: CookbookSnapshot,
+  { date, currentPuzzleId, currentDishName, dishes }: CookbookSnapshot,
   history?: { today: string; records: CompletedRecord[] },
 ): CookbookCard[] {
   const records = new Map(history?.records.map((record) => [record.puzzleId, record]));
@@ -20,10 +20,12 @@ export function cookbookCards(
   const record = records.get(currentPuzzleId);
   if (record?.date !== date || dishes.some(({ puzzleId }) => puzzleId === currentPuzzleId)) return cards;
 
+  const name = currentDishName?.puzzleId === record.puzzleId ? currentDishName : record;
   return [{
     puzzleId: currentPuzzleId,
     date,
-    title: record.title,
+    title: name.title,
+    ...(name.titleEn && { titleEn: name.titleEn }),
     imageUrl: record.imageUrl,
     category: record.menu?.category,
     stars: record.stars,

@@ -11,6 +11,7 @@
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate.ts",
+    "db:dish-names": "tsx scripts/migrate-dish-names.ts",
     "db:seed": "tsx scripts/seed.ts",
     "puzzle:daily": "tsx scripts/daily-puzzle.ts",
     "puzzle:worker": "node --import tsx scripts/daily-puzzle-worker.ts"
@@ -28,6 +29,7 @@
     "jose": "6.2.12",
     "motion": "13.1.0",
     "next": "16.4.6",
+    "next-intl": "4.14.5",
     "pg": "8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",

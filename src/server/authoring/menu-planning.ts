@@ -1,7 +1,7 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 
 import { MENU_PLANNING_DAYS } from "@/entities/puzzle/model/authoring-schedule";
-import type { MenuDay } from "@/entities/puzzle/model/menu-calendar";
+import type { DishNames, MenuDay } from "@/entities/puzzle/model/menu-calendar";
 import type { FoodleDatabase } from "@/server/db/client";
 import {
   dailyMenuPlanRevisions as revisions, dailyMenuPlans as plans, dailyPuzzleAuthoring as jobs,
@@ -18,7 +18,7 @@ import { lockMenuReservations, readMenuReservations } from "./menu-reservation";
 import { getAuthoringOpenAIModel, OpenAIRecipeClient, OpenAIRecipeError } from "./openai-recipe";
 import { getPuzzleReview } from "./puzzle-review-state";
 import { authoringDateSchema } from "./recipe-contract";
-import { normalizedMenuName, sourceNames } from "./recipe-source-names";
+import { isKoreanMenuName, normalizedMenuName, sourceNames } from "./recipe-source-names";
 
 const MENU_PLANNING_DATE_LOCK = "foodle:menu-planning-date";
 const categoriesPerBatch = 2;
@@ -40,7 +40,7 @@ export function isBlueprintMenu(source: typeof revisions.$inferSelect.source): s
 export function catalogMenu(value: string) {
   const name = normalizedMenuName(value);
   return blueprintRecipeSources.find((source) => source.id === value ||
-    sourceNames(source).some((alias) => normalizedMenuName(alias) === name));
+    sourceNames(source).some((candidate) => normalizedMenuName(candidate) === name));
 }
 
 // Writers that own a date take this lock before the job row and shared menu reservation lock.
@@ -74,15 +74,16 @@ async function appendSelection(
     set: { revision, failure: null },
   });
   const [selection] = await tx.insert(revisions).values({
-    puzzleDate: date, revision, source, menuId: source.id, menuName: source.menuName, selectedBy,
+    puzzleDate: date, revision, source, menuId: source.id, menuName: source.menuName, menuNameEn: source.menuNameEn, selectedBy,
   }).returning();
   return selection;
 }
 
-export async function restorePlannedMenu(tx: FoodleDatabase, date: string, job: DailyPuzzleAuthoring, menu: string) {
+export async function restorePlannedMenu(tx: FoodleDatabase, date: string, job: DailyPuzzleAuthoring, menu: DishNames) {
   const current = await currentMenuPlan(tx, date);
   if (!current || current.revision === job.menuPlanRevision ||
-      (current.selection?.selectedBy === "existing" && current.selection.menuName === menu)) return job.menuPlanRevision;
+      (current.selection?.selectedBy === "existing" && current.selection.menuName === menu.menuName &&
+        current.selection.menuNameEn === menu.menuNameEn)) return job.menuPlanRevision;
   if (!isBlueprintMenu(job.recipeSource)) throw new Error("Missing original menu source.");
   const original = job.menuPlanRevision === null ? undefined : await readMenuPlanRevision(tx, date, job.menuPlanRevision);
   const selection = await appendSelection(tx, date, current.revision + 1, job.recipeSource, original?.selectedBy ?? "existing");
@@ -137,8 +138,7 @@ async function planningHistory(database: FoodleDatabase, now: Date) {
     select occupied.puzzle_date::text as date,
            case when occupied.puzzle_date <= ${today} then j.recipe_source->>'category'
              else coalesce(r.source->>'category', j.recipe_source->>'category') end as category,
-           coalesce(p.answer_recipe->>'title', j.recipe_source->>'menuName',
-             j.recipe->'answerRecipe'->>'title', j.blueprint_recovery->'current'->>'menuId', r.menu_name) as "menuName",
+           coalesce(p.menu_name, j.menu_name, r.menu_name) as "menuName",
            occupied.puzzle_date <= ${today} as recent,
            p.id is null and j.puzzle_date is null and m.revision = 0 as failed
     from occupied
@@ -225,7 +225,7 @@ export async function fillMenuPlanningHorizon(
     if (batch.length) batches.push(batch);
   }
 
-  // Commit each successful batch as it returns. Every save checks the latest alias reservations.
+  // Commit each successful batch as it returns. Every save checks the latest name reservations.
   const counts = await Promise.all(batches.map(async (batch) => {
     const sources = await proposeAutomaticMenus(database, batch, openai, budget);
     let filled = 0;
@@ -278,11 +278,10 @@ async function assertMenuEdit(
 }
 
 function dateMenuNames(plan: Awaited<ReturnType<typeof currentMenuPlan>>, job?: DailyPuzzleAuthoring) {
-  const selection = plan?.selection;
-  const sources = [selection?.source ?? (selection ? catalogMenu(selection.menuId ?? selection.menuName) : undefined),
-    job?.recipeSource ?? (job?.blueprintRecovery?.current ? catalogMenu(job.blueprintRecovery.current.menuId) : undefined)];
-  return [...sources.flatMap((source) => source ? sourceNames(source) : []),
-    ...(selection ? [selection.menuName] : []), ...(job?.recipe ? [job.recipe.answerRecipe.title] : [])];
+  return [
+    ...(plan?.selection ? sourceNames(plan.selection) : []),
+    ...(job?.menuName && job.menuNameEn ? sourceNames({ menuName: job.menuName, menuNameEn: job.menuNameEn }) : []),
+  ];
 }
 
 function sharesName(source: DailyBlueprintSource, names: string[]) {
@@ -296,11 +295,11 @@ export async function proposeMenuEdit(
   }, now = new Date(), openai: MenuProposalClient = new OpenAIRecipeClient(),
 ) {
   const { date, revision, replaceStarted, reviewVersion, menuName } = input;
-  if (menuName !== undefined && !normalizedMenuName(menuName)) throw new MenuPlanningError("invalid_request");
+  if (menuName !== undefined && !isKoreanMenuName(menuName)) throw new MenuPlanningError("invalid_request");
   const { plan, job } = await assertMenuEdit(database, date, revision, now, replaceStarted, reviewVersion);
   const reserved = await reservationsForDate(database, date);
   const currentNames = menuName === undefined ? dateMenuNames(plan, job) : [];
-  if (menuName !== undefined && reserved.isUsed({ id: "", menuName, aliases: [] })) {
+  if (menuName !== undefined && reserved.isNameUsed(menuName)) {
     throw new MenuPlanningError("duplicate_menu");
   }
   const excludedNames = [...new Set([...reserved.names, ...currentNames])];
@@ -363,15 +362,16 @@ async function menuSummaries(database: FoodleDatabase, dates: string[]): Promise
   return database.select({
     date: sql<string>`dates.puzzle_date::text`,
     revision: plans.revision,
-    selection: { menuName: revisions.menuName, menuId: revisions.menuId, selectedBy: revisions.selectedBy },
+    selection: { menuName: revisions.menuName, menuNameEn: revisions.menuNameEn },
     failure: plans.failure,
     puzzleStatus: puzzles.status,
-    puzzleMenu: sql<string | null>`${puzzles.answerRecipe}->>'title'`,
+    puzzleMenu: puzzles.menuName,
+    puzzleMenuEn: puzzles.menuNameEn,
     jobStatus: jobs.status,
     jobPlanRevision: jobs.menuPlanRevision,
     jobFailure: jobs.failure,
-    jobMenu: sql<string | null>`coalesce(${jobs.recipeSource}->>'menuName', ${jobs.recipe}->'answerRecipe'->>'title')`,
-    jobMenuId: sql<string | null>`${jobs.blueprintRecovery}->'current'->>'menuId'`,
+    jobMenu: jobs.menuName,
+    jobMenuEn: jobs.menuNameEn,
     check: readiness,
     held: reviews.held,
   }).from(sql`unnest(array[${sql.join(dates.map((date) => sql`${date}::date`), sql`, `)}]) as dates(puzzle_date)`)
@@ -384,10 +384,8 @@ async function menuSummaries(database: FoodleDatabase, dates: string[]): Promise
     .orderBy(sql`dates.puzzle_date`).then((rows) => rows.map((row) => ({
       date: row.date,
       revision: row.revision ?? 0,
-      menuName: row.puzzleMenu ?? row.jobMenu ??
-        (row.jobMenuId ? catalogMenu(row.jobMenuId)?.menuName : null) ??
-        (row.selection?.selectedBy === "existing" && row.selection.menuName === row.selection.menuId
-          ? catalogMenu(row.selection.menuName)?.menuName : null) ?? row.selection?.menuName ?? null,
+      menuName: row.puzzleMenu ?? row.jobMenu ?? row.selection?.menuName ?? null,
+      menuNameEn: row.puzzleMenuEn ?? row.jobMenuEn ?? row.selection?.menuNameEn ?? null,
       failure: row.jobFailure ?? row.failure,
       puzzleStatus: row.puzzleStatus,
       jobStatus: row.jobStatus,

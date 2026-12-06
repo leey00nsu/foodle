@@ -1,3 +1,4 @@
+import { useTranslations } from "next-intl";
 import { ArrowRight, Sparkles, X } from "reicon-react";
 import Image from "next/image";
 import { motion } from "motion/react";
@@ -10,11 +11,13 @@ import {
 } from "@/shared/ui/dialog";
 import { FoodleButton } from "@/shared/ui/foodle-button";
 import { useMotionLoop } from "@/shared/ui/leement-motion";
+import { LocaleMenu } from "@/widgets/foodle-navigation/ui/locale-menu";
 
 import { AttemptComparison } from "./attempt-history";
 import { Reveal } from "./play-motion";
 
 function CookingStatusText() {
+  const t = useTranslations("Play");
   const phrase = useRef<HTMLSpanElement>(null);
   const { active } = useMotionLoop(
     phrase, { backgroundPosition: ["100% 50%", "0% 50%"] }, "cycle-brand-text",
@@ -22,7 +25,7 @@ function CookingStatusText() {
 
   return (
     <p className="m-0 mt-2 text-[.84rem] font-bold text-[#6d4938]" role="status">
-      <span ref={phrase} className={active ? "lm-brand-gradient-text [--lm-color-action-primary-gradient-middle:#925322]" : undefined}>요리를 만들고 있어요</span>. 잠시만 기다려 주세요.
+      {t.rich("cookingStatus", { emphasis: (chunks) => <span ref={phrase} className={active ? "lm-brand-gradient-text [--lm-color-action-primary-gradient-middle:#925322]" : undefined}>{chunks}</span> })}
     </p>
   );
 }
@@ -33,6 +36,7 @@ export function CookingDialog({
   open: boolean;
   returnFocus: RefObject<HTMLButtonElement | null>;
 }) {
+  const t = useTranslations("Play");
   const reduced = useReducedMotionPreference();
 
   return (
@@ -44,11 +48,12 @@ export function CookingDialog({
       >
         {open && (
           <>
+            <div className="justify-self-center"><LocaleMenu /></div>
             <Reveal>
               <DialogTitle variant="foodle" className="flex items-center justify-center gap-[.4rem]">
-                요리를 만들고 있어요! <Sparkles className="size-[1.2em] flex-none text-[#b36a13]" weight="Filled" aria-hidden="true" />
+                {t("cookingTitle")} <Sparkles className="size-[1.2em] flex-none text-[#b36a13]" weight="Filled" aria-hidden="true" />
               </DialogTitle>
-              <DialogDescription>선택한 태그로 푸들 셰프가 조리 중이에요.</DialogDescription>
+              <DialogDescription>{t("cookingDescription")}</DialogDescription>
             </Reveal>
             <Reveal className="mx-auto my-0 w-[min(100%,27rem)]" order={1}>
               <motion.div
@@ -79,13 +84,15 @@ export function CookingDialog({
 }
 
 function AttemptScore({ attempt }: { attempt: CookResult }) {
+  const t = useTranslations("Play");
   const correct = attempt.slots.filter((slot) => slot.correct).length;
-  return <strong className="block text-[1rem] text-[#572c22]">{attempt.slots.length}개 중 {correct}개 맞혔어요</strong>;
+  return <strong className="block text-[1rem] text-[#572c22]">{t("attemptScore", { correct, total: attempt.slots.length })}</strong>;
 }
 
 function ResultClose({ buttonRef }: { buttonRef: RefObject<HTMLButtonElement | null> }) {
+  const t = useTranslations("Common");
   return (
-    <DialogClose ref={buttonRef} render={<FoodleButton appearance="icon" className="foodle-result-close" aria-label="닫기" />}>
+    <DialogClose ref={buttonRef} render={<FoodleButton appearance="icon" className="foodle-result-close" aria-label={t("close")} />}>
       <X weight="Filled" aria-hidden="true" />
     </DialogClose>
   );
@@ -101,6 +108,7 @@ export function AttemptResultDialog({
   onDismiss: () => void;
   returnFocus: RefObject<HTMLButtonElement | null> | (() => HTMLElement | true);
 }) {
+  const t = useTranslations("Play");
   const closeButton = useRef<HTMLButtonElement>(null);
 
   return (
@@ -113,15 +121,15 @@ export function AttemptResultDialog({
       >
         <ResultClose buttonRef={closeButton} />
         <Reveal className="pe-9">
-          <DialogTitle variant="foodle">{attempt.attemptNumber}회차 {previousAttempt ? "요리 비교" : "조리 결과"}</DialogTitle>
+          <DialogTitle variant="foodle">{t(previousAttempt ? "comparisonTitle" : "attemptResult", { count: attempt.attemptNumber })}</DialogTitle>
           <DialogDescription>
             <AttemptScore attempt={attempt} />
-            남은 시도 {attempt.remainingAttempts}회
+            {t("remaining", { count: attempt.remainingAttempts })}
           </DialogDescription>
         </Reveal>
         <AttemptComparison attempt={attempt} puzzle={puzzle} order={1} className="rounded-[.78rem] border border-[#fff9ee] bg-[#ffe8d5]" />
         <DialogClose render={<FoodleButton appearance="cocoa" className="justify-self-end" />}>
-          {previousAttempt ? "비교 닫기" : <>다시 도전하기 <ArrowRight weight="Filled" aria-hidden="true" /></>}
+          {previousAttempt ? t("closeComparison") : <>{t("tryAgain")} <ArrowRight weight="Filled" aria-hidden="true" /></>}
         </DialogClose>
       </DialogContent>
     </Dialog>

@@ -31,7 +31,7 @@ const bodySchema = z.discriminatedUnion("action", [
     action: z.literal("saveRecommendation"), ...edit, ...replacement, preview: z.string().min(1).max(MAX_SIGNED_MENU_PREVIEW_LENGTH),
   }),
   z.strictObject({
-    action: z.literal("saveDirect"), ...edit, ...replacement, menuName: z.string().trim().min(1).max(MENU_NAME_MAX_LENGTH),
+    action: z.literal("saveDirect"), ...edit, ...replacement, menuName: z.string().min(1).max(MENU_NAME_MAX_LENGTH),
   }),
   z.strictObject({ action: z.literal("retryAuthoring"), date: authoringDateSchema }),
 ]);
@@ -78,7 +78,7 @@ export function updateAdminMenuPlanning(request: NextRequest) {
           if (body.action === "recommend") {
             const source = await proposeMenuEdit(db, scope);
             const preview = await signMenuPreview(session.id, scope, source);
-            return Response.json({ recommendation: { preview, name: source.menuName, category: source.category }, revision: body.revision });
+            return Response.json({ recommendation: { preview, name: source.menuName, nameEn: source.menuNameEn, category: source.category }, revision: body.revision });
           }
           const source = body.action === "saveDirect"
             ? await proposeMenuEdit(db, { ...scope, menuName: body.menuName })

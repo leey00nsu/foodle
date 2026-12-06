@@ -1,8 +1,11 @@
 import type { CatalogMenu } from "./cookbook-catalog";
 
+export const PUZZLE_DISPLAY_NAMES_HEADER = "x-foodle-display-names";
+
 type PuzzleOption = {
   id: string;
   label: string;
+  labelEn?: string;
 };
 
 type PuzzleIngredient = PuzzleOption | { id: string; iconUrl: string; labelLength: number };
@@ -10,6 +13,7 @@ type PuzzleIngredient = PuzzleOption | { id: string; iconUrl: string; labelLengt
 export type PuzzleSlot = {
   id: string;
   label: string;
+  labelEn?: string;
   options: PuzzleOption[];
 };
 
@@ -23,12 +27,15 @@ export type PuzzlePublicData = {
 
 export type RecipeAnswer = {
   title: string;
+  titleEn?: string;
   distractors?: PuzzleOption[];
   slots: Array<{
     slotId: string;
     slotLabel: string;
+    slotLabelEn?: string;
     optionId: string;
     optionLabel: string;
+    optionLabelEn?: string;
   }>;
 };
 
@@ -40,6 +47,7 @@ export type CookSelection = {
 export type SlotResult = CookSelection & {
   correct: boolean;
   label?: string;
+  labelEn?: string;
 };
 
 export type CookResult = {

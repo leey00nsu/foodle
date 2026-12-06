@@ -16,7 +16,7 @@ import {
   fixtureRecipe,
   seedDailyPuzzle,
 } from "../../scripts/seed-data";
-import type { CookResult, CookSelection } from "@/entities/puzzle/model/contracts";
+import { PUZZLE_DISPLAY_NAMES_HEADER, type CookResult, type CookSelection } from "@/entities/puzzle/model/contracts";
 import { PLAY_SCOPE_HEADER } from "@/entities/puzzle/model/play-scope";
 import { buildIngredientPool } from "@/server/ingredient-pool";
 import { DEFAULT_DAILY_IMAGE_MODEL, DEFAULT_LEESFIELD_MODEL } from "@/server/generation/image-profile";
@@ -271,7 +271,7 @@ beforeAll(async () => {
   process.env.DATABASE_URL = testDatabaseUrl;
   process.env.LEESFIELD_DAILY_MODEL = DEFAULT_DAILY_IMAGE_MODEL;
   process.env.LEESFIELD_MODEL = DEFAULT_LEESFIELD_MODEL;
-  const { migrateDatabase } = await import("../../scripts/migrate");
+  const { migrateDishNames } = await import("../../scripts/migrate-dish-names");
   const { createDatabase } = await import("@/server/db/client");
   const seededDatabase = createDatabase(testDatabaseUrl);
   const fixtureDate = toKstDate(new Date());
@@ -285,7 +285,7 @@ beforeAll(async () => {
         ('2000-01-02', 'draft', '/fixture-target.svg', $1, $2,
         'another-puzzle', 'fixture only; no provider request', 20261128)
     `, [fixturePublicData, fixtureRecipe]);
-    await migrateDatabase(testDatabaseUrl);
+    await migrateDishNames(testDatabaseUrl, { apply: true });
     const firstSeed = await seedDailyPuzzle(seededDatabase.db, fixtureDate);
     const beforeRerun = await seededDatabase.pool.query<{
       id: string;
@@ -483,6 +483,8 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
     const serialized = JSON.stringify(first.body);
     expect(serialized).not.toContain("answerRecipe");
     expect(serialized).not.toContain("internalMenuName");
+    expect(serialized).not.toContain("menuNameEn");
+    expect(serialized).not.toContain("Beef Bibimbap");
     expect(serialized).not.toContain("generationPrompt");
     expect(serialized).not.toContain("generationSeed");
     expect(serialized).not.toContain("bibimbap");
@@ -501,9 +503,9 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
     const publicImage = "/public-cookbook-yesterday.webp";
     const { rows: [yesterday] } = await databasePool.query<{ id: string; date: string }>(`
       insert into daily_puzzles (puzzle_date, status, target_image_url, public_data, answer_recipe,
-        internal_menu_name, generation_prompt, generation_seed)
+        internal_menu_name, generation_prompt, generation_seed, menu_name, menu_name_en)
       select puzzle_date - 1, 'published', $1, public_data, $2,
-        internal_menu_name, generation_prompt, generation_seed
+        internal_menu_name, generation_prompt, generation_seed, '어제의 요리', 'Public cookbook dish yesterday'
       from daily_puzzles where id = $3
       returning id, puzzle_date::text as date
     `, [publicImage, { ...fixtureRecipe, title: publicTitle }, puzzleId]);
@@ -742,6 +744,30 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
       expect(owner.body.puzzle.ingredients).toHaveLength(12);
       expect(owner.body.puzzle.ingredients).toEqual(publicIngredients);
       expect(owner.body.puzzle.slots).toEqual([]);
+      const displayHeaders = (cookie: string, locale: string) => ({
+        cookie, "Accept-Language": locale, [PUZZLE_DISPLAY_NAMES_HEADER]: "1",
+      });
+      const localizedToday = async (cookie: string, locale: string) => {
+        const response = await fetch(`${baseUrl}/api/puzzles/today`, { headers: displayHeaders(cookie, locale) });
+        expect(response.headers.get("cache-control")).toBe("private, no-store");
+        return response.json();
+      };
+      for (const locale of ["ko", "en"]) {
+        expect(await localizedToday(owner.cookie, locale)).toEqual(owner.body);
+        const locked = await fetch(`${baseUrl}/api/puzzles/archive/${owner.body.puzzle.date}`, {
+          headers: displayHeaders(owner.cookie, locale),
+        });
+        expect(locked.headers.get("cache-control")).toBe("private, no-store");
+        expect(await locked.json()).toStrictEqual({
+          date: owner.body.puzzle.date, locked: true,
+          leaderboard: expect.objectContaining({ entries: expect.any(Array), myEntry: null }),
+        });
+        const cookbook = await fetch(`${baseUrl}${locale === "ko" ? "" : "/en"}/cookbook`, {
+          headers: displayHeaders(owner.cookie, locale),
+        });
+        expect(await cookbook.text()).not.toContain("currentDishName");
+      }
+
       const imageUrl = (await storedCache(firstSelections, {
         comboKey: legacyComboKey(firstSelections, [
           "white ceramic bowl, warm wooden tabletop, even neutral lighting", ["sesame seeds", "sliced mushrooms"],
@@ -756,6 +782,29 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
       const restored = await getToday(owner.cookie);
       expect(restored.body.progress.attempts).toEqual([result.body]);
       expect(restored.body.puzzle.ingredients).toEqual(publicIngredients);
+      for (const locale of ["ko", "en"]) {
+        const recovered = await localizedToday(owner.cookie, locale);
+        expect(recovered.progress).toMatchObject({ attemptsUsed: 1, completed: false, attempts: [expect.objectContaining({
+          submissionId: result.submissionId, imageUrl,
+          slots: expect.arrayContaining([
+            expect.objectContaining({ label: "당근", labelEn: "carrot" }),
+            expect.objectContaining({ label: "흰밥" }),
+          ]),
+        })] });
+        expect(recovered.progress).not.toHaveProperty("recipe");
+        expect(recovered.progress.attempts[0]).not.toHaveProperty("recipe");
+        expect(recovered.progress.attempts[0].slots.find(({ label }: { label: string }) => label === "흰밥"))
+          .not.toHaveProperty("labelEn");
+        expect(recovered.puzzle.ingredients).toEqual(publicIngredients);
+        const replay = await fetch(`${baseUrl}/api/cook/${result.submissionId}?puzzleId=${puzzleId}`, {
+          headers: displayHeaders(owner.cookie, locale),
+        });
+        expect(replay.headers.get("cache-control")).toBe("private, no-store");
+        expect(await replay.json()).toEqual(recovered.progress.attempts[0]);
+      }
+      expect((await databasePool.query(
+        "select result from cook_attempts where client_submission_id = $1", [result.submissionId],
+      )).rows).toEqual([{ result: result.body }]);
       const outsider = await getToday(peer.cookie);
       expect(outsider.body.progress.attempts).toEqual([]);
       expect(outsider.body.puzzle.ingredients).toEqual(publicIngredients);
@@ -779,6 +828,24 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
       expect(solved.body.recipe.distractors).toEqual(distractors);
       expect((await getToday(owner.cookie)).body.progress.recipe.distractors).toEqual(distractors);
       expect((await getToday(peer.cookie)).body.progress.recipe).toBeUndefined();
+
+      for (const locale of ["ko", "en"]) {
+        const ownerToday = await localizedToday(owner.cookie, locale);
+        expect(ownerToday.progress.recipe).toMatchObject({ title: fixtureRecipe.title, titleEn: "Beef Bibimbap" });
+        const peerToday = await localizedToday(peer.cookie, locale);
+        expect(peerToday.progress).not.toHaveProperty("recipe");
+        expect(peerToday.progress.attempts).toEqual([]);
+        const archive = await fetch(`${baseUrl}/api/puzzles/archive/${owner.body.puzzle.date}`, {
+          headers: displayHeaders(owner.cookie, locale),
+        });
+        expect(await archive.json()).toMatchObject({
+          title: fixtureRecipe.title, titleEn: "Beef Bibimbap", ingredientLabelsEn: [null, null, "spinach"],
+        });
+        const cookbook = await fetch(`${baseUrl}${locale === "ko" ? "" : "/en"}/cookbook`, {
+          headers: displayHeaders(owner.cookie, locale),
+        });
+        expect(await cookbook.text()).toMatch(/currentDishName[^}]+Beef Bibimbap/);
+      }
     } finally {
       await databasePool.query(
         "update daily_puzzles set public_data = $1, answer_recipe = $2, base_prompt_en = $3, fixed_food_tags_en = $4 where id = $5",
@@ -1025,6 +1092,18 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
     const selections = alternativeSelections(2);
     const cache = await storedCache(selections);
     const accepted = await legacyPending(session.cookie, selections, cache);
+    const readProgress = async (locale: string) => {
+      const response = await fetch(`${baseUrl}/api/puzzles/today`, { headers: {
+        cookie: session.cookie, [PUZZLE_DISPLAY_NAMES_HEADER]: "1", "Accept-Language": locale,
+      } });
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
+      return (await response.json()).progress;
+    };
+    for (const locale of ["en", "ko"]) {
+      expect(await readProgress(locale)).toMatchObject({
+        pending: { puzzleId, submissionId: accepted.submissionId }, attemptsUsed: 2,
+      });
+    }
     const sessionId = await sessionIdForCookie(session.cookie);
     expect(sessionId).toMatch(/^[0-9a-f-]{36}$/);
 
@@ -1083,6 +1162,12 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
     expect((await getToday(session.cookie)).body.progress).toMatchObject({
       attemptsUsed: 3, attempts: [expect.anything(), expect.anything(), status.body], stars: 0,
     });
+    const restored = await readProgress("en");
+    expect(restored).toMatchObject({
+      completed: true, attemptsUsed: 3, recipe: { titleEn: "Beef Bibimbap" },
+      attempts: [expect.anything(), expect.anything(), expect.objectContaining({ submissionId: accepted.submissionId })],
+    });
+    expect(restored).not.toHaveProperty("pending");
     const useCount = await databasePool.query(
       "select use_count from image_cache where provider_request_id = $1", [cache.providerRequestId],
     );
@@ -1146,7 +1231,7 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
     const admin = new Pool({ connectionString: adminDatabaseUrl });
     const { createDatabase } = await import("@/server/db/client");
     const { handleCookStatus } = await import("@/server/play/cook-http");
-    const { migrateDatabase } = await import("../../scripts/migrate");
+    const { migrateDishNames } = await import("../../scripts/migrate-dish-names");
     const cutoverUrl = databaseUrlFor(cutoverName);
     const { db, pool } = createDatabase(cutoverUrl);
     const token = randomUUID();
@@ -1155,7 +1240,7 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
     const pendingId = randomUUID();
     const tables = ["daily_puzzles", "image_cache", "game_sessions", "cook_attempts", "pending_cooks", "leaderboard_entries"];
     const snapshot = () => Promise.all(tables.map(async (table) => (
-      await pool.query(`select to_jsonb(t) as row from ${table} t order by to_jsonb(t)`)
+      await pool.query(`select to_jsonb(t) - 'menu_name' - 'menu_name_en' as row from ${table} t order by row`)
     ).rows));
 
     vi.stubEnv("LEESFIELD_BASE_URL", provider.url);
@@ -1164,7 +1249,12 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
     try {
       await admin.query(`create database "${cutoverName}"`);
       await applyLegacyMigrations(db, 23);
-      const { id } = await seedDailyPuzzle(db, "2031-01-02");
+      const { rows: [{ id }] } = await pool.query(`
+        insert into daily_puzzles (puzzle_date, status, target_image_url, public_data, answer_recipe,
+          internal_menu_name, generation_prompt, generation_seed)
+        values ('2031-01-02', 'published', '/fixture-target.svg', $1, $2,
+          'fixture-beef-bibimbap', 'legacy fixture', 20261128) returning id
+      `, [fixturePublicData, fixtureRecipe]);
       const result: CookResult = {
         puzzleId: id, submissionId: completedId, attemptNumber: 1, remainingAttempts: 2,
         slots: correctSelections.map((selection) => ({ ...selection, correct: true })),
@@ -1200,7 +1290,7 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
       `);
       const rowsBefore = await snapshot();
 
-      await migrateDatabase(cutoverUrl);
+      await migrateDishNames(cutoverUrl, { apply: true });
       expect((await pool.query("select to_regclass('public.generation_limit_buckets') as table_name")).rows)
         .toEqual([{ table_name: null }]);
       expect(await snapshot()).toEqual(rowsBefore);

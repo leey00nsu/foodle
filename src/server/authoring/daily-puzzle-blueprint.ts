@@ -229,6 +229,13 @@ export function validateDailyPuzzleBlueprint(
   return result.success ? result.blueprint : undefined;
 }
 
+export function validateSavedDailyPuzzleBlueprint(
+  payload: unknown, date: string, source: DailyBlueprintSource, authoredTitle: string,
+) {
+  // The sealed recipe stores the authored title. The representative display names can be migrated independently.
+  return validateDailyPuzzleBlueprint(payload, date, [{ ...source, menuName: authoredTitle }]);
+}
+
 export function blueprintOptionKeys(blueprint: DailyPuzzleBlueprint, { slots }: PuzzlePublicData) {
   const [slot] = slots;
   if (slots.length !== 1 || !slot.id || slot.label !== BLUEPRINT_SLOT_LABEL ||

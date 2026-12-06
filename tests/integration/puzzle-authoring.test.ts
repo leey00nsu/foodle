@@ -6,6 +6,7 @@ import { Pool } from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { runDailyPuzzleCommand } from "../../scripts/daily-puzzle";
+import { migrateDishNames } from "../../scripts/migrate-dish-names";
 import { migrateDatabase } from "../../scripts/migrate";
 import { seedDailyPuzzle } from "../../scripts/seed-data";
 import type { DailyPuzzleBlueprint } from "@/entities/puzzle/model/blueprint";
@@ -125,7 +126,7 @@ const alternateSource: GroundedRecipeSource = {
   ...authoredSource,
   id: "grounded-rice-bowl-source",
   menuName: "매콤 닭덮밥",
-  aliases: ["닭고기 덮밥"],
+  menuNameEn: "Spicy Chicken Rice Bowl",
   sourceUrl: "https://recipes.example.test/chicken-rice-bowl",
 };
 const adminUrl = process.env.FOODLE_INTEGRATION_ADMIN_URL ??
@@ -372,8 +373,8 @@ async function submittedJob(date: string, pool = testDb.pool) {
   return job;
 }
 
-function pixelMenu(menuName: string) {
-  const source: GroundedRecipeSource = { ...pixelSource, id: menuName, menuName, aliases: [] };
+function pixelMenu(menuName: string, menuNameEn: string) {
+  const source: GroundedRecipeSource = { ...pixelSource, id: menuName, menuName, menuNameEn };
   return {
     source,
     payload: { ...structuredClone(pixelPayload), menuName },
@@ -720,7 +721,7 @@ describe("daily puzzle authoring with local providers and PostgreSQL", () => {
     });
   });
 
-  it("reserves distinct grounded menus over consecutive KST months and recognizes a legacy title alias", async () => {
+  it("reserves distinct grounded menus over consecutive KST months", async () => {
     const { staticRecipeSources } = await vi.importActual<typeof import("@/server/authoring/static-recipe-sources")>(
       "@/server/authoring/static-recipe-sources",
     );
@@ -732,7 +733,7 @@ describe("daily puzzle authoring with local providers and PostgreSQL", () => {
     const end = "2032-03-04";
     const countBefore = requests.length;
     const startsBefore = provider.starts.length;
-    const namesByDate = new Map<string, Set<string>>([[seedDate, new Set([normalizedMenuName("소고기 비빔밥")])]]);
+    const namesByDate = new Map<string, Set<string>>([[seedDate, new Set(sourceNames(authoredSource).map(normalizedMenuName))]]);
     const initialIds = new Set<string>();
 
     for (let day = new Date(`${start}T15:00:00+09:00`); day.toISOString().slice(0, 10) <= end;
@@ -1525,16 +1526,16 @@ describe("daily puzzle authoring with local providers and PostgreSQL", () => {
     expect((await jobFor(second)).recipe_source).toEqual(blocked ? null : authoredSource);
   });
 
-  it("treats a published legacy recipe title with a normalized alias as the same menu", async () => {
+  it("treats a normalized published Korean name as the same menu", async () => {
     const existingDate = "2032-05-12";
     const date = "2032-06-11";
     await reserveLegacyJob(date);
     await seedDailyPuzzle(testDb.db, existingDate);
-    const alias = authoredSource.aliases[0].normalize("NFD").replace(" ", "－");
+    const koreanName = authoredSource.menuName.normalize("NFD").replace(" ", "－");
     await testDb.pool.query(`
-      update daily_puzzles set answer_recipe = jsonb_set(answer_recipe, '{title}', to_jsonb($2::text))
+      update daily_puzzles set menu_name = $2, menu_name_en = 'Another English Name'
       where puzzle_date = $1
-    `, [existingDate, alias]);
+    `, [existingDate, koreanName]);
     const prior = requests.length;
     const response = await request(date);
     expect(response.status).toBe(200);
@@ -1637,9 +1638,9 @@ describe("daily puzzle authoring with local providers and PostgreSQL", () => {
     await advance(date);
     const manual = await seedDailyPuzzle(testDb.db, date);
     await testDb.pool.query(`
-      update daily_puzzles set answer_recipe = jsonb_set(answer_recipe, '{title}', to_jsonb($2::text))
+      update daily_puzzles set menu_name = $2, menu_name_en = $3
       where id = $1
-    `, [manual.id, alternateSource.menuName]);
+    `, [manual.id, alternateSource.menuName, alternateSource.menuNameEn]);
     const prior = [requests.length, provider.catalogQueries.length, provider.starts.length];
     await expect(advance(date)).resolves.toEqual({ date, status: "published", puzzleId: manual.id });
     expect(await jobFor(date)).toMatchObject({
@@ -1829,9 +1830,9 @@ describe("daily puzzle authoring with local providers and PostgreSQL", () => {
       await vi.waitFor(() => expect(provider.polls.at(-1)).toBe(retriedJob.requestId));
       await seedDailyPuzzle(testDb.db, date);
       await testDb.pool.query(`
-        update daily_puzzles set answer_recipe = jsonb_set(answer_recipe, '{title}', to_jsonb($2::text))
+        update daily_puzzles set menu_name = $2, menu_name_en = $3
         where puzzle_date = $1
-      `, [date, alternateSource.aliases[0]]);
+      `, [date, alternateSource.menuName, alternateSource.menuNameEn]);
       const seeded = await puzzleRows(date);
       for (const pendingDate of ["2032-06-15", "2032-06-17", "2032-06-18"]) await reserveLegacyJob(pendingDate);
       await expect(advance("2032-06-15")).resolves.toMatchObject({ status: "failed", reason: "menu_unavailable" });
@@ -1901,7 +1902,7 @@ describe("daily puzzle authoring with local providers and PostgreSQL", () => {
     await expect(runDailyPuzzleCommand(testDb.db, ["reject", date, "--reason", "변경 시도"], now))
       .rejects.toThrow("draft_unavailable");
     expect((await puzzleRows(date))[0].status).toBe("published");
-    sourceCatalog.splice(0, sourceCatalog.length, { ...alternateSource, menuName: "고추장 치킨 라이스", aliases: [] });
+    sourceCatalog.splice(0, sourceCatalog.length, { ...alternateSource, menuName: "고추장 치킨 라이스" });
     const requestsBefore = requests.length;
     await reserveLegacyJob("2032-07-01");
     await expect(advance("2032-07-01")).resolves.toMatchObject({ status: "failed", reason: "menu_unavailable" });
@@ -2025,11 +2026,11 @@ describe("daily puzzle authoring with local providers and PostgreSQL", () => {
       expect(historicJobs.rows).toEqual(beforeBlueprintJobs.rows.map((row) => ({ ...row, ...legacyBlueprintColumns })));
       expect(historicPuzzles.rows).toEqual(beforeBlueprintPuzzles.rows.map((row) => ({ ...row, ...legacyBlueprintColumns })));
 
-      await migrateDatabase(legacyUrl);
+      await migrateDishNames(legacyUrl, { apply: true });
       expect((await legacy.pool.query("select * from daily_puzzle_authoring order by puzzle_date")).rows)
-        .toEqual(historicJobs.rows.map((row) => ({ ...row, ...legacyBatchColumns })));
+        .toEqual(historicJobs.rows.map((row) => ({ ...row, ...legacyBatchColumns, menu_name: authoredSource.menuName, menu_name_en: authoredSource.menuNameEn })));
       expect((await legacy.pool.query("select * from daily_puzzles order by puzzle_date")).rows)
-        .toEqual(historicPuzzles.rows.map((row) => ({ ...row, ...legacyImageColumns })));
+        .toEqual(historicPuzzles.rows.map((row) => ({ ...row, ...legacyImageColumns, menu_name: authoredSource.menuName, menu_name_en: authoredSource.menuNameEn })));
       expect((await legacy.pool.query("select * from image_cache order by id")).rows).toEqual(beforeCombinationCache.rows);
       const imported = await getDateMenuPlanning(legacy.db, sourceDate);
       expect(imported.history).toMatchObject([{
@@ -2208,11 +2209,11 @@ describe("daily puzzle authoring with local providers and PostgreSQL", () => {
     const photo = `https://${fakeAssetHost}/legacy-photo.png`;
     const { rows: [oldDraft] } = await testDb.pool.query(`
       insert into daily_puzzles (puzzle_date, target_image_url, public_data, answer_recipe, internal_menu_name,
-        generation_prompt, generation_seed, generation_model, generation_model_id, generation_output, option_prompts)
-      values ($1, $2, $3, $4, $5, $6, 123, $7, $8, $9, $10) returning *
+        generation_prompt, generation_seed, generation_model, generation_model_id, generation_output, option_prompts, menu_name, menu_name_en)
+      values ($1, $2, $3, $4, $5, $6, 123, $7, $8, $9, $10, $5, $11) returning *
     `, [sealedDate, photo, { ...oldRecipe.publicData, ingredientIcons: puzzleIcons }, oldRecipe.answerRecipe,
       oldRecipe.answerRecipe.title, oldRecipe.generationPrompt, DEFAULT_LEESFIELD_MODEL, viggleModelId,
-      DEFAULT_IMAGE_OUTPUT, oldRecipe.optionPrompts]);
+      DEFAULT_IMAGE_OUTPUT, oldRecipe.optionPrompts, pixelSource.menuNameEn]);
     await testDb.pool.query(`
       insert into daily_puzzle_authoring (puzzle_date, status, puzzle_id, provider_request_id, recipe, start_body,
         target_image_url, ingredient_icon_jobs, openai_model, generation_model, pixel_model, generation_seed,
@@ -2271,7 +2272,7 @@ describe("daily puzzle authoring with local providers and PostgreSQL", () => {
     expect(cacheRows.find(({ ingredient_key }) => ingredient_key === "달걀")?.image_url).toBe(oldEgg.imageUrl);
     expect(cacheRows.find(({ ingredient_key }) => ingredient_key === "두부")?.image_url).toBe(oldTofu.imageUrl);
     const nextDate = "2032-06-12";
-    const secondSource = { ...source, id: "second-catalog-test", menuName: "두부 김치탕", aliases: [] };
+    const secondSource = { ...source, id: "second-catalog-test", menuName: "두부 김치탕", menuNameEn: "Tofu and Kimchi Soup" };
     const secondPayload = canonicalKimchiPayload(secondSource);
     secondPayload.slots[2].options[0].foodTag = "thin golden egg ribbons";
     await preparePixelPhoto(nextDate, { source: secondSource, payload: secondPayload });
@@ -2519,8 +2520,8 @@ describe("daily puzzle authoring with local providers and PostgreSQL", () => {
     const firstDate = "2032-06-11";
     const otherDate = "2032-06-12";
     const laterDate = "2032-06-13";
-    const first = pixelMenu("달걀 비빔밥");
-    const other = pixelMenu("연근 덮밥");
+    const first = pixelMenu("달걀 비빔밥", "Egg Bibimbap");
+    const other = pixelMenu("연근 덮밥", "Lotus Root Rice Bowl");
     const [firstEgg, formerAlias] = first.payload.slots[0].options.filter((_, index) =>
       index !== first.payload.slots[0].answerIndex);
     const [otherEgg, lotus] = other.payload.slots[0].options.filter((_, index) =>
@@ -2610,7 +2611,7 @@ describe("daily puzzle authoring with local providers and PostgreSQL", () => {
       update ingredient_icon_cache set generation_id = $1, provider_request_id = $2, image_url = $3
       where pixel_model = $4 and ingredient_key = '달걀'
     `, [randomUUID(), "replacement-receipt", replacement, DEFAULT_LEESFIELD_PIXEL_MODEL]);
-    const later = pixelMenu("달걀 요리");
+    const later = pixelMenu("달걀 요리", "Egg Dish");
     later.payload.slots = other.payload.slots;
     await preparePixelPhoto(laterDate, later);
     const calls = [provider.catalogQueries.length, provider.schemaCalls.length, provider.starts.length, provider.polls.length];
@@ -2643,7 +2644,7 @@ describe("daily puzzle authoring with local providers and PostgreSQL", () => {
     const otherDate = "2032-06-12";
     const queries = provider.catalogQueries.length;
     await preparePixelAuthoring(firstDate);
-    await preparePixelAuthoring(otherDate, pixelMenu("다른 비빔밥"), alternatePixelModelKey);
+    await preparePixelAuthoring(otherDate, pixelMenu("다른 비빔밥", "Alternative Bibimbap"), alternatePixelModelKey);
     const first = await jobFor(firstDate);
     const other = await jobFor(otherDate);
     expect(first.pixel_model).toBe(DEFAULT_LEESFIELD_PIXEL_MODEL);
@@ -2731,16 +2732,18 @@ describe("daily puzzle authoring with local providers and PostgreSQL", () => {
       }
 
       const migratedDraft = (await puzzleRows(sealedDate, legacy.pool))
-        .map((row) => ({ ...row, ...legacyCombinationColumns, ...legacyBlueprintColumns, ...legacyImageColumns }));
+        .map((row) => ({ ...row, ...legacyCombinationColumns, ...legacyBlueprintColumns, ...legacyImageColumns, menu_name: pixelSource.menuName, menu_name_en: pixelSource.menuNameEn }));
       const migratedJob = {
         ingredient_catalog_version: null,
         ...await jobFor(sealedDate, legacy.pool), auto_published_at: null, ...legacyCombinationColumns, ...legacyBlueprintColumns, ...legacyBatchColumns,
+        menu_name: pixelSource.menuName, menu_name_en: pixelSource.menuNameEn,
       };
       const migratedPending = {
         ingredient_catalog_version: null,
         ...await jobFor(pendingDate, legacy.pool), auto_published_at: null, ...legacyCombinationColumns, ...legacyBlueprintColumns, ...legacyBatchColumns,
+        menu_name: pixelSource.menuName, menu_name_en: pixelSource.menuNameEn,
       };
-      await migrateDatabase(url);
+      await migrateDishNames(url, { apply: true });
       expect(await jobFor(pendingDate, legacy.pool)).toEqual(migratedPending);
       expect(await jobFor(sealedDate, legacy.pool)).toEqual(migratedJob);
       expect(await puzzleRows(sealedDate, legacy.pool)).toEqual(migratedDraft);
@@ -2766,7 +2769,7 @@ describe("daily puzzle authoring with local providers and PostgreSQL", () => {
         [received.ingredientId]: receivedUrl,
       });
 
-      await preparePixelPhoto(freshDate, pixelMenu("새 비빔밥"), DEFAULT_LEESFIELD_PIXEL_MODEL, legacy);
+      await preparePixelPhoto(freshDate, pixelMenu("새 비빔밥", "New Bibimbap"), DEFAULT_LEESFIELD_PIXEL_MODEL, legacy);
       const before = [provider.catalogQueries.length, provider.schemaCalls.length, provider.starts.length, provider.polls.length];
       vi.stubEnv("LEESFIELD_API_KEY", "");
       await expect(advance(freshDate, legacy.db)).resolves.toMatchObject({ status: "pending" });
@@ -2849,7 +2852,7 @@ describe("daily puzzle authoring with local providers and PostgreSQL", () => {
     );
     expect(cached).toEqual({ image_url: null, failure: "leesfield_url" });
 
-    await preparePixelAuthoring(otherDate, pixelMenu("두 번째 비빔밥"));
+    await preparePixelAuthoring(otherDate, pixelMenu("두 번째 비빔밥", "Second Bibimbap"));
     await expect(advanceDueIcons(otherDate)).resolves.toMatchObject({ status: "failed", reason: "leesfield_url" });
     expect(JSON.stringify((await jobFor(otherDate)).ingredient_icon_jobs)).not.toContain(descriptiveUrl);
     expect(await puzzleRows(otherDate)).toEqual([]);
@@ -3002,7 +3005,7 @@ describe("daily puzzle blueprint reservation", () => {
       expect(request.text.format.name).toBe("daily_food_menu_proposals");
       expect(JSON.parse(request.input).requests).toEqual([{ date, menuName, excludedNames: [] }]);
       return Response.json(completedRecipe({ entries: [{ date, menu: {
-        menuName, category: "chinese", aliases: ["Cantonese shrimp fried rice"],
+        menuName, category: "chinese", menuNameEn: "Cantonese shrimp fried rice",
       } }] }));
     });
     const source = await proposeMenuEdit(testDb.db, { date, revision: 0, menuName }, now, new OpenAIRecipeClient(planningRequest));
@@ -3011,7 +3014,7 @@ describe("daily puzzle blueprint reservation", () => {
     blueprintResponse = () => completedBlueprint(blueprint);
     await commitMenuSelection(testDb.db, date, 0, source, "direct", () => now);
     expect((await getDateMenuPlanning(testDb.db, date)).history[0].source).toEqual({
-      policy: "llm-menu-v1", id: source.id, menuName, category: "chinese", aliases: ["Cantonese shrimp fried rice"],
+      policy: "llm-menu-v1", id: source.id, menuName, category: "chinese", menuNameEn: "Cantonese shrimp fried rice",
     });
     expect(planningRequest).toHaveBeenCalledTimes(1);
     expect(provider.catalogQueries).toHaveLength(before.catalog);
@@ -3214,6 +3217,211 @@ describe("daily puzzle blueprint reservation", () => {
     return (await puzzleRows(date))[0];
   }
 
+  async function withNameCutoverFixture(run: (legacy: typeof testDb, url: string) => Promise<void>) {
+    const name = `foodle_names_${randomUUID().replaceAll("-", "")}`;
+    const url = isolatedDatabaseUrl(name);
+    await admin.query(`create database "${name}"`);
+    const legacy = createDatabase(url);
+    try {
+      await applyLegacyMigrations(legacy.db, 28);
+      await run(legacy, url);
+    } finally {
+      await legacy.pool.end();
+      await admin.query(`drop database "${name}"`);
+    }
+  }
+
+  type NameFixtureTable = "daily_menu_plans" | "daily_menu_plan_revisions" | "daily_puzzle_authoring" |
+    "daily_puzzle_combination_images" | "daily_puzzle_reviews" | "daily_puzzle_review_events";
+
+  async function copyNameFixtureRows(
+    pool: Pool, table: NameFixtureTable, transform?: (row: Record<string, any>) => void,
+  ) {
+    const { rows } = await testDb.pool.query(`select to_jsonb(t) as data from ${table} t`);
+    for (const { data } of rows) {
+      transform?.(data);
+      await pool.query(`insert into ${table} select (jsonb_populate_record(null::${table}, $1::jsonb)).*`, [data]);
+    }
+  }
+
+  function oldMenuSource({ menuNameEn, ...source }: Record<string, unknown>) {
+    return { ...source, aliases: [menuNameEn] };
+  }
+
+  // Before canonical names, direct input could use this Latin-only title for the same saved menu ID.
+  const authoredEnglishTitle = "Young Chow Fried Rice";
+  function withAuthoredEnglishTitle(job: Awaited<ReturnType<typeof jobFor>>) {
+    return {
+      recipe: { ...job.recipe, answerRecipe: { ...job.recipe.answerRecipe, title: authoredEnglishTitle } },
+      blueprint: { ...job.blueprint, dishNameKo: authoredEnglishTitle },
+    };
+  }
+
+  it("reports ambiguous names and collisions without writes, then resumes a migrated provider batch", async () => {
+    const date = firstDate;
+    await initializeBatch(date);
+    await advance(date);
+    const accepted = await jobFor(date);
+    const originalImages = await batchRows(date);
+    const batch = provider.batches.get(accepted.image_batch_submit_key)!;
+    expect(accepted.image_batch_provider_id).toBe(batch.batchId);
+    const starts = provider.batchStarts.length;
+    const modelRequests = requests.length;
+
+    await withNameCutoverFixture(async (legacy, url) => {
+      const { pool, db } = legacy;
+      const rejected = {
+        puzzleId: randomUUID(),
+        recipe: { ...accepted.recipe, answerRecipe: { ...accepted.recipe.answerRecipe, title: "가츠동" } },
+        recipeSource: { ...oldMenuSource(accepted.recipe_source), id: "old-katsudon", menuName: "가츠동",
+          aliases: ["Katsudon", "Pork Cutlet Rice Bowl", "카츠동"] },
+        reason: "legacy rejection", rejectedAt: "2032-06-09T01:00:00.000Z",
+        startBody: '{ "privateFixtureMarker": 12345678901234567890 }',
+        targetImageUrl: "/stored-rejection.webp", providerRequestId: randomUUID(),
+      };
+      const authored = withAuthoredEnglishTitle(accepted);
+      await copyNameFixtureRows(pool, "daily_puzzle_authoring", (row) => {
+        row.recipe_source = oldMenuSource({ ...row.recipe_source, menuName: authoredEnglishTitle });
+        row.recipe = authored.recipe;
+        row.blueprint = authored.blueprint;
+        row.rejected_drafts = [rejected];
+      });
+      await copyNameFixtureRows(pool, "daily_puzzle_combination_images");
+      const location = `job/${date}/rejectedDrafts/0`;
+      const snapshot = async () => (await pool.query(`
+        select to_jsonb(j) as job,
+          (select jsonb_agg(to_jsonb(m) order by id) from drizzle.__drizzle_migrations m) as ledger,
+          to_regprocedure('foodle_dish_names_ready()')::text as gate
+        from daily_puzzle_authoring j
+      `)).rows;
+      const before = await snapshot();
+      const report = await migrateDishNames(url);
+      expect(report).toMatchObject({ state: "preflight", ready: false, issues: [
+        { code: "ambiguous_english", location }, { code: "ambiguous_english", location: `${location}/recipeSource` },
+      ] });
+      expect(report.rows).toContainEqual(expect.objectContaining({
+        location, candidates: ["Katsudon", "Pork Cutlet Rice Bowl"],
+      }));
+      expect(JSON.stringify(report)).not.toContain("privateFixtureMarker");
+      expect(JSON.stringify(report)).not.toContain(accepted.image_batch_submit_key);
+      expect(await snapshot()).toEqual(before);
+      await expect(migrateDatabase(url)).rejects.toThrow("DISH_NAMES_BACKFILL_REQUIRED");
+      await expect(migrateDishNames(url, { apply: true })).rejects.toThrow("DISH_NAMES_REVIEW_REQUIRED");
+      const conflict = { names: { [location]: {
+        menuNameEn: "Young Chow Fried Rice", reason: "deliberate conflicting fixture",
+      } }, collisions: {} };
+      await expect(migrateDishNames(url, { apply: true, review: conflict })).rejects.toMatchObject({
+        report: { issues: [{ code: "unreviewed_collision", location: "menuNameEn:youngchowfriedrice" }] },
+      });
+      expect(await snapshot()).toEqual(before);
+
+      const reviewed = { names: { [location]: { menuNameEn: "Katsudon", reason: "verified against the stored recipe" } }, collisions: {} };
+      expect(await migrateDishNames(url, { review: reviewed })).toMatchObject({ state: "preflight", ready: true });
+      await pool.query("update daily_puzzle_authoring set blueprint = $1 where puzzle_date = $2",
+        [{ ...authored.blueprint, dishNameKo: "Unrelated dish" }, date]);
+      const invalid = await snapshot();
+      await expect(migrateDishNames(url, { apply: true, review: reviewed })).rejects.toMatchObject({
+        report: { issues: [{ code: "invalid_authored_seal", location: `job/${date}/recipeSource` }] },
+      });
+      expect(await snapshot()).toEqual(invalid);
+      await pool.query("update daily_puzzle_authoring set blueprint = $1, updated_at = $3 where puzzle_date = $2",
+        [authored.blueprint, date, accepted.updated_at]);
+      const preApply = await snapshot();
+      await pool.query(`alter table daily_puzzle_authoring add constraint fixture_reject_name_patch
+        check (not (recipe_source ? 'menuNameEn'))`);
+      await expect(migrateDishNames(url, { apply: true, review: reviewed })).rejects.toMatchObject({ code: "23514" });
+      expect(await snapshot()).toEqual(preApply);
+      await pool.query("alter table daily_puzzle_authoring drop constraint fixture_reject_name_patch");
+      expect(await migrateDishNames(url, { apply: true, review: reviewed })).toMatchObject({ state: "applied", ready: true });
+      const migrated = await jobFor(date, pool);
+      expect(migrated).toEqual({
+        ...accepted, ...authored, updated_at: expect.any(Date), recipe_source: accepted.recipe_source, rejected_drafts: [
+          { ...rejected, menuName: "가츠동", menuNameEn: "Katsudon", recipeSource: {
+            ...rejected.recipeSource, aliases: undefined, menuNameEn: "Katsudon",
+          } },
+        ],
+      });
+      const after = await snapshot();
+      expect(await migrateDishNames(url, { apply: true })).toMatchObject({ state: "already_applied", changes: 0 });
+      await migrateDatabase(url);
+      expect(await snapshot()).toEqual(after);
+      expect((await pool.query("select * from daily_puzzle_combination_images order by combo_key")).rows).toEqual(originalImages);
+
+      batch.items.forEach((item) => Object.assign(item, completeBatchItem(item)));
+      await makeDue(date, false, pool);
+      await advance(date, db);
+      await expect(advance(date, db)).resolves.toMatchObject({ status: "draft" });
+      expect(await puzzleRows(date, pool)).toMatchObject([{ menu_name: "양저우 볶음밥", menu_name_en: "Young Chow Fried Rice" }]);
+      expect(provider.batchStarts).toHaveLength(starts);
+      expect(requests).toHaveLength(modelRequests);
+    });
+  });
+
+  it("migrates a held original and both plan revisions, then restores the original assets and publishes", async () => {
+    const date = firstDate;
+    const original = await preparedReviewDate(date);
+    const originalImages = await batchRows(date);
+    const originalCache = (await testDb.pool.query("select * from image_cache order by combo_key")).rows;
+    const originalJob = await jobFor(date);
+    await review(date, { action: "hold" });
+    const version = (await getPuzzleReviewDetail(testDb.db, date, now)).version;
+    await commitMenuSelection(testDb.db, date, 0, catalogMenu(menuB)!, "direct", () => now,
+      (tx, input) => switchStartedPuzzleMenu(tx, { ...input, version }));
+
+    await withNameCutoverFixture(async ({ pool, db }, url) => {
+      await copyNameFixtureRows(pool, "daily_menu_plans");
+      await copyNameFixtureRows(pool, "daily_menu_plan_revisions", (row) => { row.source = oldMenuSource(row.source); });
+      await copyNameFixtureRows(pool, "daily_puzzle_authoring");
+      await copyNameFixtureRows(pool, "daily_puzzle_reviews", ({ backup }) => {
+        delete backup.puzzle.menuName;
+        delete backup.puzzle.menuNameEn;
+        delete backup.job.menuName;
+        delete backup.job.menuNameEn;
+        const authored = withAuthoredEnglishTitle(originalJob);
+        backup.puzzle.internalMenuName = authoredEnglishTitle;
+        backup.puzzle.blueprint = authored.blueprint;
+        backup.puzzle.answerRecipe = authored.recipe.answerRecipe;
+        backup.job.blueprint = authored.blueprint;
+        backup.job.recipe = authored.recipe;
+        backup.job.recipeSource = oldMenuSource({ ...backup.job.recipeSource, menuName: authoredEnglishTitle });
+      });
+      await copyNameFixtureRows(pool, "daily_puzzle_review_events");
+
+      const before = (await pool.query("select version, backup, repair from daily_puzzle_reviews")).rows[0];
+      expect(await migrateDishNames(url, { apply: true })).toMatchObject({ state: "applied", ready: true });
+      const migrated = (await pool.query("select version, backup, repair from daily_puzzle_reviews")).rows[0];
+      expect(migrated).toEqual({
+        ...before, backup: { ...before.backup,
+          puzzle: { ...before.backup.puzzle, menuName: original.menu_name, menuNameEn: original.menu_name_en },
+          job: { ...before.backup.job, menuName: original.menu_name, menuNameEn: original.menu_name_en, recipeSource: originalJob.recipe_source },
+        },
+      });
+      const starts = provider.batchStarts.length;
+      const midnight = new Date("2032-06-10T15:00:00Z");
+      expect(await getTodayPuzzle(db, "restored-name", midnight)).toEqual({ status: "unavailable" });
+      await updatePuzzleReview(db, date, migrated.version, { action: "restore" }, () => midnight);
+      const [restored] = await puzzleRows(date, pool);
+      const authored = withAuthoredEnglishTitle(originalJob);
+      expect(restored).toEqual({ ...original, internal_menu_name: authoredEnglishTitle,
+        blueprint: authored.blueprint, answer_recipe: authored.recipe.answerRecipe, updated_at: expect.any(Date) });
+      expect(await jobFor(date, pool)).toMatchObject({
+        ...authored, menu_name: original.menu_name, menu_name_en: original.menu_name_en,
+        generation_id: originalJob.generation_id, generation_seed: originalJob.generation_seed,
+        image_batch_submit_body: originalJob.image_batch_submit_body, image_batch_submit_key: originalJob.image_batch_submit_key,
+        image_batch_provider_id: originalJob.image_batch_provider_id,
+      });
+      expect((await pool.query("select * from daily_puzzle_combination_images order by combo_key")).rows).toEqual(originalImages);
+      expect((await pool.query("select * from image_cache order by combo_key")).rows).toEqual(originalCache);
+      expect((await getDateMenuPlanning(db, date)).history).toMatchObject([
+        { menuId: menuA, menuName: original.menu_name, menuNameEn: original.menu_name_en },
+        { menuId: menuB, menuName: "BLT 피자", menuNameEn: "BLT Pizza" },
+      ]);
+      expect(await getTodayPuzzle(db, "restored-name", midnight))
+        .toMatchObject({ status: "available", puzzle: { id: original.id, targetImageUrl: original.target_image_url } });
+      expect(provider.batchStarts).toHaveLength(starts);
+    });
+  });
+
   it("waits for a hold still committing at KST midnight before exposing the puzzle", async () => {
     const date = firstDate;
     const midnight = new Date("2032-06-10T15:00:00Z");
@@ -3270,7 +3478,7 @@ describe("daily puzzle blueprint reservation", () => {
   it("lets a protected same-day command recover a missed planned date with its fixed menu", async () => {
     const date = firstDate;
     const midnight = new Date("2032-06-10T15:00:00Z");
-    const source = createLlmMenuSource({ menuName: "가츠동", category: "japanese", aliases: ["Katsudon"] })!;
+    const source = createLlmMenuSource({ menuName: "가츠동", category: "japanese", menuNameEn: "Katsudon" })!;
     const payload = {
       ...blueprintResponsePayload(chineseBlueprint(date)),
       basePromptEn: "A Japanese rice bowl with steamed rice, soft-set egg and dashi.",
@@ -4080,6 +4288,7 @@ describe("daily puzzle blueprint reservation", () => {
     expect(today.puzzle).toMatchObject({ id: draft.id, slots: [], targetImageUrl: imageUrlFor(target) });
     expect(today.puzzle.ingredients).toHaveLength(12);
     assertPrivate(today);
+    expect(await getTodayPuzzle(testDb.db, "owner", midnight, true)).toEqual(today);
     const publicIds = new Map(Object.entries(reserved.recipe.ingredientKeys).map(([id, key]) => [key, id]));
     const choose = (keys: string[]) => keys.map((key) => {
       const id = publicIds.get(key)!;
@@ -4110,7 +4319,22 @@ describe("daily puzzle blueprint reservation", () => {
       assertPrivate(result);
     }
     await expect(getCookStatus(testDb.db, "owner", draft.id, ownerId)).resolves.toEqual(scored[0]);
-    expect(await submit("cache-hit", reverse)).toMatchObject({ imageUrl, attemptNumber: 1 });
+    const replay = await getCookStatus(testDb.db, "owner", draft.id, ownerId, true);
+    expect(replay.slots.map(({ labelEn }) => labelEn).sort()).toEqual(["carrot", "mussel", "zucchini"]);
+    expect(replay).not.toHaveProperty("recipe");
+    assertPrivate(replay);
+    const restored = await getTodayPuzzle(testDb.db, "owner", midnight, true);
+    expect(restored).toMatchObject({ progress: { attemptsUsed: 1, attempts: [replay] } });
+    const completed = await getTodayPuzzle(testDb.db, "solved", midnight, true);
+    expect(completed).toMatchObject({ progress: { recipe: {
+      title: blueprint.dishNameKo, titleEn: "Young Chow Fried Rice",
+      slots: expect.arrayContaining([expect.objectContaining({ optionLabelEn: "whole shrimp" })]),
+      distractors: expect.arrayContaining([expect.objectContaining({ labelEn: "mussel" })]),
+    } } });
+    assertPrivate(completed);
+    const cacheHit = await submitCook(testDb.db, "cache-hit",
+      { puzzleId: draft.id, submissionId: randomUUID(), selections: reverse }, midnight, true);
+    expect(cacheHit).toMatchObject({ imageUrl, attemptNumber: 1, slots: replay.slots });
     expect(await submit("owner", reverse, ownerId)).toEqual(scored[0]);
 
     await expect(submit("cook-failed", choose(["bacon", "corn", "mussel"])))
@@ -4591,12 +4815,12 @@ describe("daily puzzle blueprint reservation", () => {
     expect(requests).toHaveLength(prior + 2);
   });
 
-  it("rechecks aliases against a differently identified legacy job reserved during the model call", async () => {
+  it("rechecks English names against a differently identified legacy job reserved during the model call", async () => {
     const prior = requests.length;
-    const alias = "양저우식 볶음밥";
-    const legacy = { ...authoredSource, id: "different-legacy-source-id", menuName: alias, aliases: [] };
+    const koreanName = "양저우식 볶음밥";
+    const legacy = { ...authoredSource, id: "different-legacy-source-id", menuName: koreanName, menuNameEn: "Young Chow Fried Rice" };
     sourceCatalog[0] = legacy;
-    openaiResponse = completedRecipe({ ...authoredPayload, menuName: alias });
+    openaiResponse = completedRecipe({ ...authoredPayload, menuName: koreanName });
     blueprintResponse = () => completedBlueprint(chineseBlueprint(firstDate));
     await reserveLegacyJob(secondDate);
     let release!: () => void;
@@ -4617,15 +4841,14 @@ describe("daily puzzle blueprint reservation", () => {
   });
 
   it.each([["2024-02-29", "2024-03-31"], ["2024-03-31", "2024-02-29"]])(
-    "filters the clamped month for a published alias on %s before calling the provider for %s",
+    "filters the clamped month for a published English name on %s before calling the provider for %s",
     async (publishedDate, date) => {
       const prior = requests.length;
       await seedDailyPuzzle(testDb.db, publishedDate);
-      const alias = "양저우식 볶음밥".normalize("NFD").replace(" ", "－");
+      const englishName = "Ｙｏｕｎｇ－Ｃｈｏｗ Fried Rice";
       await testDb.pool.query(`
-        update daily_puzzles set answer_recipe = jsonb_set(answer_recipe, '{title}', to_jsonb($2::text))
-        where puzzle_date = $1
-      `, [publishedDate, alias]);
+        update daily_puzzles set menu_name_en = $2 where puzzle_date = $1
+      `, [publishedDate, englishName]);
       await expect(reserveDailyPuzzleBlueprint(testDb.db, { date, previewCategory: "chinese" },
         new Date("2024-01-01T00:00:00Z"), openai))
         .resolves.toEqual({ date, status: "failed", reason: "menu_unavailable" });

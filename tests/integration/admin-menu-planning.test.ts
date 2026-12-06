@@ -13,6 +13,7 @@ import { runDailyPuzzleWorker } from "@/server/authoring/daily-puzzle-worker";
 import {
   catalogMenu, commitMenuSelection, fillMenuPlanningHorizon, getDateMenuPlanning, getMenuCalendar, proposeMenuEdit,
 } from "@/server/authoring/menu-planning";
+import { readMenuReservations } from "@/server/authoring/menu-reservation";
 import { OpenAIRecipeClient } from "@/server/authoring/openai-recipe";
 import { createDatabase } from "@/server/db/client";
 import { LEGACY_DAILY_IMAGE_OUTPUT } from "@/server/generation/image-profile";
@@ -28,7 +29,7 @@ const admin = new Pool({ connectionString: adminUrl });
 const { db, pool } = createDatabase(databaseUrl.toString());
 const date = "2032-03-01";
 const preparation = new Date("2032-02-29T01:00:00Z");
-const selected = catalogMenu("Yangzhou fried rice")!;
+const selected = catalogMenu("Young Chow Fried Rice")!;
 const directUrl = "https://recipes.example/new";
 
 beforeAll(async () => {
@@ -54,10 +55,10 @@ afterAll(async () => {
 
 async function legacyReservation(puzzleDate: string, source: BlueprintRecipeSource) {
   const { rows: [job] } = await pool.query(`
-    insert into daily_puzzle_authoring (puzzle_date, recipe_source, openai_model, generation_model,
+    insert into daily_puzzle_authoring (puzzle_date, recipe_source, menu_name, menu_name_en, openai_model, generation_model,
       generation_seed, generation_output, deadline_at)
-    values ($1, $2, 'legacy-openai', 'legacy-model', 1, $3, now() + interval '1 hour') returning *
-  `, [puzzleDate, source, LEGACY_DAILY_IMAGE_OUTPUT]);
+    values ($1, $2, $4, $5, 'legacy-openai', 'legacy-model', 1, $3, now() + interval '1 hour') returning *
+  `, [puzzleDate, source, LEGACY_DAILY_IMAGE_OUTPUT, source.menuName, source.menuNameEn]);
   return job;
 }
 
@@ -67,7 +68,7 @@ function proposal(request: LlmMenuRequest) {
     menu: {
       menuName: "menuName" in request ? request.menuName : `테스트 요리 ${request.date}`,
       category: "category" in request ? request.category : "western",
-      aliases: [`Fixture dish ${request.date}`],
+      menuNameEn: `Fixture dish ${request.date}`,
     },
   };
 }
@@ -134,13 +135,13 @@ it("uses sparse future counts and breaks ties by recent published cuisine while 
   const previousTitle = "양저우 볶음밥";
   await pool.query(`
     insert into daily_puzzles (puzzle_date, status, target_image_url, public_data,
-      answer_recipe, internal_menu_name, generation_prompt, generation_seed)
-    values ('2032-02-01', 'published', 'fixture', '{}', jsonb_build_object('title', $1::text), $1, 'fixture', 0)
-  `, [previousTitle]);
+      answer_recipe, internal_menu_name, generation_prompt, generation_seed, menu_name, menu_name_en)
+    values ('2032-02-01', 'published', 'fixture', '{}', jsonb_build_object('title', $1::text), $1, 'fixture', 0, $1, $2)
+  `, [previousTitle, selected.menuNameEn]);
   const clock = () => preparation;
   for (const [index, name] of ["기존 한식 1", "기존 한식 2"].entries()) {
     await commitMenuSelection(db, addCalendarDays(date, index + 1), 0,
-      createLlmMenuSource({ menuName: name, category: "korean", aliases: [] })!, "direct", clock);
+      createLlmMenuSource({ menuName: name, category: "korean", menuNameEn: `Existing Korean dish ${index}` })!, "direct", clock);
   }
 
   const missing = addCalendarDays(date, 4);
@@ -149,10 +150,10 @@ it("uses sparse future counts and breaks ties by recent published cuisine while 
     if (requests.some(({ date }) => date === missing)) return new Response(null, { status: 503 });
     return Response.json(completedRecipe({ entries: requests.map((request) => {
       if (request.date === date) {
-        expect(request).toMatchObject({ category: "western", excludedNames: expect.arrayContaining(["Yangzhou fried rice"]) });
+        expect(request).toMatchObject({ category: "western", excludedNames: expect.arrayContaining(["Young Chow Fried Rice"]) });
       }
       if (request.date === duplicate) return {
-        ...proposal(request), menu: { ...proposal(request).menu, aliases: ["Yung Chow fried rice"] },
+        ...proposal(request), menu: { ...proposal(request).menu, menuNameEn: "Young-Chow Fried Rice" },
       };
       return proposal(request);
     }) }));
@@ -168,27 +169,27 @@ it("uses sparse future counts and breaks ties by recent published cuisine while 
     .toEqual([{ title: previousTitle }]);
 });
 
-it("previews a new dish and checks current menu, neighbor aliases, and stale revisions", async () => {
+it("previews a new dish and checks current menu, neighbor names, and stale revisions", async () => {
   const clock = () => preparation;
   const neighbor = addCalendarDays(date, 30);
-  const occupiedSource = catalogMenu("유부 우동")!;
+  const occupiedSource = catalogMenu("키츠네 우동")!;
   await commitMenuSelection(db, date, 0, selected, "direct", clock);
   await commitMenuSelection(db, neighbor, 0, occupiedSource, "direct", clock);
-  const result = (name: string, aliases: string[] = []) => fakeProvider(([request]) => {
-    expect(request.excludedNames).toEqual(expect.arrayContaining(["Yangzhou fried rice", "Kitsune udon"]));
+  const result = (name: string, nameEn: string) => fakeProvider(([request]) => {
+    expect(request.excludedNames).toEqual(expect.arrayContaining(["Young Chow Fried Rice", "Kitsune Udon"]));
     return Response.json(completedRecipe({ entries: [{
-      ...proposal(request), menu: { ...proposal(request).menu, menuName: name, aliases },
+      ...proposal(request), menu: { ...proposal(request).menu, menuName: name, menuNameEn: nameEn },
     }] }));
   });
   const scope = { date, revision: 1 };
-  const { openai, request } = result("물곰탕", ["곰치국"]);
+  const { openai, request } = result("물곰탕", "Snailfish Soup");
   const source = await proposeMenuEdit(db, scope, preparation, openai);
   expect(source).toMatchObject({ menuName: "물곰탕", policy: "llm-menu-v1" });
   expect(catalogMenu(source.menuName)).toBeUndefined();
   await expect(proposeMenuEdit(db, { ...scope, revision: 0 }, preparation, openai)).rejects.toThrow("revision_conflict");
   expect(request).toHaveBeenCalledTimes(1);
-  for (const alias of ["양주 볶음밥", "Kitsune udon"]) {
-    await expect(proposeMenuEdit(db, scope, preparation, result("Fixture alternative", [alias]).openai))
+  for (const [menuName, menuNameEn] of [["양저우-볶음밥", "Rice Dish"], ["다른 테스트 요리", "Kitsune Udon"]]) {
+    await expect(proposeMenuEdit(db, scope, preparation, result(menuName, menuNameEn).openai))
       .rejects.toThrow("duplicate_menu");
   }
   await expect(commitMenuSelection(db, date, 1, occupiedSource, "recommended", clock)).rejects.toThrow("duplicate_menu");
@@ -198,22 +199,22 @@ it("previews a new dish and checks current menu, neighbor aliases, and stale rev
   expect((await pool.query("select 1 from daily_puzzle_authoring")).rowCount).toBe(0);
 });
 
-it("keeps valid sibling proposals and rejects bad classification and aliases across the same batch", async () => {
-  const duplicate = "공통 이름";
+it("keeps valid sibling proposals and rejects bad classification and English names across the same batch", async () => {
+  const duplicate = "Common Dish";
   let mixedDates: string[] = [];
   const { openai } = fakeProvider((requests) => {
     if (!requests.some((entry) => "category" in entry && entry.category === "korean")) {
       return Response.json(completedRecipe({ entries: requests.map(proposal) }));
     }
     const [first, next, invalid, generic, ...others] = requests.map(proposal);
-    const missingAlias = others.find(({ menu }) => menu.category === "chinese")!;
-    mixedDates = [first.date, next.date, invalid.date, generic.date, missingAlias.date];
+    const invalidEnglish = others.find(({ menu }) => menu.category === "chinese")!;
+    mixedDates = [first.date, next.date, invalid.date, generic.date, invalidEnglish.date];
     return Response.json(completedRecipe({ entries: [
-      { ...first, menu: { ...first.menu, aliases: [duplicate] } },
-      { ...next, menu: { ...next.menu, aliases: ["공통-이름", ...next.menu.aliases] } },
+      { ...first, menu: { ...first.menu, menuNameEn: duplicate } },
+      { ...next, menu: { ...next.menu, menuNameEn: "ＣＯＭＭＯＮ－ＤＩＳＨ" } },
       { ...invalid, menu: { ...invalid.menu, category: "fabricated" } },
       { ...generic, menu: { ...generic.menu, menuName: "시식" } },
-      ...others.map((entry) => entry === missingAlias ? { ...entry, menu: { ...entry.menu, aliases: ["한글 별칭"] } } : entry),
+      ...others.map((entry) => entry === invalidEnglish ? { ...entry, menu: { ...entry.menu, menuNameEn: "영문명 누락" } } : entry),
     ] }));
   });
   expect(await fillMenuPlanningHorizon(db, preparation, { openai })).toBe(26);
@@ -223,9 +224,9 @@ it("keeps valid sibling proposals and rejects bad classification and aliases acr
   }
 });
 
-it("leaves locks free during proposal and preserves the date and alias winners committed while waiting", async () => {
+it("leaves locks free during proposal and preserves the date and English-name winners committed while waiting", async () => {
   const clock = () => preparation;
-  const aliasDate = addCalendarDays(date, 1);
+  const duplicateDate = addCalendarDays(date, 1);
   const neighbor = addCalendarDays(date, 30);
   let release!: () => void;
   const wait = new Promise<void>((resolve) => { release = resolve; });
@@ -238,23 +239,23 @@ it("leaves locks free during proposal and preserves the date and alias winners c
   try {
     await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(4));
     await commitMenuSelection(writer.db, date, 0, selected, "direct", clock);
-    const aliasWinner = createLlmMenuSource({
-      menuName: "별칭 충돌 대조군", category: "other", aliases: [`Fixture dish ${aliasDate}`],
+    const duplicateWinner = createLlmMenuSource({
+      menuName: "영문명 충돌 대조군", category: "other", menuNameEn: `Fixture dish ${duplicateDate}`,
     })!;
-    await commitMenuSelection(writer.db, neighbor, 0, aliasWinner, "direct", clock);
+    await commitMenuSelection(writer.db, neighbor, 0, duplicateWinner, "direct", clock);
   } finally {
     release();
     await writer.pool.end();
   }
   expect(await fill).toBe(28);
   expect((await getDateMenuPlanning(db, date)).history).toMatchObject([{ source: selected, selectedBy: "direct" }]);
-  expect((await getDateMenuPlanning(db, aliasDate)).summary.failure).toBe("menu_unavailable");
+  expect((await getDateMenuPlanning(db, duplicateDate)).summary.failure).toBe("menu_unavailable");
   expect((await getDateMenuPlanning(db, neighbor)).history).toHaveLength(1);
 });
 
 it("keeps a stored URL-based direct selection and independent recipe evidence intact", async () => {
   const source: BlueprintRecipeSource = {
-    id: "legacy-harvest-rice", menuName: "Harvest rice", aliases: ["Autumn rice"], category: "western",
+    id: "legacy-harvest-rice", menuName: "가을 수확 라이스", menuNameEn: "Harvest Rice", category: "western",
     sourceUrl: directUrl, slots: [], baseDetailsEn: ["rice"],
     recipeEvidence: { title: "Harvest rice", base: "1 cup white rice", ingredients: [
       "1 cup white rice", "1 carrot", "1 cup broccoli", "1 chicken breast",
@@ -272,12 +273,44 @@ it("serializes conflicting selections and rejects edits on the selected KST date
   const clock = () => preparation;
   const attempts = await Promise.allSettled([
     commitMenuSelection(db, date, 0, selected, "direct", clock),
-    commitMenuSelection(db, addCalendarDays(date, 1), 0, catalogMenu("양주 볶음밥")!, "direct", clock),
+    commitMenuSelection(db, addCalendarDays(date, 1), 0, createLlmMenuSource({ menuName: "양주 볶음밥", menuNameEn: "Young-Chow Fried Rice", category: "chinese" })!, "direct", clock),
   ]);
   expect(attempts.filter(({ status }) => status === "fulfilled")).toHaveLength(1);
   expect(attempts.find(({ status }) => status === "rejected")).toMatchObject({ reason: { code: "duplicate_menu" } });
   await expect(commitMenuSelection(db, date, 0, selected, "direct", () => new Date("2032-02-29T15:00:00Z")))
     .rejects.toThrow("date_started");
+});
+
+it("includes the planning-only 30-day edge and excludes the following day", async () => {
+  const clock = () => new Date("2031-01-01T00:00:00Z");
+  const candidate = createLlmMenuSource({ menuName: "영문명 경계 요리", menuNameEn: "Young Chow-Fried Rice", category: "chinese" })!;
+  await commitMenuSelection(db, "2031-01-30", 0, selected, "direct", clock);
+  await expect(commitMenuSelection(db, "2031-03-01", 0, candidate, "direct", clock)).rejects.toThrow("duplicate_menu");
+  await expect(commitMenuSelection(db, "2031-03-02", 0, candidate, "direct", clock)).resolves.toMatchObject({
+    menuName: candidate.menuName, menuNameEn: candidate.menuNameEn,
+  });
+});
+
+it("keeps committed reservations while ignoring a transient recovery menu during authoring", async () => {
+  const neighbor = addCalendarDays(date, 1);
+  await legacyReservation(neighbor, selected);
+  const transient = catalogMenu("BLT 피자")!;
+  await pool.query(`
+    insert into daily_puzzle_authoring (puzzle_date, openai_model, generation_model, generation_seed,
+      generation_output, deadline_at, blueprint_recovery, menu_name, menu_name_en)
+    select $2, openai_model, generation_model, generation_seed, generation_output, deadline_at, $3, $4, $5
+    from daily_puzzle_authoring where puzzle_date = $1
+  `, [neighbor, addCalendarDays(date, 2), { current: { menuId: transient.id, phase: "initial" } },
+    transient.menuName, transient.menuNameEn]);
+  await pool.query(`
+    update daily_puzzle_authoring set blueprint_recovery = $2 where puzzle_date = $1
+  `, [neighbor, { current: { menuId: "uncommitted-recovery-id", phase: "correction" } }]);
+  const request = { puzzleDate: date, rejectedDrafts: [] };
+  const authoring = await readMenuReservations(db, request);
+  const planning = await readMenuReservations(db, request, true);
+  expect(authoring.isUsed({ ...selected, id: "other-id", menuName: "다른 볶음밥" })).toBe(true);
+  expect(authoring.isUsed(transient)).toBe(false);
+  expect(planning.isUsed(transient)).toBe(true);
 });
 
 it("rolls back the menu revision if an after-authoring switch fails in the same transaction", async () => {

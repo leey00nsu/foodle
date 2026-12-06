@@ -13,7 +13,7 @@ import type { PlayIntent } from "./play-context";
 import type { PlayDraftStorage, PreviousCook } from "./play-drafts";
 import {
   applyCookError, applyCookResponse, chooseIngredients, dismissAttemptResult, isCookResult,
-  retryMissingSubmission, retryStatus, startCook, STATUS_ERROR, withLockedSelections, type PlaySession,
+  retryMissingSubmission, retryStatus, startCook, withLockedSelections, type PlaySession,
 } from "./play-state";
 import type { PlayStore } from "./play-store";
 
@@ -21,7 +21,7 @@ type ActiveToday = { key: TodayKey; snapshot: AvailableToday };
 type PendingRequest = NonNullable<PlaySession["request"]>;
 type PuzzleIdentity = Pick<DailyPuzzle, "id" | "date" | "targetImageUrl">;
 
-const uncertain = (session: PlaySession) => applyCookError(session, { kind: "uncertain", message: STATUS_ERROR });
+const uncertain = (session: PlaySession) => applyCookError(session, { kind: "uncertain", messageKey: "uncertain" });
 
 function sameSource(a: PlaySource | undefined, b: PlaySource) {
   return a?.date === b.date && a.puzzleId === b.puzzleId && a.session === b.session;
@@ -272,16 +272,13 @@ export function createPlayRuntime({
           }
           if (code === "IMAGE_GENERATION_FAILED") {
             const retryWithSelections = Boolean(state.recovery?.selections?.length);
-            const summary = "준비된 요리 이미지가 없어요. 남은 시도 횟수는 그대로예요.";
             return applyCookError(state, {
               kind: "image-unavailable", retryWithSelections,
-              message: retryWithSelections ? summary : summary + " 재료를 다시 골라 주세요.",
+              messageKey: retryWithSelections ? "imageUnavailable" : "imageUnavailableReselect",
             });
           }
           if (code === "INVALID_REQUEST" || code === "SUBMISSION_NOT_FOUND") {
-            return applyCookError(state, { kind: "request", message: code === "INVALID_REQUEST"
-              ? "재료 선택을 처리하지 못했어요. 선택을 확인해 주세요."
-              : "이전 제출을 찾지 못했어요. 다시 요리할 수 있어요." });
+            return applyCookError(state, { kind: "request", messageKey: code === "INVALID_REQUEST" ? "invalidSelections" : "submissionMissing" });
           }
           return uncertain(state);
         });

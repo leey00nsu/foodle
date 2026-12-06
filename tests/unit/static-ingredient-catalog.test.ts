@@ -63,5 +63,5 @@ it("has at least 32 independent grounded menu identities with three catalog clue
   expect(tteokbokki.slots.map(({ answer }) => answer.ingredientKey))
     .toEqual(["rice_cake_stick", "fish_cake", "green_onion"]);
   expect(tteokbokki.fixedFoodTagsEn?.join(" ")).toMatch(/hard-boiled egg/);
-  expect(sourceNames(tteokbokki).map(normalizedMenuName)).toContain("국물떡볶이");
+  expect(sourceNames(tteokbokki)).toEqual(["떡볶이", "Tteokbokki"]);
 });

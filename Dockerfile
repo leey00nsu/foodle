@@ -20,9 +20,10 @@ RUN corepack pnpm install --prod --frozen-lockfile
 
 FROM dependencies AS migrate
 COPY tsconfig.json ./
-COPY scripts/migrate.ts scripts/load-env.ts ./scripts/
-COPY src/server/db ./src/server/db
+COPY scripts/migrate.ts scripts/migrate-dish-names.ts scripts/dish-name-backfill.ts scripts/load-env.ts ./scripts/
+COPY src/server ./src/server
 COPY src/entities/puzzle/model ./src/entities/puzzle/model
+COPY src/shared/lib ./src/shared/lib
 COPY drizzle ./drizzle
 
 USER node

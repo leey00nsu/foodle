@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 
+import { PUZZLE_DISPLAY_NAMES_HEADER } from "@/entities/puzzle/model/contracts";
+
 import type { FoodleDatabase } from "@/server/db/client";
 import { hashSessionToken, readSessionToken } from "@/server/session";
 import { hasSupportedCalendarYear } from "@/shared/lib/calendar-date";
@@ -17,7 +19,8 @@ export async function handleGetArchiveDetail(request: Request, database: FoodleD
   }
   try {
     const token = readSessionToken(request);
-    const detail = await getArchiveDetail(database, date, token ? hashSessionToken(token) : undefined, now);
+    const detail = await getArchiveDetail(database, date, token ? hashSessionToken(token) : undefined, now,
+      request.headers.get(PUZZLE_DISPLAY_NAMES_HEADER) === "1");
     if (!detail) return reply({ error: { code: "PUZZLE_UNAVAILABLE" } }, 404);
     return reply(detail);
   } catch {

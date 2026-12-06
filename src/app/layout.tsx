@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import { getLocale } from "next-intl/server";
 import type { ReactNode } from "react";
 
+import { LocaleNavigationProvider } from "@/shared/i18n/locale-navigation";
 import { FOODLE_PUBLIC_ORIGIN } from "@/shared/lib/site-origin";
 import { PlayCoordinator } from "@/_app/play/play-coordinator";
 import { FoodleQueryProvider } from "@/_app/query/query-provider";
@@ -18,12 +20,15 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
+  const locale = await getLocale();
   return (
-    <html lang="ko">
+    <html lang={locale}>
       <body>
         <FoodleQueryProvider>
-          <PlayCoordinator>{children}</PlayCoordinator>
+          <LocaleNavigationProvider>
+            <PlayCoordinator>{children}</PlayCoordinator>
+          </LocaleNavigationProvider>
         </FoodleQueryProvider>
       </body>
     </html>

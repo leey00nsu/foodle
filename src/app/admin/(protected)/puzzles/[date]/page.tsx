@@ -74,6 +74,7 @@ export default async function DatePlanningPage({ params, searchParams }: {
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <h1 className="min-w-0 font-brand text-xl/[1.2] font-extrabold wrap-anywhere sm:text-2xl/[1.2]">
               {summary.menuName ?? "메뉴 미편성"}
+              {summary.menuNameEn && <span lang="en" className="block text-base">{summary.menuNameEn}</span>}
             </h1>
             <span className={cn(
               "rounded-full bg-(--lm-color-action-secondary) px-2.5 py-1 text-xs font-bold",
@@ -116,7 +117,7 @@ export default async function DatePlanningPage({ params, searchParams }: {
             <ol className="mt-2 divide-y divide-(--foodle-line)">
               {history.map((item) => (
                 <li key={item.revision} className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-3 text-sm wrap-anywhere">
-                  <span>{item.menuName} · {selectionLabels[item.selectedBy]}</span>
+                  <span>{item.menuName} · <span lang="en">{item.menuNameEn}</span> · {selectionLabels[item.selectedBy]}</span>
                   <time className="text-muted-foreground" dateTime={item.selectedAt.toISOString()}>
                     {koreanKstTimestamp.format(item.selectedAt)} KST
                   </time>

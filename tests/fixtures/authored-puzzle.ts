@@ -21,7 +21,7 @@ export const authoredPayload = {
 export const authoredSource: GroundedRecipeSource = {
   id: "grounded-bibimbap-source",
   menuName: authoredPayload.menuName,
-  aliases: ["돌솥 비빔밥"],
+  menuNameEn: "Beef Bibimbap",
   sourceUrl: "https://recipes.example.test/bibimbap",
   slots: authoredPayload.slots.map(({ label, options, answerIndex }) => ({
     label,

@@ -4,6 +4,7 @@ import type { DailyLeaderboard } from "./leaderboard";
 type ArchivedDish = {
   date: string;
   title: string;
+  titleEn?: string;
   imageUrl: string;
 };
 
@@ -15,6 +16,7 @@ export type CookbookDish = ArchivedDish & {
 export type CookbookSnapshot = {
   date: string;
   currentPuzzleId: string | null;
+  currentDishName?: { puzzleId: string; title: string; titleEn: string };
   dishes: CookbookDish[];
 };
 
@@ -23,6 +25,7 @@ type ArchiveLeaderboard = Pick<DailyLeaderboard, "registeredCount" | "entries" |
 type RevealedArchiveDetail = ArchivedDish & {
   locked?: never;
   ingredientLabels: string[];
+  ingredientLabelsEn?: (string | null)[];
   ingredientIconUrls?: string[];
   leaderboard: ArchiveLeaderboard;
 };

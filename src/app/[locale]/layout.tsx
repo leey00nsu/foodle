@@ -1,0 +1,17 @@
+import { hasLocale, NextIntlClientProvider } from "next-intl";
+import { setRequestLocale } from "next-intl/server";
+import { notFound } from "next/navigation";
+import type { ReactNode } from "react";
+
+import { routing } from "@/shared/i18n/routing";
+
+export default async function PublicLayout({ children, params }: {
+  children: ReactNode;
+  params: Promise<{ locale: string }>;
+}) {
+  const { locale } = await params;
+  if (!hasLocale(routing.locales, locale)) notFound();
+  setRequestLocale(locale);
+
+  return <NextIntlClientProvider>{children}</NextIntlClientProvider>;
+}

@@ -12,6 +12,7 @@ export type CompletedRecord = {
   attempts: number;
   stars: number;
   title: string;
+  titleEn?: string;
   imageUrl: string;
   menu?: CatalogMenu;
 };
@@ -33,7 +34,7 @@ function isImageUrl(value: unknown): value is string {
 
 export function parseCompletedRecord(value: unknown): CompletedRecord | undefined {
   if (!value || typeof value !== "object") return;
-  const { puzzleId, date, success, attempts, stars, title, imageUrl, menu } = value as Partial<CompletedRecord>;
+  const { puzzleId, date, success, attempts, stars, title, titleEn, imageUrl, menu } = value as Partial<CompletedRecord>;
   if (typeof puzzleId !== "string" || !recordId.test(puzzleId) || typeof date !== "string"
     || !Number.isFinite(parseCalendarDate(date)) || typeof success !== "boolean"
     || typeof attempts !== "number" || (!Number.isInteger(attempts) || attempts < 1 || attempts > MAX_ATTEMPTS)
@@ -44,6 +45,7 @@ export function parseCompletedRecord(value: unknown): CompletedRecord | undefine
     && isCookbookCategory(menu.category);
   return {
     puzzleId, date, success, attempts, stars, title: title.trim(), imageUrl,
+    ...(typeof titleEn === "string" && titleEn.trim() && { titleEn: titleEn.trim() }),
     ...(validMenu ? { menu: { id: menu.id, category: menu.category } } : {}),
   };
 }
@@ -57,6 +59,7 @@ export function completedPuzzleRecord(puzzle: Pick<DailyPuzzle, "id" | "date" | 
     attempts: progress.attemptsUsed,
     stars: progress.stars,
     title: progress.recipe?.title,
+    titleEn: progress.recipe?.titleEn,
     imageUrl: puzzle.targetImageUrl,
     menu: progress.catalogMenu,
   });

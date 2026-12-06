@@ -54,7 +54,7 @@ import {
   buildBlueprintRecipe,
   DAILY_PUZZLE_BLUEPRINT_VERSION,
   diagnoseDailyPuzzleBlueprint,
-  validateDailyPuzzleBlueprint,
+  validateSavedDailyPuzzleBlueprint,
 } from "./daily-puzzle-blueprint";
 import { loadIngredientCatalog } from "./ingredient-catalog";
 import {
@@ -99,7 +99,7 @@ const clearLease = { leaseToken: null, leaseUntil: null };
 
 type JobUpdate = Partial<Pick<DailyPuzzleAuthoring,
   "recipe" | "startBody" | "providerRequestId" | "failure" | "status" | "nextCheckAt"
-  | "targetImageUrl" | "ingredientIconJobs" | "combinationPrompts" | "blueprintRecovery"
+  | "menuName" | "menuNameEn" | "targetImageUrl" | "ingredientIconJobs" | "combinationPrompts" | "blueprintRecovery"
 >>;
 type CompletedBatch = NonNullable<ReturnType<typeof sealedCombinationImages>>;
 type StageResult = { update: JobUpdate; blueprintFailure?: BlueprintRecoveryFailure } |
@@ -345,10 +345,12 @@ async function claimStage(
 
     let blueprintRecovery = job.blueprintRecovery;
     let blueprintCandidates = available;
+    let menu = recipeSource;
     if (job.imageMode === PRECOMPUTED_IMAGE_MODE && available?.length) {
       const selected = available.find(({ id }) => id === blueprintRecovery?.current?.menuId);
       const source = selected ?? available[job.generationSeed % available.length];
       blueprintCandidates = [source];
+      menu = source;
       if (!selected) {
         blueprintRecovery = {
           current: { menuId: source.id, phase: "initial" },
@@ -365,14 +367,16 @@ async function claimStage(
       Object.keys(job.combinationPrompts ?? {}).length < INGREDIENT_COMBINATION_COUNT;
     const needsLongRequest = mayGenerateStaticPrompts || needsBlueprint;
     const leaseToken = randomUUID();
+    const names = menu ? { menuName: menu.menuName, menuNameEn: menu.menuNameEn } : {};
     await tx.update(jobs).set({
+      ...names,
       ...(needsSource ? { recipeSource } : {}),
       ...(blueprintRecovery !== job.blueprintRecovery ? { blueprintRecovery } : {}),
       leaseToken,
       leaseUntil: sql`least(${jobs.deadlineAt}, ${dbAfter(needsLongRequest ? staticCombinationLeaseMs : leaseMs)})`,
     }).where(jobFilter(date));
     return {
-      lease: { ...job, recipeSource: recipeSource ?? null, blueprintRecovery, leaseToken },
+      lease: { ...job, ...names, recipeSource: recipeSource ?? null, blueprintRecovery, leaseToken },
       blueprintCandidates,
       timeoutMs: Math.min(needsLongRequest ? staticCombinationRequestTimeoutMs : requestTimeoutMs,
         Math.ceil(remainingMs)),
@@ -415,7 +419,9 @@ export function sealedBlueprint(job: DailyPuzzleAuthoring): DailyPuzzleBlueprint
       !job.recipe?.publicData.ingredientPool || !isBlueprintMenu(job.recipeSource)) {
     return undefined;
   }
-  const blueprint = validateDailyPuzzleBlueprint(job.blueprint, job.puzzleDate, [job.recipeSource]);
+  const blueprint = validateSavedDailyPuzzleBlueprint(
+    job.blueprint, job.puzzleDate, job.recipeSource, job.recipe.answerRecipe.title,
+  );
   if (!blueprint) return undefined;
   const recipe = buildBlueprintRecipe(blueprint, job.recipe.publicData);
   if (!recipe || !isDeepStrictEqual(recipe.publicData, job.recipe.publicData) ||
@@ -575,10 +581,12 @@ async function saveStage(database: FoodleDatabase, lease: Lease, result: StageRe
       return summarize(updated);
     }
   } else {
-    const { recipe } = lease;
+    const { recipe, menuName, menuNameEn } = lease;
     const { batch } = result;
     const startBody = batch?.answer.startBody ?? lease.startBody;
-    if (!recipe || !startBody) throw new Error("Missing stored authoring recipe or photo request.");
+    if (!recipe || !startBody || !menuName || !menuNameEn) {
+      throw new Error("Missing stored authoring recipe, menu names or photo request.");
+    }
     // The saved request pins the model used to generate the photo, independent of the pixel model.
     const usesSealedPrompt = lease.blueprintVersion !== null || lease.combinationPromptVersion === COMBINATION_PROMPT_VERSION;
     const photo = usesSealedPrompt || recipe.basePromptEn != null
@@ -608,6 +616,7 @@ async function saveStage(database: FoodleDatabase, lease: Lease, result: StageRe
         puzzleDate: lease.puzzleDate,
         targetImageUrl: result.imageUrl,
         internalMenuName: recipe.answerRecipe.title,
+        menuName, menuNameEn,
         generationModel: lease.generationModel,
         generationModelId: photo?.model ?? null,
         generationSeed: lease.generationSeed,
@@ -712,7 +721,7 @@ async function saveBlueprintReservation(
   sources: readonly DailyBlueprintSource[],
 ): Promise<BlueprintReservation> {
   const updated = await database.transaction(async (tx) => {
-    // Use the same lock order as the legacy reservation and rejection paths.
+    await lockMenuPlanningDate(tx, lease.puzzleDate);
     const [job] = await tx.select().from(jobs).where(activeLease(lease)).for("update");
     if (!job) return undefined;
     await lockMenuReservations(tx);
@@ -731,9 +740,10 @@ async function saveBlueprintReservation(
       ...(recovery ? { blueprintRecovery: { ...recovery, current: null } } : {}),
       ...(puzzle ? { status: "occupied", puzzleId: puzzle.id }
         : recipeSource ? { blueprint, recipe, recipeSource,
+          menuName: recipeSource.menuName, menuNameEn: recipeSource.menuNameEn,
           ...(lease.imageMode === PRECOMPUTED_IMAGE_MODE ? { blueprintSavedAt: dbAfter(0) } : {}) }
-        : available.length ? { nextCheckAt: dbAfter(0) }
-        : { status: "failed", failure: "menu_unavailable" }),
+        : { menuName: null, menuNameEn: null, ...(available.length ? { nextCheckAt: dbAfter(0) }
+          : { status: "failed", failure: "menu_unavailable" }) }),
     }).where(activeLease(lease)).returning();
     if (!row) return undefined;
     return puzzle ? summarizePuzzle(puzzle, false) : savedBlueprintReservation(row);
@@ -800,6 +810,7 @@ async function runBlueprintReservation(
       update: {
         ...(fixedMenuFailed ? { status: "failed" as const, failure: "openai_invalid" as const } : update),
         blueprintRecovery: { ...blueprintRecovery, lastFailure: blueprintFailure },
+        ...(blueprintRecovery.current ? {} : { menuName: null, menuNameEn: null }),
       },
       blueprintFailure,
     });
@@ -884,6 +895,7 @@ export async function rejectPuzzleAuthoring(
       puzzleId: null,
       recipe: null,
       recipeSource: null,
+      menuName: null, menuNameEn: null,
       blueprint: null,
       combinationPrompts: null,
       startBody: null,
@@ -907,6 +919,7 @@ export async function rejectPuzzleAuthoring(
       nextCheckAt: dbAfter(0),
       rejectedDrafts: [...job.rejectedDrafts, {
         puzzleId: draft.id,
+        menuName: draft.menuName, menuNameEn: draft.menuNameEn,
         targetImageUrl: draft.targetImageUrl,
         providerRequestId: job.providerRequestId,
         generationId: job.generationId,

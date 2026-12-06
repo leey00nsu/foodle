@@ -33,7 +33,8 @@ function inPlanningWindow(column: AnyPgColumn, date: string) {
     and ${date}::date + ${MENU_RESERVATION_WINDOW_DAYS}::integer`;
 }
 
-type MenuSource = Pick<GroundedRecipeSource, "id" | "menuName" | "aliases">;
+type MenuSource = Pick<GroundedRecipeSource, "id" | "menuName" | "menuNameEn">;
+type ReservedMenu = { id: string | null; sourceId?: string | null; menuName: string | null; menuNameEn: string | null };
 
 export async function readMenuReservations(
   tx: FoodleDatabase, job: Pick<DailyPuzzleAuthoring, "puzzleDate" | "rejectedDrafts">,
@@ -43,29 +44,30 @@ export async function readMenuReservations(
   const window = (column: AnyPgColumn) => sql`${column} <> ${date}::date and
     (${inReservationWindow(column, date)}
       or (${planning} and ${inPlanningWindow(column, date)}))`;
-  // Read committed puzzles and active reservations in the same statement snapshot.
-  const { rows } = await tx.execute<{
-    menuName: string | null;
-    answerTitle: string | null;
-    source: MenuSource | null;
-  }>(sql`
-    select ${dailyPuzzles.internalMenuName} as "menuName",
-           ${dailyPuzzles.answerRecipe}->>'title' as "answerTitle", ${jobs.recipeSource} as source
+  // Read puzzles, active reservations, held originals and current plans in one snapshot.
+  const { rows } = await tx.execute<ReservedMenu>(sql`
+    select ${dailyPuzzles.internalMenuName} as id, ${jobs.recipeSource}->>'id' as "sourceId",
+           ${dailyPuzzles.menuName} as "menuName", ${dailyPuzzles.menuNameEn} as "menuNameEn"
     from ${dailyPuzzles}
     left join ${jobs} on ${jobs.puzzleDate} = ${dailyPuzzles.puzzleDate}
       and ${jobs.puzzleId} = ${dailyPuzzles.id} and ${jobs.status} in ('draft', 'published')
     where ${window(dailyPuzzles.puzzleDate)}
     union all
     select case when ${planning} then ${jobs.blueprintRecovery}->'current'->>'menuId' end,
-           ${jobs.recipe}->'answerRecipe'->>'title', ${jobs.recipeSource}
+           ${jobs.recipeSource}->>'id',
+           coalesce(${jobs.recipeSource}->>'menuName', ${jobs.menuName}),
+           coalesce(${jobs.recipeSource}->>'menuNameEn', ${jobs.menuNameEn})
     from ${jobs}
     where ${window(jobs.puzzleDate)} and ${jobs.status} in ('pending', 'failed')
+      and (${planning} or jsonb_typeof(${jobs.recipeSource}) = 'object' or jsonb_typeof(${jobs.recipe}) = 'object'
+        or ${jobs.blueprintRecovery}->'current'->>'menuId' is null)
     union all
-    select ${reviews.backup}->'puzzle'->>'internalMenuName', null, ${reviews.backup}->'job'->'recipeSource'
+    select ${reviews.backup}->'puzzle'->>'internalMenuName', ${reviews.backup}->'job'->'recipeSource'->>'id',
+           ${reviews.backup}->'puzzle'->>'menuName', ${reviews.backup}->'puzzle'->>'menuNameEn'
     from ${reviews}
     where ${window(reviews.puzzleDate)} and ${reviews.backup} is not null
     union all
-    select ${revisions.menuId}, ${revisions.menuName}, ${revisions.source}
+    select ${revisions.menuId}, ${revisions.source}->>'id', ${revisions.menuName}, ${revisions.menuNameEn}
     from ${plans} join ${revisions} on ${plans.puzzleDate} = ${revisions.puzzleDate}
       and ${plans.revision} = ${revisions.revision}
     where ${plans.puzzleDate} <> ${date}::date and
@@ -75,34 +77,22 @@ export async function readMenuReservations(
 
   const usedIds = new Set<string>();
   const usedNames = new Map<string, string>();
-  const addName = (name: string | null) => {
-    if (name) usedNames.set(normalizedMenuName(name), name);
-  };
-  const addReservation = (source: MenuSource | null | undefined, title: string | null) => {
-    addName(title);
-    if (source) {
-      usedIds.add(source.id);
-      sourceNames(source).forEach(addName);
+  const addReservation = ({ id, sourceId, menuName, menuNameEn }: ReservedMenu) => {
+    if (id) usedIds.add(id);
+    if (sourceId) usedIds.add(sourceId);
+    for (const name of [menuName, menuNameEn]) {
+      if (name) usedNames.set(normalizedMenuName(name), name);
     }
   };
-
-  for (const row of rows) {
-    addName(row.menuName);
-    if (row.menuName) usedIds.add(row.menuName);
-    addReservation(row.source, row.answerTitle);
-  }
+  rows.forEach(addReservation);
   for (const rejection of job.rejectedDrafts) {
-    addReservation(rejection.recipeSource, rejection.recipe.answerRecipe.title);
+    addReservation({ ...rejection, id: rejection.recipeSource?.id ?? rejection.blueprint?.sourceId ?? null });
   }
 
-  const isUsed = (source: MenuSource) => usedIds.has(source.id) ||
-    sourceNames(source).some((name) => usedNames.has(normalizedMenuName(name)));
-  if (planning) {
-    for (const source of blueprintRecipeSources) {
-      if (isUsed(source)) addReservation(source, null);
-    }
-  }
-  return { isUsed, names: [...usedNames.values()] };
+  const isNameUsed = (name: string) => usedNames.has(normalizedMenuName(name));
+  const isUsed = (source: MenuSource) => usedIds.has(source.id) || sourceNames(source).some(isNameUsed);
+  if (planning) blueprintRecipeSources.filter(isUsed).forEach(addReservation);
+  return { isUsed, isNameUsed, names: [...usedNames.values()] };
 }
 
 async function findAvailableRecipeSources<T extends MenuSource>(

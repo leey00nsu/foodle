@@ -2,6 +2,7 @@ import { queryOptions, type QueryClient } from "@tanstack/react-query";
 
 import { JsonHttpError, requestJson } from "@/shared/api/request-json";
 
+import { PUZZLE_DISPLAY_NAMES_HEADER } from "../model/contracts";
 import type { ArchiveDetail } from "../model/archive";
 
 const ARCHIVE_REQUEST_TIMEOUT_MS = 8_000;
@@ -16,7 +17,7 @@ export function archiveDetailQuery(date: string, revision: string) {
     queryFn: async ({ signal }): Promise<ArchiveDetail | null> => {
       try {
         const { data } = await requestJson<ArchiveDetail>(`/api/puzzles/archive/${date}`, {
-          signal, timeoutMs: ARCHIVE_REQUEST_TIMEOUT_MS,
+          headers: { [PUZZLE_DISPLAY_NAMES_HEADER]: "1" }, signal, timeoutMs: ARCHIVE_REQUEST_TIMEOUT_MS,
         });
         if (data?.date !== date || !Array.isArray(data.leaderboard?.entries) ||
             (data.locked !== true && !Array.isArray(data.ingredientLabels))) {

@@ -157,6 +157,8 @@ export async function seedDailyPuzzle(database: FoodleDatabase, puzzleDate: stri
         publicData: fixturePublicData,
         answerRecipe: fixtureRecipe,
         internalMenuName: "fixture-beef-bibimbap",
+        menuName: fixtureRecipe.title,
+        menuNameEn: "Beef Bibimbap",
         generationPrompt,
         generationModel: process.env.LEESFIELD_MODEL?.trim() || DEFAULT_LEESFIELD_MODEL,
         generationOutput: fixtureGenerationOutput,

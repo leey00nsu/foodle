@@ -10,8 +10,6 @@ import { cookFeedbackKey, cookMutationKey, cookStatusKey, todayQuery, type CookC
 import type { CookFailure } from "./play-state";
 import type { PlayStore } from "./play-store";
 
-export const LOAD_ERROR = "오늘의 문제를 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.";
-
 export const TodayContext = createContext<{ key: TodayKey; reloadToday: () => void } | null>(null);
 export const PlayStoreContext = createContext<PlayStore | null>(null);
 

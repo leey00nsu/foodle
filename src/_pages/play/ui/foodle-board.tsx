@@ -6,32 +6,35 @@ import {
 } from "reicon-react";
 import { cva } from "class-variance-authority";
 import Image from "next/image";
-import { useRouter } from "next/navigation";
 import { MotionConfig, motion } from "motion/react";
-import { FOODLE_PLAY_PATH, FOODLE_RESULT_PATH } from "@/shared/lib/foodle-routes";
+import { useLocale, useTranslations } from "next-intl";
+import { displayName } from "@/shared/i18n/display-name";
+import { Link, useRouter } from "@/shared/i18n/navigation";
+import { FOODLE_HOME_PATH, FOODLE_PLAY_PATH, FOODLE_RESULT_PATH } from "@/shared/lib/foodle-routes";
 import { useReducedMotionPreference } from "@/shared/lib/use-reduced-motion-preference";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import type { CookResult, DailyPuzzle, PuzzleProgress } from "@/entities/puzzle/model/contracts";
 import { LEGACY_FIVE_SLOT_COUNT, LEGACY_THREE_SLOT_COUNT } from "@/entities/puzzle/model/game-rules";
 import { slotIcon } from "@/entities/puzzle/ui/recipe-slot-icon";
-import { HomeLogo, PageControls } from "@/widgets/foodle-navigation/ui/foodle-navigation";
+import { HeaderBrand, PageControls } from "@/widgets/foodle-navigation/ui/foodle-navigation";
+import { LocaleMenu } from "@/widgets/foodle-navigation/ui/locale-menu";
 import type { AvailableToday, TodayScreen } from "@/features/play-puzzle/api/play-requests";
-import { LOAD_ERROR, useCookNetwork, usePlayActions, usePlayStore, useTodayScreen } from "@/features/play-puzzle/model/play-context";
+import { useCookNetwork, usePlayActions, usePlayStore, useTodayScreen } from "@/features/play-puzzle/model/play-context";
 import { correctSelections, missedIngredientIds, requiredSelectionCount, type CookFailure, type PlaySession } from "@/features/play-puzzle/model/play-state";
 import { useWelcomeActions, useWelcomePending } from "@/features/play-puzzle/model/welcome";
 import { cn } from "@/shared/lib/utils";
 import { Card } from "@/shared/ui/card";
 import { FoodleButton } from "@/shared/ui/foodle-button";
 import {
-  foodleHeaderClassName, foodleHeaderControlsClassName, foodleHeaderLogoClassName,
+  foodleHeaderClassName, foodleHeaderControlsClassName,
   foodleLoadingRegionClassName, foodlePageClassName, foodlePageTitleClassName, foodleShellClassName,
 } from "@/shared/ui/foodle-layout";
 import { Spinner } from "@/shared/ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "@/shared/ui/toggle-group";
 
 import { AttemptHistory } from "./attempt-history";
-import { DishImage } from "@/shared/ui/dish-image";
+import { PublicDishImage } from "@/shared/ui/dish-image";
 import { FinalResult } from "./final-result";
 import { IngredientSprite } from "@/shared/ui/ingredient-sprite";
 import { ScoreMark } from "@/shared/ui/score-mark";
@@ -51,6 +54,8 @@ function StartScreen({ puzzle, start, startButton, help }: {
   startButton: RefObject<HTMLButtonElement | null>;
   help: ReactNode;
 }) {
+  const nav = useTranslations("Navigation");
+  const t = useTranslations("Play");
   return (
     <main className={cn(foodlePageClassName, "max-w-[47rem]")}>
       <section
@@ -61,21 +66,29 @@ function StartScreen({ puzzle, start, startButton, help }: {
         )}
         aria-labelledby="start-title"
       >
-        {help}
+        <div className="absolute top-[.78rem] left-[.78rem] z-3 flex items-center gap-[.4rem]">
+          {help}
+          <LocaleMenu />
+        </div>
         <Reveal className="absolute top-[3.2%] right-[2.8%] z-3 flex items-center gap-[.4rem] [@media(max-width:520px)]:top-[2.4%] [@media(max-width:520px)]:right-[2.5%]"><PageControls /></Reveal>
-        <Reveal className="absolute top-[1%] left-[18%] z-2 grid w-[64%] justify-items-center text-center [@media(max-width:520px)]:top-[11%] [@media(max-width:520px)]:left-[11%] [@media(max-width:520px)]:w-[78%]" order={1}>
+        <Reveal className="absolute top-[1%] left-[18%] z-2 grid w-[64%] justify-items-center text-center [@media(max-width:520px)]:top-[3.75rem] [@media(max-width:520px)]:left-[11%] [@media(max-width:520px)]:w-[78%]" order={1}>
           <h1 id="start-title" className="m-0 w-[min(88%,25rem)] [@media(max-width:520px)]:w-[91%]">
-            <Image className="h-auto w-full drop-shadow-[0_.34rem_.34rem_#53201360]" src="/foodle-art/logo.webp" alt="푸들 Foodle" width={700} height={513} priority />
+            <Link href={FOODLE_HOME_PATH} aria-label={nav("home")} className="block rounded-xl focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-(--lm-color-focus-ring)">
+              <Image className="h-auto w-full drop-shadow-[0_.34rem_.34rem_#53201360]" src="/foodle-art/logo.webp" alt="" width={700} height={513} priority />
+            </Link>
           </h1>
           <p className={cn(
             "-mt-[.4rem] inline-flex items-center justify-center gap-[.45rem] rounded-[.39rem_.39rem_1rem_1rem] border-[1.5px] border-[#fff2d7] px-[.78rem] py-[.38rem]",
             "bg-[linear-gradient(#8d5035,#512718)] [box-shadow:0_.15rem_.28rem_#5b210e52]",
             "font-brand text-[clamp(.74rem,2.6cqw,1.15rem)] font-bold whitespace-nowrap text-[#fff4de] [&>svg]:size-[.95em] [&>svg]:text-[#ffd76e]",
           )}>
-            <Sparkles weight="Filled" aria-hidden="true" /> AI 요리 추리 게임 <Sparkles weight="Filled" aria-hidden="true" />
+            <Sparkles weight="Filled" aria-hidden="true" /> {t("homeKicker")} <Sparkles weight="Filled" aria-hidden="true" />
           </p>
-          <p className="mt-[.53rem] wrap-anywhere text-[clamp(1.075rem,5cqw,1.8rem)]/[1.42] font-extrabold text-[#3e231c] text-shadow-[0_1px_#fff4e4,0_0_.85rem_#fff5df,0_0_1.15rem_#ffe2b6] [@media(max-width:520px)]:text-[clamp(1.075rem,5cqw,1.44rem)]">
-            오늘의 요리를 보고,<br />{puzzle.ingredients ? "재료를 골라" : "태그를 조합해"} 똑같이 재현해보세요!
+          <p className={cn(
+            "mt-[.53rem] wrap-anywhere text-[clamp(1.075rem,5cqw,1.8rem)]/[1.42] font-extrabold text-balance text-[#3e231c] text-shadow-[0_1px_#fff4e4,0_0_.85rem_#fff5df,0_0_1.15rem_#ffe2b6]",
+            "[@media(max-width:520px)]:text-[clamp(.88rem,4.4cqw,1.44rem)]/[1.28] [@media(max-width:390px)]:mt-1.5",
+          )}>
+            {t.rich(puzzle.ingredients ? "homeDescription" : "legacyHomeDescription", { br: () => <br /> })}
           </p>
         </Reveal>
         <Reveal className="pointer-events-none absolute bottom-[2.8%] left-[4%] z-1 w-[39%] [@media(max-width:520px)]:bottom-[5%] [@media(max-width:520px)]:left-[2%] [@media(max-width:520px)]:w-[47%]" order={2}>
@@ -86,15 +99,15 @@ function StartScreen({ puzzle, start, startButton, help }: {
             "m-0 rounded-[.8rem] bg-[#fff9ed] p-[.48rem] [box-shadow:.3rem_.45rem_1.1rem_#4b241e70] [transform:rotate(12deg)]",
             "[@media(max-width:520px)]:rounded-[.58rem] [@media(max-width:520px)]:p-[.28rem]",
           )}>
-            <DishImage key={puzzle.targetImageUrl} className="rounded-[.41rem]" src={puzzle.targetImageUrl} alt="오늘의 목표 요리" priority />
+            <PublicDishImage key={puzzle.targetImageUrl} className="rounded-[.41rem]" src={puzzle.targetImageUrl} alt={t("target")} priority />
           </figure>
         </Reveal>
         <Reveal className="absolute inset-x-[8%] bottom-4 z-3 text-center" order={4}>
           <FoodleButton
             ref={startButton} appearance="gold" onClick={start} size="large"
-            className="w-[min(100%,21rem)] px-[clamp(.6rem,4cqw,1.8rem)] py-3 text-[clamp(1.18rem,6.9cqw,1.6rem)]/[1.25] [--foodle-button-large-height:clamp(3.7rem,23cqw,5.175rem)] [&_svg]:size-[1.25em]"
+            className="w-[min(100%,21rem)] px-[clamp(.6rem,4cqw,1.8rem)] py-3 text-[clamp(1.125rem,6cqw,1.6rem)]/[1.25] whitespace-nowrap [--foodle-button-large-height:clamp(3.7rem,23cqw,5.175rem)] [&_svg]:size-[1.25em]"
           >
-            <Play weight="Filled" aria-hidden="true" /> 오늘의 요리 시작하기
+            <Play weight="Filled" aria-hidden="true" /> {t("start")}
           </FoodleButton>
         </Reveal>
       </section>
@@ -106,15 +119,15 @@ function StartScreen({ puzzle, start, startButton, help }: {
       )} order={5}>
         <div className={startRuleClassName}>
           <Image className={startRuleImageClassName} src="/foodle-art/start-daily.webp" alt="" width={160} height={160} unoptimized />
-          <p className="wrap-anywhere">매일 새로운 요리</p>
+          <p className="wrap-anywhere">{t("dailyDish")}</p>
         </div>
         <div className={cn(startRuleClassName, "[border-left:1px_dashed_#d2a588]")}>
           <Image className={startRuleImageClassName} src="/foodle-art/start-ingredients.webp" alt="" width={160} height={160} unoptimized />
-          <p className="wrap-anywhere">{puzzle.ingredients ? "재료" : "태그"} {requiredSelectionCount(puzzle)}개를 골라요</p>
+          <p className="wrap-anywhere">{t(puzzle.ingredients ? "chooseIngredientCount" : "chooseTagCount", { count: requiredSelectionCount(puzzle) })}</p>
         </div>
         <div className={cn(startRuleClassName, "[border-left:1px_dashed_#d2a588]")}>
           <Image className={startRuleImageClassName} src="/foodle-art/start-tries.webp" alt="" width={160} height={160} unoptimized />
-          <p className="wrap-anywhere">세 번 안에 완성해요</p>
+          <p className="wrap-anywhere">{t("finishInThree")}</p>
         </div>
       </Reveal>
     </main>
@@ -122,6 +135,7 @@ function StartScreen({ puzzle, start, startButton, help }: {
 }
 
 function AttemptsMeter({ progress }: { progress: PuzzleProgress }) {
+  const t = useTranslations("Play");
   const total = progress.attemptsUsed + progress.remainingAttempts;
 
   return (
@@ -131,7 +145,7 @@ function AttemptsMeter({ progress }: { progress: PuzzleProgress }) {
           <Heart className="h-auto w-[clamp(1.13rem,3.2vw,1.65rem)] text-[#baa398] data-[open=true]:text-[#df4960] data-[open=true]:drop-shadow-[0_1px_#96243a51]" weight="Filled" key={index} data-open={index < progress.remainingAttempts} />
         ))}
       </span>
-      <span>남은 시도 <strong>{progress.remainingAttempts} / {total}</strong></span>
+      <span>{t.rich("attemptMeter", { remaining: progress.remainingAttempts, total, strong: (chunks) => <strong>{chunks}</strong> })}</span>
     </div>
   );
 }
@@ -143,15 +157,14 @@ function PlayHeader({ help, result, loading = false }: {
   result?: boolean;
   loading?: boolean;
 }) {
+  const t = useTranslations("Play");
   const Header = loading ? "header" : Reveal;
   return (
     <Header className={foodleHeaderClassName}>
-      <div className={foodleHeaderLogoClassName}>
-        <HomeLogo plain={loading} />
-      </div>
+      <HeaderBrand plain={loading} />
       <span className={foodlePageTitleClassName}>
         {result ? <Check weight="Filled" color="#fff" aria-hidden="true" /> : <ChefHat weight="Filled" aria-hidden="true" />}
-        {result ? "플레이 결과" : "오늘의 요리"}
+        {t(result ? "result" : "today")}
       </span>
       {!loading && (
         <div className={foodleHeaderControlsClassName}>
@@ -198,6 +211,8 @@ function IngredientPicker({ puzzle, session, onChange }: {
   session: PickerState;
   onChange: (ids: string[]) => void;
 }) {
+  const t = useTranslations("Play");
+  const locale = useLocale();
   const reduced = useReducedMotionPreference();
   const { progress, recovery, selections } = session;
   const selected = selections.map(({ optionId }) => optionId);
@@ -206,13 +221,15 @@ function IngredientPicker({ puzzle, session, onChange }: {
   const full = selected.length >= requiredSelectionCount(puzzle);
   const pixelMode = puzzle.ingredients?.some((ingredient) => "iconUrl" in ingredient);
   const revealedLabels = new Map(
-    progress.attempts.flatMap((attempt) => attempt.slots.map(({ optionId, label }) => [optionId, label] as const)),
+    progress.attempts.flatMap((attempt) => attempt.slots.map(({ optionId, label, labelEn }) => [
+      optionId, displayName(locale, label ?? "", labelEn) || undefined,
+    ] as const)),
   );
 
   return (
     <Reveal className="mx-[.85rem] rounded-2xl border border-(--foodle-line) bg-[#fffbf5b8] p-[.64rem] [@media(max-width:520px)]:mx-[.33rem] [@media(max-width:520px)]:p-[.36rem]" order={3}>
       <ToggleGroup
-        aria-label="재료 고르기"
+        aria-label={t("chooseIngredients")}
         className={cn(
           "grid w-full grid-cols-4 gap-[.4rem] [--slot-edge:var(--foodle-line)] [@media(max-width:520px)]:gap-[.33rem]",
           !pixelMode && "[@media(max-width:520px)]:grid-cols-3",
@@ -225,8 +242,8 @@ function IngredientPicker({ puzzle, session, onChange }: {
         {puzzle.ingredients?.map((ingredient, index) => {
           const { id } = ingredient;
           const pixel = "iconUrl" in ingredient ? ingredient : undefined;
-          const label = "label" in ingredient ? ingredient.label : revealedLabels.get(id);
-          const name = label ?? `재료 ${index + 1}번`;
+          const label = "label" in ingredient ? displayName(locale, ingredient.label, ingredient.labelEn) : revealedLabels.get(id);
+          const name = label ?? t("ingredientNumber", { count: index + 1 });
           const revealOrder = progress.attempts.at(-1)?.slots.findIndex(({ optionId }) => optionId === id) ?? 0;
           const fixed = locked.some(({ optionId }) => optionId === id);
           const wrong = missed.has(id);
@@ -246,8 +263,8 @@ function IngredientPicker({ puzzle, session, onChange }: {
               disabled={disabled}
               data-fixed={fixed}
               data-missed={wrong}
-              aria-label={fixed ? name + ", 맞힘 · 고정" : wrong ? name + ", 틀림" : name}
-              aria-description={pixel && !label ? `이름 ${pixel.labelLength}글자` : undefined}
+              aria-label={fixed ? t("fixedName", { name }) : wrong ? t("wrongName", { name }) : name}
+              aria-description={pixel && !label ? t("hiddenLength", { count: pixel.labelLength }) : undefined}
               whileTap={reduced || disabled || progress.completed || recovery ? undefined : { scale: 0.94, y: 2 }}
               transition={{ type: "spring", stiffness: 540, damping: 29 }}
             >
@@ -292,6 +309,8 @@ function LegacySlotPicker({ puzzle, session, choose }: {
   session: PickerState;
   choose: (slotId: string, optionId?: string) => void;
 }) {
+  const t = useTranslations("Play");
+  const locale = useLocale();
   const { progress, recovery, selections } = session;
   const locked = correctSelections(puzzle, progress);
   const latest = progress.attempts.at(-1);
@@ -304,7 +323,7 @@ function LegacySlotPicker({ puzzle, session, choose }: {
         "[@media(max-width:520px)]:mx-[.33rem] [@media(max-width:520px)]:gap-[.33rem] [@media(max-width:520px)]:p-[.29rem]",
         puzzle.slots.length === LEGACY_FIVE_SLOT_COUNT && "[@media(width>720px)]:grid-cols-5 [@media(max-width:360px)]:grid-cols-2",
       )}
-      aria-label="재료 고르기"
+      aria-label={t("chooseIngredients")}
     >
       {puzzle.slots.map((slot, index) => {
         const selection = selections.find(({ slotId }) => slotId === slot.id)?.optionId;
@@ -324,8 +343,8 @@ function LegacySlotPicker({ puzzle, session, choose }: {
             >
               <div className="flex flex-col items-center justify-center gap-[.165rem] text-center">
                 <Icon className="size-[1.36rem] text-(--slot-icon)" weight="Filled" aria-hidden="true" />
-                <h2 id={labelId} className="m-0 text-[.92rem]/[1.18] font-[790] [@media(max-width:520px)]:text-[.84rem]">{slot.label}</h2>
-                {fixed && <ScoreMark correct label="맞힘 · 고정" />}
+                <h2 id={labelId} className="m-0 text-[.92rem]/[1.18] font-[790] [@media(max-width:520px)]:text-[.84rem]">{displayName(locale, slot.label, slot.labelEn)}</h2>
+                {fixed && <ScoreMark correct label={t("fixed")} />}
               </div>
               <ToggleGroup
                 aria-labelledby={labelId}
@@ -336,6 +355,7 @@ function LegacySlotPicker({ puzzle, session, choose }: {
                 disabled={fixed || progress.completed || Boolean(recovery)}
               >
                 {slot.options.map((option) => {
+                  const name = displayName(locale, option.label, option.labelEn);
                   const selected = selection === option.id;
                   const fixedSelection = fixed && selected;
                   const wrong = !fixed && missed === option.id;
@@ -355,12 +375,12 @@ function LegacySlotPicker({ puzzle, session, choose }: {
                       value={option.id}
                       data-fixed={fixedSelection}
                       data-missed={wrong}
-                      aria-label={fixedSelection ? option.label + ", 맞힘 · 고정" : wrong ? option.label + ", 이전 시도에서 틀림" : undefined}
+                      aria-label={fixedSelection ? t("fixedName", { name }) : wrong ? t("previousWrongName", { name }) : undefined}
                       whileTap={reduced || fixed || progress.completed || recovery ? undefined : { scale: 0.94, y: 2 }}
                       transition={{ type: "spring", stiffness: 540, damping: 29 }}
                     >
                       {(fixedSelection || wrong) && <ScoreMark correct={fixedSelection} />}
-                      <span>{option.label}</span>
+                      <span>{name}</span>
                     </MotionTag>
                   );
                 })}
@@ -374,6 +394,7 @@ function LegacySlotPicker({ puzzle, session, choose }: {
 }
 
 function DishPolaroid({ imageUrl, latest }: { imageUrl?: string | null; latest?: CookResult }) {
+  const t = useTranslations("Play");
   return (
     <figure className="relative m-0 rounded-[clamp(.72rem,2.5vw,1.35rem)] border-2 border-[#fffdf7] bg-[#fff8ed] p-[clamp(.3rem,1.15vw,.68rem)] [box-shadow:0_.17rem_#e9c6ae,0_.31rem_.6rem_#71401c24]">
       <figcaption className={cn(
@@ -384,16 +405,16 @@ function DishPolaroid({ imageUrl, latest }: { imageUrl?: string | null; latest?:
           : "border-[#eed29b] bg-[linear-gradient(#fff9dc,#ffedbd)] [&>svg]:text-[#98600a]",
       )}>
         {latest ? (
-          <><User weight="Filled" aria-hidden="true" /> 내가 만든 요리 <small className="text-[.78em] text-[#744335]">{latest.attemptNumber}회차</small></>
+          <><User weight="Filled" aria-hidden="true" /> {t("myDish")} <small className="text-[.78em] text-[#744335]">{t("attemptNumber", { count: latest.attemptNumber })}</small></>
         ) : (
-          <><Crown weight="Filled" aria-hidden="true" /> 오늘의 목표 요리</>
+          <><Crown weight="Filled" aria-hidden="true" /> {t("target")}</>
         )}
       </figcaption>
-      <DishImage
+      <PublicDishImage
         className="rounded-[clamp(.46rem,1.75vw,.9rem)]"
         key={latest?.submissionId ?? imageUrl}
         src={imageUrl}
-        alt={latest ? latest.attemptNumber + "번째 시도에서 만든 요리" : "오늘의 목표 요리"}
+        alt={latest ? t("attemptPhoto", { count: latest.attemptNumber }) : t("target")}
         priority={!latest}
       />
     </figure>
@@ -406,6 +427,7 @@ const unavailableCardClassName = "grid justify-items-center gap-[.58rem] border-
 const unavailableTitleClassName = "m-0 font-brand text-[1.3rem]";
 
 function GameBoard({ today: { puzzle, progress }, source }: AvailableToday) {
+  const t = useTranslations("Play");
   const router = useRouter();
   const { completeWelcome, deferWelcome } = useWelcomeActions();
   const ingredientMode = Boolean(puzzle.ingredients);
@@ -430,8 +452,8 @@ function GameBoard({ today: { puzzle, progress }, source }: AvailableToday) {
   const latest = progress.attempts.at(-1);
   const attemptResultOpen = Boolean(attemptResultId && latest?.submissionId === attemptResultId);
   const failureOpen = Boolean(error && error !== dismissedFailure);
-  const errorAction = error?.kind === "image-unavailable" && error.retryWithSelections && selections.length === selectionCount ? { label: "다시 시도하기", run: submit }
-    : error?.kind === "uncertain" ? { label: "같은 제출 다시 확인", run: recheck } : undefined;
+  const errorAction = error?.kind === "image-unavailable" && error.retryWithSelections && selections.length === selectionCount ? { label: t("retry"), run: submit }
+    : error?.kind === "uncertain" ? { label: t("recheck"), run: recheck } : undefined;
 
   const focusOnEntry = useEffectEvent(() => {
     if (resultButton.current) {
@@ -470,7 +492,7 @@ function GameBoard({ today: { puzzle, progress }, source }: AvailableToday) {
               "before:bg-[linear-gradient(#fffaf0,#fff0dc)] before:[box-shadow:0_.28rem_#edc5ad,0_.5rem_.85rem_#81411814]",
             )}>
               <Image className="h-auto w-full drop-shadow-[0_2px_1px_#75401a26]" src="/foodle-art/chef-cheer.webp" alt="" width={400} height={362} />
-              <h1 id="play-title" className="m-0 text-center text-balance font-brand text-[clamp(1.22rem,5.45vw,2.55rem)]/[1.16] tracking-[-.045em] text-[#57281f]" ref={playTitle} tabIndex={-1}>이 요리를 재현해보세요!</h1>
+              <h1 id="play-title" className="m-0 text-center text-balance font-brand text-[clamp(1.22rem,5.45vw,2.55rem)]/[1.16] tracking-[-.045em] text-[#57281f]" ref={playTitle} tabIndex={-1}>{t("recreate")}</h1>
             </div>
             <AttemptsMeter progress={progress} />
           </Reveal>
@@ -496,20 +518,20 @@ function GameBoard({ today: { puzzle, progress }, source }: AvailableToday) {
         </div>
 
         <Reveal className="grid justify-items-center gap-[.35rem] px-[.9rem] pt-3 pb-[.7rem] text-center" order={3 + pickerReveals}>
-          {error && !failureOpen && <p className={cn(playActionMessageClassName, "rounded-[.65rem] bg-[#ffe4df] px-[.7rem] py-2 text-[#862121]")} role="alert">{error.message}</p>}
+          {error && !failureOpen && <p className={cn(playActionMessageClassName, "rounded-[.65rem] bg-[#ffe4df] px-[.7rem] py-2 text-[#862121]")} role="alert">{t(error.messageKey)}</p>}
           {progress.completed ? (
             <FoodleButton ref={resultButton} appearance="cocoa" size="large" className={playActionButtonClassName} onClick={() => router.push(FOODLE_RESULT_PATH)}>
-              결과 보기 <ArrowRight weight="Filled" aria-hidden="true" />
+              {t("openResult")} <ArrowRight weight="Filled" aria-hidden="true" />
             </FoodleButton>
           ) : recovery && !cooking ? (
-            <FoodleButton ref={cookButton} appearance="cocoa" size="large" className={playActionButtonClassName} onClick={recheck}><RotateRight weight="Filled" aria-hidden="true" /> 같은 제출 다시 확인</FoodleButton>
+            <FoodleButton ref={cookButton} appearance="cocoa" size="large" className={playActionButtonClassName} onClick={recheck}><RotateRight weight="Filled" aria-hidden="true" /> {t("recheck")}</FoodleButton>
           ) : (
             <>
               <FoodleButton ref={cookButton} appearance="cocoa" size="large" className={playActionButtonClassName} disabled={cooking || Boolean(recovery) || selections.length !== selectionCount}
                 aria-busy={cooking || undefined} onClick={submit}>
-                {cooking ? <Spinner /> : <ChefHat weight="Filled" aria-hidden="true" />} 요리하기
+                {cooking ? <Spinner /> : <ChefHat weight="Filled" aria-hidden="true" />} {t("cook")}
               </FoodleButton>
-              <p className={cn(playActionMessageClassName, "text-[#795340]")} role="status">{selections.length} / {selectionCount}가지 선택</p>
+              <p className={cn(playActionMessageClassName, "text-[#795340]")} role="status">{t("selectionCount", { selected: selections.length, count: selectionCount })}</p>
             </>
           )}
         </Reveal>
@@ -558,21 +580,22 @@ function GameBoard({ today: { puzzle, progress }, source }: AvailableToday) {
 }
 
 function PuzzleLoadFailure({ reload }: { reload: () => void }) {
+  const t = useTranslations("Play");
   const [open, setOpen] = useState(true);
   const retryButton = useRef<HTMLButtonElement>(null);
 
   return (
     <>
       <Card className={unavailableCardClassName}>
-        <h1 className={unavailableTitleClassName}>문제를 불러오지 못했어요</h1>
-        <p role={open ? undefined : "alert"}>{LOAD_ERROR}</p>
-        <FoodleButton ref={retryButton} appearance="cream" onClick={reload}><RotateRight weight="Filled" aria-hidden="true" /> 다시 불러오기</FoodleButton>
+        <h1 className={unavailableTitleClassName}>{t("loadTitle")}</h1>
+        <p role={open ? undefined : "alert"}>{t("loadError")}</p>
+        <FoodleButton ref={retryButton} appearance="cream" onClick={reload}><RotateRight weight="Filled" aria-hidden="true" /> {t("reload")}</FoodleButton>
       </Card>
       <FailureDialog
-        failure={{ kind: "load", message: LOAD_ERROR }}
+        failure={{ kind: "load", messageKey: "loadError" }}
         open={open}
         onDismiss={() => setOpen(false)}
-        action={{ label: "다시 불러오기", run: reload }}
+        action={{ label: t("reload"), run: reload }}
         returnFocus={() => retryButton.current ?? true}
       />
     </>
@@ -584,25 +607,26 @@ function BoardFallback({ page, screen, reload }: {
   screen: Exclude<TodayScreen, AvailableToday>;
   reload: () => void;
 }) {
+  const t = useTranslations("Play");
   return (
     <main className={cn(foodlePageClassName, playSurfaceClassName, "flex min-h-[21rem] flex-col")}>
       {page === "home" ? (
         <header className={foodleHeaderClassName}>
-          <div className={foodleHeaderLogoClassName}><HomeLogo plain /></div>
+          <HeaderBrand plain />
         </header>
       ) : (
         <PlayHeader result={page === "result"} loading={screen.status === "loading"} />
       )}
       {screen.status === "loading" ? (
         <div className={`${foodleLoadingRegionClassName} flex-1`}>
-          <Spinner label="오늘의 문제를 불러오는 중이에요." size="lg" />
+          <Spinner label={t("loading")} size="lg" />
         </div>
       ) : screen.status === "error" ? <PuzzleLoadFailure reload={reload} /> : (
         <Card className={unavailableCardClassName}>
           <Image src="/foodle-art/chef-retry.webp" alt="" width={100} height={108} />
-          <h1 className={unavailableTitleClassName}>오늘의 문제를 준비 중이에요</h1>
-          <p role="status">문제가 공개되면 이곳에서 요리를 시작할 수 있어요.</p>
-          <FoodleButton appearance="cream" onClick={reload}><RotateRight weight="Filled" aria-hidden="true" /> 다시 불러오기</FoodleButton>
+          <h1 className={unavailableTitleClassName}>{t("unavailableTitle")}</h1>
+          <p role="status">{t("unavailable")}</p>
+          <FoodleButton appearance="cream" onClick={reload}><RotateRight weight="Filled" aria-hidden="true" /> {t("reload")}</FoodleButton>
         </Card>
       )}
     </main>
@@ -644,7 +668,7 @@ function HomeStart({ puzzle, completed }: { puzzle: DailyPuzzle; completed: bool
       returnFocus={() => helpButton.current ?? true}
     >
       <StartScreen puzzle={puzzle} start={start} startButton={startButton}
-        help={<HelpTrigger buttonRef={helpButton} className="absolute top-[.78rem] left-[.78rem] z-3" />}
+        help={<HelpTrigger buttonRef={helpButton} />}
       />
     </HelpDialog>
   );

@@ -18,7 +18,7 @@ import { sql } from "drizzle-orm";
 import { INGREDIENT_CANDIDATE_COUNT, MAX_ATTEMPTS, MAX_STARS } from "@/entities/puzzle/model/game-rules";
 import { LEGACY_PIXEL_INGREDIENT_LABEL_MAX_LENGTH, LEGACY_PIXEL_INGREDIENT_PROMPT_MAX_LENGTH } from "@/entities/puzzle/model/ingredient-catalog";
 import { LEADERBOARD_NICKNAME_LIMIT } from "@/entities/puzzle/model/leaderboard";
-import type { AuthoringStatus, PuzzleReadiness } from "@/entities/puzzle/model/menu-calendar";
+import type { AuthoringStatus, DishNames, PuzzleReadiness } from "@/entities/puzzle/model/menu-calendar";
 import type { DailyPuzzleBlueprint } from "@/entities/puzzle/model/blueprint";
 import type { PuzzleAssetCheck } from "@/entities/puzzle/model/puzzle-review";
 import type {
@@ -51,6 +51,8 @@ export const dailyPuzzles = pgTable(
     publicData: jsonb("public_data").$type<PuzzlePublicData>().notNull(),
     answerRecipe: jsonb("answer_recipe").$type<RecipeAnswer>().notNull(),
     internalMenuName: text("internal_menu_name").notNull(),
+    menuName: text("menu_name").notNull(),
+    menuNameEn: text("menu_name_en").notNull(),
     generationPrompt: text("generation_prompt").notNull(),
     combinationPromptVersion: text("combination_prompt_version").$type<typeof COMBINATION_PROMPT_VERSION>(),
     combinationPrompts: jsonb("combination_prompts").$type<CombinationPromptMap>(),
@@ -74,6 +76,7 @@ export const dailyPuzzles = pgTable(
   (table) => [
     uniqueIndex("daily_puzzles_date_unique").on(table.puzzleDate),
     check("daily_puzzles_status_check", sql`${table.status} in ('draft', 'published')`),
+    check("daily_puzzles_menu_names_check", sql`${table.menuName} ~ '[^[:space:]]' and ${table.menuNameEn} ~ '[^[:space:]]'`),
   ],
 );
 
@@ -232,7 +235,7 @@ export type AuthoringFailure =
   | "leesfield_url"
   | "ingredient_icons_invalid";
 
-type RejectedAuthoringDraft = {
+type RejectedAuthoringDraft = DishNames & {
   puzzleId: string;
   targetImageUrl: string;
   providerRequestId: string;
@@ -281,11 +284,13 @@ export const dailyMenuPlanRevisions = pgTable("daily_menu_plan_revisions", {
   revision: integer("revision").notNull(),
   menuId: text("menu_id"),
   menuName: text("menu_name").notNull(),
+  menuNameEn: text("menu_name_en").notNull(),
   source: jsonb("source").$type<GroundedRecipeSource | BlueprintRecipeSource | LlmMenuSource>(),
   selectedBy: text("selected_by").$type<MenuSelectionMethod>().notNull(),
   selectedAt: timestamp("selected_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [
   primaryKey({ columns: [table.puzzleDate, table.revision] }),
+  check("daily_menu_plan_revisions_menu_names_check", sql`${table.menuName} ~ '[^[:space:]]' and ${table.menuNameEn} ~ '[^[:space:]]'`),
   check("daily_menu_plan_revisions_value_check", sql`${table.revision} > 0 and
     ${table.selectedBy} in ('automatic', 'recommended', 'direct', 'existing') and
     (${table.selectedBy} = 'existing' or (${table.source} is not null and ${table.menuId} is not null))`),
@@ -311,6 +316,8 @@ export const dailyPuzzleAuthoring = pgTable(
     puzzleId: uuid("puzzle_id").references(() => dailyPuzzles.id),
     openaiModel: text("openai_model").notNull(),
     menuPlanRevision: integer("menu_plan_revision"),
+    menuName: text("menu_name"),
+    menuNameEn: text("menu_name_en"),
     recipe: jsonb("recipe").$type<AuthoredRecipe>(),
     recipeSource: jsonb("recipe_source").$type<GroundedRecipeSource | BlueprintRecipeSource | LlmMenuSource>(),
     ingredientCatalogVersion: text("ingredient_catalog_version").$type<typeof STATIC_INGREDIENT_CATALOG_VERSION>(),
@@ -353,6 +360,10 @@ export const dailyPuzzleAuthoring = pgTable(
       .notNull().default(sql`'[]'::jsonb`),
   },
   (table) => [
+    check("daily_puzzle_authoring_menu_names_check", sql`(
+      (${table.menuName} is null and ${table.menuNameEn} is null)
+      or (${table.menuName} ~ '[^[:space:]]' and ${table.menuNameEn} ~ '[^[:space:]]')
+    ) is true`),
     check("daily_puzzle_authoring_status_check", sql`${table.status} in ('pending', 'failed', 'draft', 'published', 'occupied')`),
     check("daily_puzzle_authoring_failure_check", sql`(${table.status} = 'failed') = (${table.failure} is not null)`),
     check("daily_puzzle_authoring_puzzle_check", sql`(${table.status} in ('draft', 'published', 'occupied')) = (${table.puzzleId} is not null)`),

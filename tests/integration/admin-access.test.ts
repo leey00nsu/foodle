@@ -12,6 +12,7 @@ import { Pool } from "pg";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 
 import { migrateDatabase } from "../../scripts/migrate";
+import { fixturePublicData, fixtureRecipe } from "../../scripts/seed-data";
 
 const password = "admin-integration-fixture-password";
 const secret = "isolated-admin-integration-fixture-signing-key";
@@ -169,8 +170,8 @@ beforeAll(async () => {
       const entries = requests.map(({ date, menuName, category }) => ({
         date,
         menu: menuName === "허구의 요리" ? null : menuName
-          ? { menuName, category: "vietnamese", aliases: ["Bánh xèo"] }
-          : { menuName: "콩나물밥", category, aliases: ["Kongnamul-bap"] },
+          ? { menuName, category: "vietnamese", menuNameEn: "Bánh xèo" }
+          : { menuName: "콩나물밥", category, menuNameEn: "Kongnamul-bap" },
       }));
       return Promise.resolve(Response.json({
         status: "completed",
@@ -196,6 +197,40 @@ afterAll(async () => {
     } finally {
       await admin.end();
     }
+  }
+});
+
+const publicPages = [
+  ["/", "/en", "푸들(Foodle) | 매일 푸는 요리 추리 게임", "Foodle | Daily Cooking Puzzle"],
+  ["/play", "/en/play", "오늘의 요리 | Foodle", "Today's Dish | Foodle"],
+  ["/play/result", "/en/play/result", "플레이 결과 | Foodle", "Play Results | Foodle"],
+  ["/records", "/en/records", "나의 셰프 기록 | Foodle", "My Chef Records | Foodle"],
+  ["/cookbook", "/en/cookbook", "나의 요리 도감 | Foodle", "My Cookbook | Foodle"],
+] as const;
+
+it.each(publicPages)("renders both URL locales for %s", async (ko, en, koTitle, enTitle) => {
+  for (const { path, title, locale, otherLocale, openGraphLocale } of [
+    { path: ko, title: koTitle, locale: "ko", otherLocale: "en", openGraphLocale: "ko_KR" },
+    { path: en, title: enTitle, locale: "en", otherLocale: "ko", openGraphLocale: "en_US" },
+  ]) {
+    const response = await request(path + "?from=smoke", {
+      headers: { "Accept-Language": otherLocale, Cookie: `NEXT_LOCALE=${otherLocale}` },
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("location")).toBeNull();
+    expect(response.headers.get("set-cookie")).toBeNull();
+    const html = await response.text();
+    expect(html).toContain(`<html lang="${locale}"`);
+    expect(html).toContain(`<title>${title.replaceAll("'", "&#x27;")}</title>`);
+    expect(html).toContain(`<meta property="og:locale" content="${openGraphLocale}"`);
+    const canonical = html.match(/<link rel="canonical" href="([^"]+)"/)?.[1];
+    const koreanAlternate = html.match(/<link rel="alternate" hrefLang="ko" href="([^"]+)"/)?.[1];
+    const englishAlternate = html.match(/<link rel="alternate" hrefLang="en" href="([^"]+)"/)?.[1];
+    expect(new URL(canonical ?? "").href).toBe(new URL(path, "https://foodle.code-orangutan.site").href);
+    expect(new URL(koreanAlternate ?? "").href).toBe(new URL(ko, "https://foodle.code-orangutan.site").href);
+    expect(new URL(englishAlternate ?? "").href).toBe(new URL(en, "https://foodle.code-orangutan.site").href);
+    const home = locale === "ko" ? "/" : "/en";
+    expect(html).toMatch(new RegExp(`<a [^>]*href="${home}"`));
   }
 });
 
@@ -244,6 +279,27 @@ it("guards direct admin pages and API reads and preserves an admin URL", async (
   expect(calendarHtml).toContain('/admin/puzzles?month=2027-02');
 });
 
+it("renders the Korean admin date detail with a stored recipe outside the public locale provider", async () => {
+  const date = "2000-01-03";
+  await database!.query(`
+    insert into daily_puzzles (puzzle_date, status, target_image_url, public_data, answer_recipe,
+      internal_menu_name, menu_name, menu_name_en, generation_prompt, generation_seed)
+    values ($1, 'published', '/fixture-target.svg', $2, $3, 'fixture-beef-bibimbap', $4, 'Beef Bibimbap', 'fixture', 1)
+  `, [date, fixturePublicData, fixtureRecipe, fixtureRecipe.title]);
+  try {
+    const cookie = await signedIn();
+    const response = await request(`/admin/puzzles/${date}`, { headers: { Cookie: cookie, "Accept-Language": "en" } });
+    expect(response.status).toBe(200);
+    expectPrivate(response);
+    const html = await response.text();
+    expect(html).toContain('<html lang="ko"');
+    expect(html).toContain("오늘의 요리 레시피");
+    expect(html).toContain(fixtureRecipe.slots[0].optionLabel);
+  } finally {
+    await database!.query("delete from daily_puzzles where puzzle_date = $1", [date]);
+  }
+});
+
 it("protects name-only planning and requires a valid preview to save an AI recommendation", async () => {
   const path = "/api/admin/menu-planning";
   const date = "2090-03-01";
@@ -267,15 +323,16 @@ it("protects name-only planning and requires a valid preview to save an AI recom
   expect(saved.status).toBe(200);
   expectPrivate(saved);
   expect((await database!.query(`
-    select menu_name, source->>'policy' as policy, source->>'category' as category, source->>'sourceUrl' as url
+    select menu_name, menu_name_en, source->>'policy' as policy, source->>'category' as category, source->>'sourceUrl' as url
     from daily_menu_plan_revisions
-  `)).rows).toEqual([{ menu_name: "베트남 반쎄오", policy: "llm-menu-v1", category: "vietnamese", url: null }]);
+  `)).rows).toEqual([{ menu_name: "베트남 반쎄오", menu_name_en: "Bánh xèo", policy: "llm-menu-v1", category: "vietnamese", url: null }]);
   const detail = await request(`/admin/puzzles/${date}`, { headers: { Cookie: cookie } });
   expect(detail.status).toBe(200);
   expectPrivate(detail);
   const html = await detail.text();
   expect(html).toContain("베트남 반쎄오");
   expect(html).toContain("<li>베트남</li>");
+  expect(html).toContain("Bánh xèo");
   expect(html).toContain('name="menuName"');
   expect(html).not.toContain('name="sourceUrl"');
   expect(html).not.toContain('name="category"');
@@ -285,7 +342,7 @@ it("protects name-only planning and requires a valid preview to save an AI recom
   expect(response.status).toBe(200);
   expectPrivate(response);
   const { recommendation } = await response.json();
-  expect(recommendation).toEqual({ name: "콩나물밥", category: "korean", preview: expect.any(String) });
+  expect(recommendation).toEqual({ name: "콩나물밥", nameEn: "Kongnamul-bap", category: "korean", preview: expect.any(String) });
   const commit = { ...scope, action: "saveRecommendation", preview: recommendation.preview };
   const broken = commit.preview.replace(/^[^.]/, "!");
   const claims = decodeJwt(commit.preview);

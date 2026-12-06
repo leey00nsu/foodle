@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+
+import { PUZZLE_DISPLAY_NAMES_HEADER } from "@/entities/puzzle/model/contracts";
 import { z } from "zod";
 
 import type { CookResult } from "@/entities/puzzle/model/contracts";
@@ -73,7 +75,7 @@ export function handleCookRequest(
 
     const parsed = cookInputSchema.safeParse(body);
     if (!parsed.success) throw new GameError("INVALID_REQUEST", "제출 형식이 올바르지 않습니다.");
-    return submitCook(database, sessionToken, parsed.data, now);
+    return submitCook(database, sessionToken, parsed.data, now, request.headers.get(PUZZLE_DISPLAY_NAMES_HEADER) === "1");
   });
 }
 
@@ -84,6 +86,6 @@ export function handleCookStatus(request: Request, database: FoodleDatabase, sub
       puzzleId: new URL(request.url).searchParams.get("puzzleId"),
     });
     if (!parsed.success) throw new GameError("INVALID_REQUEST", "문제와 제출 식별자가 필요합니다.");
-    return getCookStatus(database, sessionToken, parsed.data.puzzleId, parsed.data.submissionId);
+    return getCookStatus(database, sessionToken, parsed.data.puzzleId, parsed.data.submissionId, request.headers.get(PUZZLE_DISPLAY_NAMES_HEADER) === "1");
   });
 }
