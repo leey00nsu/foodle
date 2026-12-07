@@ -129,6 +129,20 @@ export const leaderboardEntries = pgTable(
   ],
 );
 
+export const resultFeedback = pgTable(
+  "result_feedback",
+  {
+    id: varchar("id", { length: SHA256_HEX_LENGTH }).primaryKey(),
+    puzzleId: uuid("puzzle_id").notNull().references(() => dailyPuzzles.id),
+    message: text("message").notNull(),
+    receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("result_feedback_puzzle_idx").on(table.puzzleId),
+    index("result_feedback_received_idx").on(table.receivedAt.desc().nullsFirst(), table.id.desc().nullsFirst()),
+  ],
+);
+
 export const cookAttempts = pgTable(
   "cook_attempts",
   {

@@ -1,152 +1,101 @@
 # Implementation Plan: result-feedback
 
-> 필수 제목을 유지합니다. 기술 스택, 아키텍처, 파일 구조에 영향받는 구성 요소와 데이터 흐름, 변경 경로를 기록합니다. 작은 변경은 재사용하는 기존 방식과 바뀌는 경로만 간단히 적어도 됩니다.
-
-> 스펙이 승인된 후 작성합니다.
-> canonical docs surface 밖의 unmanaged docs 산출물(예: `docs/plans/*`, `docs/superpowers/*`)이 있더라도, 아키텍처/파일/테스트 내용은 이 파일로 흡수하고 최종 SSOT는 여기로 유지합니다.
-
----
-
 ## 개요
 
 - **기능 ID**: 261207063711QJ29ZG
 - **대상 레포**: foodle
 - **작성일**: 2026-12-07
-- **상태**: -
-  - 값: Draft | Review | Approved
-- **Plan 검수**: Pending
-  - 값: Pending | Running | Done
-- **Plan 검수 Evidence**: -
-  - 예: `docs/features/F001-foo/decisions.md` 또는 docs 루트 아래의 실제 리뷰 산출물
-- **Plan 검수 Decision**: -
-  - 형식: `결정: approve|changes_requested|blocked ...` 또는 `decision: ...`
-- **Plan 검수 Round**: -
-  - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Plan 검수 Spec Hash**: -
-  - `workflow-stage --json`이 반환한 정확한 `specHash`
-- **Plan 검수 Plan Hash**: -
-  - `workflow-stage --json`이 반환한 정확한 `planHash`
-
----
+- **상태**: Approved
+- **Plan 검수**: Done
+- **Plan 검수 Evidence**: docs/features/261207063711QJ29ZG-result-feedback/artifacts/plan-review.json
+- **Plan 검수 Decision**: 결정: changes_requested · 실패 및 재시도, 경곗값, 목록·화면 검증 보강
+- **Plan 검수 Round**: 1
+- **Plan 검수 Spec Hash**: c13a5be95595a7beb2ac5d05e93008b22f6a06f51178d4b2ff4616f3f29fe3cc
+- **Plan 검수 Plan Hash**: de5ba3e69dbc02ed99b9bf59a85fa2a31c3bc78d974225bed3fc05b9f540a97f
 
 ## 기술 스택
 
 | 구분 | 선택 | 이유 |
-| ---- | ---- | ---- |
-
----
+| --- | --- | --- |
+| 접수 | Next.js Route Handler, Zod, PostgreSQL과 Drizzle | 공개 API 검증과 기존 익명 플레이 세션을 재사용한다. |
+| 이용자 화면 | React, next-intl, FoodleButton, Leement Dialog, Reicon Filled | 결과 레이아웃과 한·영 문구, 공용 버튼과 대화상자 동작을 유지한다. |
+| 운영자 조회 | 기존 보호된 App Router 서버 페이지, Drizzle, Foodle 어드민 UI | 인증 후 필요한 페이지를 서버에서 읽어 별도의 공개 조회 API를 피한다. |
 
 ## 아키텍처
 
-(컴포넌트 구조, 데이터 흐름)
-
----
+1. 결과 UI에서 퍼즐 ID, 브라우저가 그 제출을 위해 만든 UUID, 짧은 의견을 같은 출처의 `POST /api/feedback`으로 보낸다. 요청은 JSON만 처리한다. 300자 제한과 카운터는 브라우저 textarea의 길이 규칙인 UTF-16 코드 단위를 사용한다. 공백만 있는 글을 거절하며, 저장할 때 본문의 앞뒤 공백을 정리한다. 실패한 내용을 유지하고 같은 내용을 다시 전송할 때 동일 UUID를 쓰며, 전송 내용이 바뀌면 새 UUID를 만든다. 요청 중 중복 클릭을 차단한다.
+2. 서버는 퍼즐 ID와 기존 세션 쿠키로 완료 여부를 확인한다. 해당 퍼즐의 게시 상태와 완료 세션을 DB에서 읽으며, 날짜가 바뀌었더라도 아직 열려 있는 정상 결과에서는 의견을 보낼 수 있다. 게임 완료·랭킹·공유 데이터에는 쓰지 않는다.
+3. PG의 전용 의견 테이블은 불투명한 저장 식별자, 퍼즐 FK, 본문, 서버 접수 시각을 보관한다. 저장 식별자는 서버가 세션 행 ID와 전송 UUID로 만든 결정적인 해시다. 유니크 제약과 충돌 무시로 네트워크 재시도와 동시 요청을 한 건으로 접수한다. 원본 세션 ID와 클라이언트 UUID를 의견 데이터에 별도로 저장하지 않는다. 응답에는 저장 성공 여부만 담는다.
+4. 어드민 보호 경로 `/admin/feedback`은 하위 페이지 진입 때에도 기존 세션 함수를 먼저 호출한다. 서버에서 퍼즐 메타데이터를 조인해 접수 시각과 안정적인 두 번째 정렬 키로 정렬하며, 기본 20건과 이전·다음 페이지를 제공한다. 범위를 벗어난 주소는 정상 페이지로 안내한다. 날짜·접수 시각은 KST에 맞춰 표시하고, 줄바꿈은 유지한 일반 텍스트로 렌더링한다.
+5. 배포는 기존 웹 마이그레이션 순서를 이용한다. 테이블 추가만으로 기존 자료를 이관할 필요가 없다. 앱을 이전 버전으로 되돌려도 접수된 데이터를 보존한다.
 
 ## 파일 구조
 
-```
-src/
-├── ...
-```
-
----
+- `src/app/api/feedback/route.ts`, `src/server/feedback/`, `src/server/db/schema.ts`, `drizzle/`에서 저장 및 조회 계약을 구현한다.
+- `src/features/result-feedback/`, `src/_pages/play/ui/final-result.tsx`, `src/shared/i18n/messages/{ko,en}.json`, 개인정보처리방침을 위한 내비게이션 다이얼로그에 결과 UI를 연결한다.
+- `src/app/admin/(protected)/feedback/page.tsx`, `src/features/admin-shell/`, `src/shared/lib/admin-routes.ts`에 운영자 조회 진입을 추가한다.
 
 ## Technical Decisions
 
-아키텍처, 인터페이스, 데이터, 의존성, 보안, 성능, 운영 동작에서 중요한 기술 선택이 있으면 ADR Status를 Required로 설정합니다. System architecture를 UPDATE 또는 ADD로 평가한 경우 ADR이 필요합니다. 중요한 기술 선택이 없을 때는 None으로 설정합니다. 선택 내용 또는 기술 선택이 없었던 이유를 ADR Rationale에 기록합니다. Plan 검수 전에는 이를 [결정 기록](decisions.md)의 D001에 작성합니다. 구현 중 새로운 기술 선택을 하면 이 평가도 갱신합니다.
-
-- **ADR Status**: Pending
-- **ADR Rationale**: -
-
----
+- **ADR Status**: Required
+- **ADR Rationale**: 세션 검증이 필요한 공개 쓰기와 보호된 운영 조회의 경계를 설정하고 DB에서 재전송을 한 건으로 접수한다. [D001](decisions.md#d001-의견-저장과-운영-조회-경계-2026-12-07)에 기록한다.
 
 ## Curated Documentation Impact
 
-README 보호와 보조 산출물 위치는 `agents` 문서의 해당 규칙을 우선합니다. README 불일치는 수정 요청이 없으면 `decisions.md`의 경로·근거·보류 사유를 참조하는 `NONE`으로 기록할 수 있으며, 이 예외에 별도 후속 항목이나 수정 승인을 요구하지 않습니다. 보존할 Feature 보조 산출물은 활성 Feature의 `artifacts/`에 저장하고 상대경로로 연결합니다.
-
-발견한 문서 불일치는 `decisions.md`에만 남기고 종료하지 않습니다. 현재 사실의 명백한 오류가 승인 범위 안에 있으면 `UPDATE`/`ADD`와 task `Docs`로 연결합니다. 제품 의도 확인이나 범위 확장이 필요하면 충돌한 문서 경로·근거, 확인할 질문, 보류 이유와 실제 후속 task/Feature/issue 참조를 기록합니다. 없는 번호나 승인을 만들지 않습니다. 추적 항목 생성에 승인이 필요하면 사용자 확인 전 해결된 것으로 기록하지 않습니다. `NONE`의 근거에는 알려진 불일치가 없거나, 남은 불일치가 해당 후속 항목으로 추적되고 있음을 설명합니다. 코드나 OpenWiki에 맞추기 위해 미구현 PRD 요구를 삭제하지 않습니다.
-
-> 모든 결정이 `NONE`이어도 영향 판정을 완료합니다. `NONE`은 사람이 관리하는 상위 문서를 검토했지만 변경할 필요가 없다는 뜻입니다. 생성형 OpenWiki 동기화는 별도로 판정합니다.
-
 - **Schema**: 2
-- **Assessment**: Pending
-  - 값: Pending | Complete
-- **Product requirements**: -
-  - 값: NONE | UPDATE | ADD
-- **System architecture**: -
-  - 값: NONE | UPDATE | ADD
-- **Onboarding entrypoint**: -
-  - 값: NONE | UPDATE | ADD
-- **Operational/runtime contract**: -
-  - 값: NONE | UPDATE | ADD
-- **Reason**: -
-- **Targets**: -
-  - UPDATE 또는 ADD가 하나라도 있으면 쉼표로 구분한 `docs:<path>`와 `project:<path>` 대상을 기록합니다.
-  - `docs:<path>`는 설정된 docs 디렉터리 기준이고 `project:<path>`는 프로젝트 저장소 루트 기준입니다. 루트 이름을 반복하지 마세요(예: `docs:docs/agents/constitution.md`가 아니라 `docs:agents/constitution.md`).
-  - 모든 대상은 task `Docs` 목록에 연결하고 Feature 리뷰 전에 활성 Feature scope로 커밋합니다.
-
----
+- **Assessment**: Complete
+- **Product requirements**: UPDATE
+- **System architecture**: UPDATE
+- **Onboarding entrypoint**: NONE
+- **Operational/runtime contract**: UPDATE
+- **Reason**: 결과 화면 동작, 보호된 운영자 조회, 수집 항목과 처리 목적, 배포 시 추가되는 DB 구조를 명시한다. 기존 README 시작 절차에는 알려진 불일치가 없다.
+- **Targets**: docs:prd/foodle-prd.md, docs:prd/architecture-overview.md, docs:prd/runtime-contract.md
 
 ## Additional Curated Impacts
 
-> constitution/custom, 디자인 시스템, API·데이터, 보안, 배포, 관측성처럼 조건부로 존재하는 상위 문서를 판정합니다. 해당 영향이 없으면 `Decision: NONE`을 명시하고 표는 비워 둡니다.
+- **Assessment**: Complete
+- **Decision**: NONE
 
-- **Assessment**: Pending
-- **Decision**: -
-  - 값: NONE | DECLARED
-
-| Kind | Decision | Target | Reason |
-| ---- | -------- | ------ | ------ |
-| -    | -        | -      | -      |
-
-허용 Kind: `engineering-agent-policy`, `design-system-ux`, `api-data-contract`, `security-privacy`, `release-deployment`, `observability`, `other-curated`
-
-`DECLARED` 행의 Decision은 `UPDATE` 또는 `ADD`이고, Target은 `docs:<path>` 또는 `project:<path>`여야 합니다. 모든 Target은 task `Docs` 목록에 연결합니다.
-`docs:<path>`는 설정된 docs 디렉터리에서, `project:<path>`는 프로젝트 저장소 루트에서 해석합니다.
-
----
+의견 화면은 기존 디자인 규칙을 따른다. 공개·어드민 데이터 계약과 개인정보 안내는 위의 제품·아키텍처·런타임 문서 및 실행 화면에 함께 반영한다.
 
 ## Verification Contract
 
-Feature 완료 전 검사는 실제 `workflow.featureChecks`(컴포넌트 override 포함)를 기준으로 작성합니다. 추가 자동 검사는 실행 설정에도 등록하세요. build 포함 여부와 중복 생략 근거, 수동 검증 증거를 명시하세요.
-
-
 ### 변경 분류
 
-- **유형**: COPY | REFACTOR | BUG_FIX | NEW_BEHAVIOR | HIGH_RISK
-- **위험도**: LOW | MEDIUM | HIGH
+- **유형**: NEW_BEHAVIOR
+- **위험도**: MEDIUM
 
 ### 관찰 가능한 계약
 
-- **지원해야 하는 동작**:
-- **전제조건**:
-- **성공 후 보장**:
-- **중요한 실패 후 보장**:
-- **의도적으로 지원하지 않는 사례**:
+- **지원해야 하는 동작**: 성공·실패 결과에서 최대 300자 한·영 의견을 접수하고 인증된 운영자가 최신순으로 읽는다.
+- **전제조건**: 정상적으로 완료한 게시 퍼즐과 그 익명 세션 및 정상 DB 연결이 있다.
+- **성공 후 보장**: DB에 의견 본문, 퍼즐 참조, 접수 시간이 남으며 같은 전송을 한 건으로 처리한다. 게임 상태에 영향이 없다.
+- **중요한 실패 후 보장**: 형식이 틀리거나 완료하지 않은 퍼즐로 보낸 글은 저장하지 않는다. 서버나 응답 실패가 났을 때는 창에서 글을 보존해 재시도할 수 있다. 운영자 인증이 없으면 원문에 접근할 수 없다.
+- **의도적으로 지원하지 않는 사례**: 관리자 답변·삭제 UI, 외부 회신, 설문 분류.
 
 ### 테스트 결정
 
-| 계약 / 요구사항 | 결정                  | 테스트 수준                     | 보호할 현실적인 회귀 | 독립적인 Oracle            |
-| --------------- | --------------------- | ------------------------------- | -------------------- | -------------------------- |
-| (AC/FR 참조)    | NONE \| UPDATE \| ADD | 단위 \| 통합 \| E2E \| 비테스트 | (방지할 실패)        | (스펙/출시 동작/외부 기준) |
+| 계약 / 요구사항 | 결정 | 테스트 수준 | 보호할 현실적인 회귀 | 독립적인 Oracle |
+| --- | --- | --- | --- | --- |
+| US-1 및 FR-2 · 입력·완료 조건 | ADD | 통합 | 공백, 301자, 잘못된 퍼즐, 미완료 세션을 접수 | HTTP 상태와 실제 DB 조회, 한·영 300/301자 및 다른 게시 퍼즐의 미완료 세션을 DB와 비교 |
+| US-1 및 FR-2 · 중복·네트워크 재시도 | ADD | 통합 | 동일 전송이 중복 저장되거나 다른 이용자의 전송과 충돌 | 동시 요청과 쓰기 성공 후 응답 유실을 각각 재시도하고 DB에서 정확히 한 행 확인. 쓰기 실패는 미저장과 내용 유지 확인 |
+| US-2 및 FR-3 · 정렬·편집 없는 접수 목록 | ADD | 통합 | 동일 시각에 밀린 행이 사라지거나 다른 퍼즐 메타데이터를 표시 | 동일 시각 21건의 고정된 예상 순서와 요리 정보를 두 페이지에 걸쳐 독립 확인 |
+| US-1 및 US-2 · 동선과 권한 | NONE | 수동 E2E | 순위에 버튼이 추가되거나 비로그인 응답에 원문이 노출 | 브라우저에서 결과로 진입해 제출 후 로그인된 어드민에서 같은 원문을 확인하고 인증 없는 요청과 비교 |
 
 ### 의도적으로 제외하는 테스트
 
-- (중복, 구현 세부사항, 비지원 합성 입력, 프레임워크 자체 동작 등)
+- 공통 Dialog 자체의 내부 로직 테스트 및 전용 재시도 라이브러리 테스트. 결과 화면에서 열기, 닫기, 초점 복귀, 실패 후 글 유지와 전송 결과를 관찰한다.
+- 결과 이미지 생성, 워커 외부 호출, 랭킹 재등록을 위한 새로운 픽스처는 추가하지 않는다. UI 검증은 격리 DB와 완료 결과를 사용한다.
 
 ### 검증 실행
 
-성능 개선이 목적이거나 주장되는 변경은 `decisions.md`의 **성능 개선 근거 기록**에 맞춰 기준선 revision, 지표·단위·개선 방향·목표·부작용 한계, 재현 명령·환경·데이터·부하·캐시·워밍업·반복/표본·통계·원본 근거 저장 방식을 여기서 정합니다. 구현 전후 같은 절차를 사용하고 ADR의 `Performance Evidence`로 결과를 연결합니다. 측정이 불가능한 조건과 대체 근거의 한계를 명시하며 승인되지 않은 영구 테스트·벤치마크를 추가하지 않습니다.
-
-- **구현 중**:
-- **태스크 완료 전**:
-- **Feature 완료 전**:
-- **수동/UI 검증**:
-- **전체 테스트 필요 여부**: Yes | No — (이유)
-
----
+- **구현 중**: 격리된 PostgreSQL에서 전체 마이그레이션과 `pnpm test:integration tests/integration/result-feedback.test.ts`를 실행한다.
+- **태스크 완료 전**: 그 태스크의 통합 또는 브라우저 검사와 `git diff --check`를 실행한다.
+- **Feature 완료 전**: 설정된 `pnpm test`, `pnpm build`를 모두 실행하고, 브라우저에서 결과·접수 목록·비인증 접근을 확인한다. 대상 통합 검사는 로컬 PostgreSQL을 쓰므로 환경을 지정해 별도로 실행한다. 기존 버전의 결과 읽기를 마이그레이션 후 격리 DB에서 확인하고 의견 보존 및 게임·랭킹 상태 불변을 확인한다.
+- **수동/UI 검증**: KO/EN, 성공/실패 결과, 공유 후 버튼 위치, 글자 수·취소·재시도, 작은 화면, Escape 후 포커스, 자유 입력 하나, 한·영 개인정보 안내, 어드민 빈 상태·KST·일반 텍스트 줄바꿈·새로고침 및 비인증 접근을 격리 서버로 확인한다. 의견 테이블 열도 확인한다.
+- **전체 테스트 필요 여부**: Yes — 설정의 전체 단위 테스트와 Next.js 빌드가 필요하다. PostgreSQL 회귀는 이 기능의 통합 검사를 실행한다.
 
 ## 관련 문서
 
-- Spec: [spec.md](./spec.md)
-- Decisions: [decisions.md](./decisions.md)
+- Spec: [spec.md](spec.md)
+- Decisions: [decisions.md](decisions.md)

@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 import { CalendarDays } from "reicon-react/icons/CalendarDays";
 import { ChefHat } from "reicon-react/icons/ChefHat";
+import { Inbox } from "reicon-react/icons/Inbox";
 import { Layers } from "reicon-react/icons/Layers";
 import { Logout } from "reicon-react/icons/Logout";
 
@@ -15,11 +16,12 @@ import {
   foodlePageClassName, foodlePageTitlePillClassName, foodleShellClassName, journalBodyClassName, journalPageClassName,
 } from "@/shared/ui/foodle-layout";
 
-import { ADMIN_HOME_PATH, ADMIN_INGREDIENTS_PATH, ADMIN_LOGOUT_API_PATH } from "@/shared/lib/admin-routes";
+import { ADMIN_FEEDBACK_PATH, ADMIN_HOME_PATH, ADMIN_INGREDIENTS_PATH, ADMIN_LOGOUT_API_PATH } from "@/shared/lib/admin-routes";
 
 const sections = [
   { label: "월간 편성", href: ADMIN_HOME_PATH, activePath: ADMIN_HOME_PATH, Icon: CalendarDays },
   { label: "재료 조회", href: ADMIN_INGREDIENTS_PATH, activePath: ADMIN_INGREDIENTS_PATH, Icon: Layers },
+  { label: "접수 의견", href: ADMIN_FEEDBACK_PATH, activePath: ADMIN_FEEDBACK_PATH, Icon: Inbox },
 ];
 
 function AdminNavigation() {

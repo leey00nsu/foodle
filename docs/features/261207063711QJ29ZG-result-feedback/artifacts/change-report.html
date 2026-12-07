@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Foodle · 결과 의견 접수 시안</title>
+<style>
+  :root { color-scheme: light; font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; color:#48271f; background:#f8ede0; }
+  * { box-sizing:border-box; }
+  body { margin:0; }
+  main { max-width:1100px; margin:auto; padding:clamp(14px,4vw,40px); }
+  h1,h2,h3,p { margin:0; }
+  h1 { font-size:clamp(24px,5vw,38px); }
+  h2 { font-size:1.25rem; }
+  p { line-height:1.55; overflow-wrap:anywhere; }
+  .subtitle { margin-top:6px; color:#745345; }
+  .comparison { display:grid; grid-template-columns:1fr 1.16fr; align-items:start; gap:16px; margin:26px 0 20px; }
+  .panel { border:1px solid #e8cdb8; background:#fff9f1; border-radius:20px; padding:clamp(12px,2.8vw,22px); box-shadow:0 3px 10px #66380012; }
+  .mock { position:relative; display:grid; align-content:start; gap:10px; margin-top:12px; min-height:300px; padding:14px; border-radius:16px; border:1px solid #e8cdb8; background:linear-gradient(#ffe9d8,#fff3e3); }
+  .result-secondary { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .result-secondary .control { padding-inline:6px; }
+  .mock-heading { padding:12px; text-align:center; background:#fff9f1; border:1px solid #e8cdb8; border-radius:12px; }
+  .mock-heading p { font-size:.9rem; }
+  .control { display:flex; align-items:center; justify-content:center; text-align:center; gap:7px; min-height:44px; padding:9px 16px; border:1px solid #ddbdab; border-radius:999px; box-shadow:0 2px #ddbda999; background:#fff8ee; color:#542c21; font:inherit; font-weight:750; }
+  .control.primary { background:linear-gradient(#ffe271,#ffbb2a); border-color:#db891d; color:#48270d; box-shadow:0 2px #db891d; }
+  .comparison .note { margin-top:10px; color:#79584b; font-size:.88rem; }
+  .overlay { display:grid; margin-top:12px; padding:clamp(7px,2vw,15px); border-radius:16px; background:#5a463c; }
+  .dialog { position:relative; display:grid; gap:13px; padding:16px; border:1px solid #eed6c5; border-radius:22px; background:linear-gradient(#fffaf3,#fff3e6); box-shadow:0 3px 12px #30170855; }
+  .dialog h3 { font-size:1.22rem; }
+  .heading { display:flex; align-items:center; gap:10px; padding-right:34px; }
+  .heading img { width:clamp(42px,10vw,78px); height:auto; }
+  .heading p { margin-top:4px; font-size:.9rem; }
+  .close { position:absolute; top:8px; right:8px; min-height:36px; width:36px; padding:0; font-size:1.25rem; }
+  .dialog label { font-size:.91rem; font-weight:750; }
+  .field { display:grid; gap:5px; }
+  .input { border:1px solid #ddbdab; background:#fffdf8; border-radius:13px; padding:10px; }
+  textarea { width:100%; padding:0; display:block; min-height:72px; resize:vertical; border:0; color:inherit; font:inherit; background:transparent; }
+  .input:focus-within { outline:2px solid #9b502f; }
+  textarea:focus { outline:none; }
+  .counter { display:block; text-align:right; color:#765145; font-size:.8rem; }
+  .actions { display:grid; grid-template-columns:2fr 3fr; gap:8px; }
+  .sample { margin-top:12px; padding:14px; border-radius:12px; background:#fff0df; }
+  .sample p + p { margin-top:6px; }
+  .admin { display:grid; gap:12px; margin-top:20px; }
+  .admin-nav { display:flex; gap:6px; flex-wrap:wrap; border-bottom:1px solid #e8cdb8; padding-bottom:10px; }
+  .admin-nav span { border-radius:8px; padding:7px 10px; background:#f7ebdf; }
+  .admin-nav .active { background:#794235; color:#fffaf3; font-weight:750; }
+  .submission { display:grid; grid-template-columns:minmax(8rem,1fr) minmax(0,3fr); gap:12px; padding:13px; border:1px solid #e8cdb8; border-radius:12px; }
+  .submission small { display:block; margin-top:4px; color:#79584b; }
+  .fine { margin-top:15px; color:#79584b; font-size:.88rem; }
+  @media (max-width:700px) { .comparison { grid-template-columns:1fr; } .mock { min-height:auto; } }
+  @media (max-width:390px) { .heading img { width:42px; } .submission { grid-template-columns:1fr; } }
+</style>
+</head>
+<body><main>
+  <h1>결과 화면에서 의견 전달하기</h1>
+  <p class="subtitle">같은 플레이 결과에서 의견을 보내고, 운영자가 접수 내용을 확인하는 흐름의 목업입니다.</p>
+
+  <div class="comparison">
+    <section class="panel" aria-labelledby="current-title">
+      <h2 id="current-title">현재 결과 화면</h2>
+      <div class="mock">
+        <div class="mock-heading"><strong>오늘의 플레이 완료!</strong><p>오늘의 요리 레시피</p></div>
+        <span class="control primary">결과 공유하기</span>
+        <span class="control">게임으로 돌아가기</span>
+      </div>
+      <p class="note">결과 화면의 공유와 돌아가기 배치를 의도만 보이도록 그렸습니다. 근거는 <code>final-result.tsx</code>입니다.</p>
+    </section>
+
+    <section class="panel" aria-labelledby="proposal-title">
+      <h2 id="proposal-title">제안 · 결과 화면과 의견 창</h2>
+      <div class="mock">
+        <div class="mock-heading"><strong>오늘의 플레이 완료!</strong><p>오늘의 요리 레시피</p></div>
+        <span class="control primary">결과 공유하기</span>
+        <div class="result-secondary"><span class="control">게임판으로 돌아가기</span><strong class="control">의견 전달하기</strong></div>
+      </div>
+      <div class="overlay">
+        <section class="dialog" aria-labelledby="dialog-title">
+          <span class="close control" aria-hidden="true">×</span>
+          <div class="heading">
+            <img src="../../../../public/foodle-art/chef-retry.webp" alt="">
+            <div><h3 id="dialog-title">의견 전달하기</h3><p>푸들을 플레이하면서 느낀 점이나 바라는 점을 알려주세요.</p></div>
+          </div>
+          <div class="field">
+            <label for="message">의견을 입력해 주세요</label>
+            <div class="input"><textarea id="message" maxlength="300" placeholder="여기에 의견을 적어 주세요." aria-describedby="counter"></textarea><small class="counter" id="counter">0 / 300</small></div>
+          </div>
+          <div class="actions"><span class="control">취소</span><span class="control primary">보내기</span></div>
+        </section>
+      </div>
+      <p class="note">입력창에서 글자 수를 확인할 수 있습니다. 버튼은 위치와 모양을 보여주는 목업입니다. FR-1, US-1</p>
+    </section>
+  </div>
+
+  <section class="panel" aria-labelledby="admin-title">
+    <h2 id="admin-title">제안 · 어드민 접수 의견</h2>
+    <div class="admin">
+      <div class="admin-nav"><span>월간 편성</span><span>재료 조회</span><span class="active">접수 의견</span></div>
+      <div class="submission">
+        <div><strong>12월 7일 · 치즈버거</strong><small>12월 7일 20:31 KST 접수</small></div>
+        <p>작은 화면에서 재료 아이콘을 조금 더 크게 보고 싶어요.</p>
+      </div>
+    </div>
+    <div class="sample">
+      <p><strong>저장 성공</strong> · 의견이 전달됐어요.</p>
+      <p><strong>저장 실패</strong> · 의견을 보내지 못했어요. 내용을 유지한 채 다시 보낼 수 있어요.</p>
+      <p><strong>접수 0건</strong> · 아직 접수된 의견이 없어요.</p>
+    </div>
+    <p class="fine">요리명과 접수 내용은 예시입니다. 실제 구현에서는 관리자 로그인, 저장 후 조회, 실패 후 재시도를 검증합니다. FR-2, FR-3, US-2</p>
+  </section>
+  <section class="panel admin" aria-labelledby="verification-title">
+    <h2 id="verification-title">격리 환경에서 확인한 구현</h2>
+    <p>클리어와 3회 실패 결과에서 의견을 보냈습니다. 360px 화면과 한·영 입력창, 저장 후 접수 목록 새로고침, 비인증 접근, 입력을 유지하는 재전송을 확인했습니다. 탭 복귀로 결과를 다시 조회한 뒤에도 같은 의견은 한 건만 저장됐습니다.</p>
+    <p>공유 버튼 아래에 돌아가기와 의견 버튼을 나란히 배치한 뒤 한국어·영어 320·390·1024px 및 320px의 최종 실패 화면에서 확인했습니다.</p>
+  </section>
+</main>
+<script>
+  const field = document.getElementById('message');
+  const counter = document.getElementById('counter');
+  field.addEventListener('input', () => { counter.textContent = field.value.length + ' / 300'; });
+</script>
+</body>
+</html>

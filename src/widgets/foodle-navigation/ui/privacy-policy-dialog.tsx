@@ -51,6 +51,7 @@ export function PrivacyPolicyDialog() {
               <li>{t.rich("localStorage", { strong, code })}</li>
               <li>{t.rich("play", { strong })}</li>
               <li>{t.rich("rankings", { strong })}</li>
+              <li>{t.rich("feedback", { strong })}</li>
               <li>{t.rich("automatic", { strong })}</li>
               <li>{t.rich("rateLimiting", { strong })}</li>
               <li>{t.rich("emailCollection", { strong })}</li>
@@ -62,6 +63,7 @@ export function PrivacyPolicyDialog() {
             <ul>
               <li>{t("servicePurpose")}</li>
               <li>{t("securityPurpose")}</li>
+              <li>{t("feedbackPurpose")}</li>
               <li>{t("contactPurpose")}</li>
             </ul>
           </section>
@@ -71,6 +73,7 @@ export function PrivacyPolicyDialog() {
             <ul>
               <li>{t.rich("browserRetention", { strong, days: PLAYER_SESSION_MAX_AGE_DAYS })}</li>
               <li>{t.rich("serverRetention", { strong })}</li>
+              <li>{t.rich("feedbackRetention", { strong })}</li>
               <li>{t.rich("rateRetention", { strong, hours: 24 })}</li>
               <li>{t.rich("emailRetention", { strong })}</li>
               <li>{t.rich("deletionMethod", { strong })}</li>

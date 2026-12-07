@@ -39,16 +39,12 @@ export function ResultShareActions({ puzzle, progress, layout = "default", class
   }
 
   return (
-    <div className={cn(
-      "foodle-result-share text-center",
-      inFooter ? "grid w-full min-w-0 grid-cols-1 gap-[.65rem]" : "w-[min(100%,34rem)]",
-      className,
-    )}>
+    <div className={cn("foodle-result-share grid w-full min-w-0 grid-cols-1 gap-[.65rem] text-center", className)}>
       <FoodleButton
         appearance="gold"
         className={cn(
           "foodle-share-toggle group/share w-full",
-          !inFooter && "mb-[.55rem] text-[clamp(1rem,3.4vw,1.35rem)]/[1.25]",
+          !inFooter && "text-[clamp(1rem,3.4vw,1.35rem)]/[1.25]",
         )}
         size={inFooter ? "default" : "large"}
         aria-expanded={open}

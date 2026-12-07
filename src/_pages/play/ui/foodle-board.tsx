@@ -23,6 +23,7 @@ import type { AvailableToday, TodayScreen } from "@/features/play-puzzle/api/pla
 import { useCookNetwork, usePlayActions, usePlayStore, useTodayScreen } from "@/features/play-puzzle/model/play-context";
 import { correctSelections, missedIngredientIds, requiredSelectionCount, type CookFailure, type PlaySession } from "@/features/play-puzzle/model/play-state";
 import { useWelcomeActions, useWelcomePending } from "@/features/play-puzzle/model/welcome";
+import { useResultFeedback } from "@/features/result-feedback/model/use-result-feedback";
 import { cn } from "@/shared/lib/utils";
 import { Card } from "@/shared/ui/card";
 import { FoodleButton } from "@/shared/ui/foodle-button";
@@ -697,6 +698,9 @@ export function FoodleGamePage() {
 export function FoodleResultPage() {
   const router = useRouter();
   const { screen, reloadToday } = useTodayScreen();
+  const feedback = useResultFeedback(screen.status === "available" && screen.today.progress.completed
+    ? { puzzleId: screen.today.puzzle.id, playScope: screen.source.session }
+    : undefined);
   if (screen.status !== "available") return <BoardFallback page="result" screen={screen} reload={reloadToday} />;
   const { puzzle, progress } = screen.today;
   if (!progress.completed) return <BoardFallback page="result" screen={{ status: "loading" }} reload={reloadToday} />;
@@ -708,6 +712,7 @@ export function FoodleResultPage() {
       progress={progress}
       playScope={screen.source.session}
       reloadToday={reloadToday}
+      feedback={feedback}
       header={<PlayHeader result />}
       onBack={() => router.push(FOODLE_PLAY_PATH)}
     />

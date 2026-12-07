@@ -6,6 +6,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import type { DailyPuzzle, PuzzleProgress } from "@/entities/puzzle/model/contracts";
 import { PublicRecipeResult } from "@/entities/puzzle/ui/recipe-result";
+import type { useResultFeedback } from "@/features/result-feedback/model/use-result-feedback";
+import { ResultFeedbackDialog } from "@/features/result-feedback/ui/result-feedback-dialog";
 import { ResultShareActions } from "@/features/share-result/ui/result-share-actions";
 import { SECOND_MS, SECONDS_PER_HOUR, SECONDS_PER_MINUTE } from "@/shared/lib/time-units";
 import { msUntilNextKstDay } from "@/shared/lib/kst-date";
@@ -78,13 +80,14 @@ function NextDishCountdown({ date }: { date: string }) {
   );
 }
 
-export function FinalResult({ puzzle, progress, header, onBack, playScope, reloadToday }: {
+export function FinalResult({ puzzle, progress, header, onBack, playScope, reloadToday, feedback }: {
   puzzle: DailyPuzzle;
   progress: PuzzleProgress;
   header: ReactNode;
   onBack: () => void;
   playScope: string | null;
   reloadToday: () => void;
+  feedback: ReturnType<typeof useResultFeedback>;
 }) {
   const t = useTranslations("Result");
   const locale = useLocale();
@@ -152,11 +155,12 @@ export function FinalResult({ puzzle, progress, header, onBack, playScope, reloa
           countdown={<Reveal order={2}><NextDishCountdown date={puzzle.date} /></Reveal>}
         />
         {recipe && <Reveal order={3}><PublicRecipeResult recipe={recipe} options={puzzle} matched={matched} /></Reveal>}
-        <Reveal className="grid justify-items-center gap-[.72rem]" order={4}>
-          <ResultShareActions puzzle={puzzle} progress={progress} />
-          <FoodleButton appearance="cream" onClick={onBack}>
-            <ArrowLeft weight="Filled" aria-hidden="true" /> <span>{t("back")}</span>
+        <Reveal className="grid w-full max-w-[34rem] grid-cols-2 justify-self-center gap-[.72rem]" order={4}>
+          <ResultShareActions puzzle={puzzle} progress={progress} className="col-span-full" />
+          <FoodleButton appearance="cream" className="px-2" onClick={onBack}>
+            <ArrowLeft weight="Filled" aria-hidden="true" /> <span className="min-w-0 text-balance">{t("back")}</span>
           </FoodleButton>
+          <ResultFeedbackDialog feedback={feedback} />
         </Reveal>
       </div>
     </main>

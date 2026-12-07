@@ -2,6 +2,7 @@ export const ADMIN_ROOT_PATH = "/admin";
 export const ADMIN_LOGIN_PATH = `${ADMIN_ROOT_PATH}/login`;
 export const ADMIN_HOME_PATH = `${ADMIN_ROOT_PATH}/puzzles`;
 export const ADMIN_INGREDIENTS_PATH = `${ADMIN_ROOT_PATH}/ingredients`;
+export const ADMIN_FEEDBACK_PATH = `${ADMIN_ROOT_PATH}/feedback`;
 export const ADMIN_LOGIN_API_PATH = "/api/admin/login";
 export const ADMIN_LOGOUT_API_PATH = "/api/admin/logout";
 export const ADMIN_MENU_PLANNING_API_PATH = "/api/admin/menu-planning";

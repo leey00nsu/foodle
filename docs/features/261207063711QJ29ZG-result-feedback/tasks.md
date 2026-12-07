@@ -23,22 +23,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: foodle
 - **브랜치**: `feat/261207063711QJ29ZG-result-feedback`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: docs/features/261207063711QJ29ZG-result-feedback/artifacts/feature-review.json
+- **Feature 리뷰 Decision**: 결정: changes_requested · 후속 마이그레이션 검사, 초안의 탭 복귀, 운영 문서 보완
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: d76cde4dc1eb3d7706823bbebd3123c8e99fa762
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: 3c38566d16a7635f57ea188166be94e6fc26185c
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -68,12 +68,42 @@
 
 ## 태스크 목록
 
-> 아래에 태스크를 추가하세요. **최소 1개가 필요**합니다.
-> 태스크는 하나의 순차 리스트로 유지하고, 위에서 아래 순서 자체를 실행 우선순위로 취급하세요.
-> 새 태스크 append에는 `npx lee-spec-kit task add <feature-ref> --title "..." --ref NON-PRD --acceptance "..." --check "..." --doc "docs:prd/system-architecture.md"` 사용을 우선하세요.
-> 새 태스크는 마지막 기존 태스크 아래에 완전한 태스크 블록으로 추가하세요. `PRD-FR-001`이나 `PRD-SCOPE-V1-DESKTOP-EDITOR`처럼 이미 정의된 PRD key를 사용하거나, 내부 작업이면 `[NON-PRD]`를 사용합니다.
-> placeholder 상태의 `Acceptance` / `Checklist`를 그대로 두지 마세요. 구체 항목이 아니면 구현을 시작하지 않습니다.
-> 수동 편집이 필요하면 현재 태스크 근처가 아니라 `태스크 목록`의 마지막 기존 태스크 block 아래에만 append 하세요.
+- [DONE][PRD-FR-007] T-261207063711QJ29ZG-01 의견 접수 저장소와 공개 제출 경로
+  - Acceptance:
+    - 완료·실패 결과의 유효한 의견을 저장하고 유효하지 않은 요청에는 접근·형식 오류만 반환한다. 같은 세션과 요청 ID의 동시 재전송은 한 건을 남긴다.
+    - 운영자 목록 서비스는 요리 정보와 본문, 접수 시각을 안정적으로 페이지 조회한다.
+  - Checklist:
+    - [x] 전용 테이블과 Drizzle 마이그레이션을 추가하고, 세션 검사와 재전송 방지 저장 경로를 구현한다.
+    - [x] 의견 제출·운영 조회 통합 검사와 코드 확인을 완료한다.
+  - Docs:
+    - docs:prd/architecture-overview.md
+    - docs:prd/runtime-contract.md
+
+- [DONE][PRD-FR-007] T-261207063711QJ29ZG-02 결과 의견 모달과 운영자 접수 화면
+  - Acceptance:
+    - 결과 공유 아래에서 KO/EN 의견을 작성하고 접수 확인을 보며, 실패 시 같은 글로 재시도할 수 있다.
+    - 운영자만 접수 메뉴에서 원문과 요리를 조회하고, 공개 결과나 전체 순위에서 저장된 원문이 드러나지 않는다.
+  - Checklist:
+    - [x] 두 언어의 결과 모달과 개인정보 안내, 어드민 접수 메뉴와 목록을 연결한다.
+    - [x] 격리된 서버에서 공개 모달과 운영 조회 경로를 브라우저로 검증한다.
+  - Docs:
+    - docs:prd/foodle-prd.md
+
+- [DONE][PRD-FR-007] T-261207063711QJ29ZG-03 결과 공유와 하단 버튼 가로 배치
+  - Date: 2026-12-07
+  - Acceptance:
+    - 플레이 결과의 공유 버튼은 윗줄 전체를 쓰고, 게임판으로 돌아가기와 의견 전달하기를 아래에 왼쪽·오른쪽 순서로 같은 너비로 표시한다.
+    - 한국어·영어 모바일에서 버튼을 누를 수 있고 공유 패널과 의견 모달이 정상적으로 열린다.
+  - Checklist:
+    - [x] 공유 영역과 하단 두 버튼의 배치를 변경한다.
+    - [x] 한국어·영어의 화면 폭과 동작을 브라우저에서 확인한다.
+  - Docs:
+    - docs:prd/foodle-prd.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
 
 ---
 
@@ -89,9 +119,11 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+
+- 구현 결과 승인 (2026-12-07 KST) — 사용자가 `A`를 선택했다.
 
 ### 테스트 실행 기록
 
@@ -100,6 +132,13 @@
 
 | 명령어                   | 마지막 실행(로컬, YYYY-MM-DD) | 결과               |
 | ------------------------ | ----------------------------- | ------------------ |
-| `{실행한 테스트 명령어}` | `-`                           | `{PASS/FAIL 요약}` |
+| `pnpm test:integration tests/integration/result-feedback.test.ts` | 2026-12-07 | PASS · 격리 PostgreSQL 5개 |
+| `pnpm exec tsc --noEmit` | 2026-12-07 | PASS · 의견 접수와 운영 조회의 타입 확인 |
+| `pnpm test` | 2026-12-07 | PASS · 267개 |
+| `pnpm build` | 2026-12-07 | PASS · 실서비스 빌드, 새 공개 제출과 어드민 경로 포함 |
+| `pnpm test:integration` | 2026-12-07 | PASS · 격리 PostgreSQL 169개. 후속 마이그레이션을 반영해 재실행 |
+| 격리 브라우저 E2E | 2026-12-07 | PASS · 클리어·3회 실패, 360px 모달, KO/EN, 탭 복귀 후 모달과 초안 복원, 재전송 및 운영 조회, 320·390·1024px 하단 버튼 배치와 조작 |
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.
+
+<!-- lee-spec-kit:workflow-sync sha256:4b83c259c17778599a026eb58069a04be0b4f56b9bce93a5daaf7d60b33eb206 -->

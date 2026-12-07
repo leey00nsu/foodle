@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 import { runDailyPuzzleCommand } from "../../scripts/daily-puzzle";
 import { migrateDishNames } from "../../scripts/migrate-dish-names";
-import { migrateDatabase } from "../../scripts/migrate";
+import { databaseMigrations, migrateDatabase } from "../../scripts/migrate";
 import { seedDailyPuzzle } from "../../scripts/seed-data";
 import type { DailyPuzzleBlueprint } from "@/entities/puzzle/model/blueprint";
 import type { CookSelection, PuzzlePublicData, RecipeAnswer } from "@/entities/puzzle/model/contracts";
@@ -3341,10 +3341,28 @@ describe("daily puzzle blueprint reservation", () => {
           } },
         ],
       });
-      const after = await snapshot();
+      const afterBackfill = await snapshot();
       expect(await migrateDishNames(url, { apply: true })).toMatchObject({ state: "already_applied", changes: 0 });
+      expect(await snapshot()).toEqual(afterBackfill);
+
       await migrateDatabase(url);
-      expect(await snapshot()).toEqual(after);
+      const afterMigrate = await snapshot();
+      const { ledger: backfillLedger, ...beforeJob } = afterBackfill[0];
+      const { ledger: migratedLedger, ...afterJob } = afterMigrate[0];
+      expect(afterJob).toEqual(beforeJob);
+      expect(migratedLedger.slice(0, backfillLedger.length)).toEqual(backfillLedger);
+      const { migrations, canonicalNames } = databaseMigrations();
+      const laterMigrations = migrations.filter(({ folderMillis }) => folderMillis > canonicalNames.folderMillis);
+      expect(migratedLedger.slice(backfillLedger.length)).toEqual(laterMigrations.map(({ folderMillis, hash }) => ({
+        id: expect.any(Number),
+        created_at: folderMillis,
+        hash,
+      })));
+      const { rows: [{ relation }] } = await pool.query("select to_regclass('result_feedback')::text as relation");
+      expect(relation).toBe("result_feedback");
+
+      await migrateDatabase(url);
+      expect(await snapshot()).toEqual(afterMigrate);
       expect((await pool.query("select * from daily_puzzle_combination_images order by combo_key")).rows).toEqual(originalImages);
 
       batch.items.forEach((item) => Object.assign(item, completeBatchItem(item)));
