@@ -17,7 +17,10 @@ const record: CompletedRecord = {
 const pastDish = {
   puzzleId: "puzzle-past", date: "2026-11-28", title: "지난 요리", imageUrl: "/past.webp", category: "dessert" as const,
 };
-const cookbookSnapshot: CookbookSnapshot = { date: today, currentPuzzleId: record.puzzleId, dishes: [pastDish] };
+const currentDishName = { puzzleId: record.puzzleId, title: "대표 요리명", titleEn: "Verified recipe name", category: "chinese" as const };
+const cookbookSnapshot: CookbookSnapshot = {
+  date: today, currentPuzzleId: record.puzzleId, currentDishName, dishes: [pastDish],
+};
 const failure: CompletedRecord = { ...record, success: false, attempts: 3, stars: 0, menu: undefined };
 
 afterEach(() => {
@@ -140,28 +143,21 @@ describe("chef history", () => {
 });
 
 describe("cookbook completion cards", () => {
-  it.each([record, failure])("shows a matching completion with $stars stars before the past dishes", (completed) => {
-    expect(cookbookCards(cookbookSnapshot, { today, records: [completed] })).toEqual([
-      {
-        puzzleId: record.puzzleId, date: today, title: record.title, imageUrl: record.imageUrl,
-        category: completed.menu?.category, stars: completed.stars, isToday: true,
-      },
-      { ...pastDish, stars: null, isToday: false },
-    ]);
+  it.each([record, failure])("puts today's $stars-star completion only in My records", (completed) => {
+    expect(cookbookCards(cookbookSnapshot, { today, records: [completed] })).toEqual({
+      personal: [{ ...currentDishName, date: today, imageUrl: record.imageUrl, stars: completed.stars, isToday: true }],
+      past: [{ ...pastDish, stars: null, isToday: false }],
+    });
   });
 
-  it("keeps the past list when the current ID, completion or date does not match", () => {
-    const pastOnly = [{ ...pastDish, stars: null, isToday: false }];
+  it("keeps only public cards when today's local completion and server metadata do not match", () => {
+    const pastOnly = { personal: [], past: [{ ...pastDish, stars: null, isToday: false }] };
     expect(cookbookCards(cookbookSnapshot)).toEqual(pastOnly);
     expect(cookbookCards(cookbookSnapshot, { today, records: [] })).toEqual(pastOnly);
-    const currentDishName = { puzzleId: record.puzzleId, title: "대표 요리명", titleEn: "Verified recipe name" };
-    const bilingual = { ...cookbookSnapshot, currentDishName };
-    expect(cookbookCards(bilingual, { today, records: [] })).toEqual(pastOnly);
-    expect(cookbookCards(bilingual, { today, records: [record] })[0]).toMatchObject(currentDishName);
-    expect(record).not.toHaveProperty("titleEn");
+    expect(cookbookCards({ ...cookbookSnapshot, currentDishName: undefined }, { today, records: [record] })).toEqual(pastOnly);
     expect(cookbookCards({
-      ...bilingual, currentDishName: { ...currentDishName, puzzleId: "wrong" },
-    }, { today, records: [record] })[0]).not.toHaveProperty("titleEn");
+      ...cookbookSnapshot, currentDishName: { ...currentDishName, puzzleId: "wrong" },
+    }, { today, records: [record] })).toEqual(pastOnly);
     expect(cookbookCards({ ...cookbookSnapshot, currentPuzzleId: null }, { today, records: [record] }))
       .toEqual(pastOnly);
     expect(cookbookCards(cookbookSnapshot, { today, records: [{ ...record, puzzleId: "wrong" }] }))
@@ -173,23 +169,45 @@ describe("cookbook completion cards", () => {
       .toEqual(pastOnly);
   });
 
+  it("annotates only matching published cards with older local completions and preserves server metadata", () => {
+    const olderDish = { ...pastDish, puzzleId: "older", date: "2026-11-27", category: "unclassified" as const };
+    const unplayed = { ...pastDish, puzzleId: "unplayed", date: "2026-11-26" };
+    const cards = cookbookCards({ ...cookbookSnapshot, dishes: [pastDish, olderDish, unplayed] }, {
+      today,
+      records: [
+        { ...record, puzzleId: olderDish.puzzleId, date: olderDish.date },
+        { ...failure, puzzleId: pastDish.puzzleId, date: pastDish.date },
+        { ...record, puzzleId: "unpublished", date: pastDish.date },
+        { ...record, puzzleId: unplayed.puzzleId, date: olderDish.date },
+      ],
+    });
+    const completedPast = [
+      { ...pastDish, stars: 0, isToday: false },
+      { ...olderDish, stars: 3, isToday: false },
+    ];
+    expect(cards).toEqual({
+      personal: completedPast,
+      past: [...completedPast, { ...unplayed, stars: null, isToday: false }],
+    });
+  });
+
   it.each([record, failure])("keeps one rollover card with $stars stars during and after refresh", (completed) => {
     const nextDate = "2026-11-30";
     const nextDayHistory = { today: nextDate, records: [completed] };
     const nextDayArchiveDish = {
       puzzleId: record.puzzleId, date: today, title: "공개된 비빔밥", imageUrl: "/published-bibimbap.webp", category: "korean" as const,
     };
-    const expectedResults = [
-      [record.puzzleId, completed.stars, false],
-      [pastDish.puzzleId, null, false],
-    ];
-    const results = (snapshot: CookbookSnapshot) => cookbookCards(snapshot, nextDayHistory)
-      .map(({ puzzleId, stars, isToday }) => [puzzleId, stars, isToday]);
+    const pastCard = { ...pastDish, stars: null, isToday: false };
+    const publishedCard = { ...nextDayArchiveDish, stars: completed.stars, isToday: false };
     const refreshed = { date: nextDate, currentPuzzleId: "new-puzzle", dishes: [nextDayArchiveDish, pastDish] };
 
-    expect(results(cookbookSnapshot)).toEqual(expectedResults);
-    expect(results(refreshed)).toEqual(expectedResults);
-    expect(cookbookCards(refreshed, nextDayHistory)[0]).toMatchObject(nextDayArchiveDish);
-    expect(results({ ...cookbookSnapshot, dishes: refreshed.dishes })).toEqual(expectedResults);
+    expect(cookbookCards(cookbookSnapshot, nextDayHistory)).toEqual({
+      personal: [{ ...currentDishName, date: today, imageUrl: record.imageUrl, stars: completed.stars, isToday: false }],
+      past: [pastCard],
+    });
+    expect(cookbookCards(refreshed, nextDayHistory)).toEqual({
+      personal: [publishedCard],
+      past: [publishedCard, pastCard],
+    });
   });
 });

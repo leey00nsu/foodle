@@ -1,152 +1,105 @@
 # Implementation Plan: landing-results-cookbook-polish
 
-> 필수 제목을 유지합니다. 기술 스택, 아키텍처, 파일 구조에 영향받는 구성 요소와 데이터 흐름, 변경 경로를 기록합니다. 작은 변경은 재사용하는 기존 방식과 바뀌는 경로만 간단히 적어도 됩니다.
-
-> 스펙이 승인된 후 작성합니다.
-> canonical docs surface 밖의 unmanaged docs 산출물(예: `docs/plans/*`, `docs/superpowers/*`)이 있더라도, 아키텍처/파일/테스트 내용은 이 파일로 흡수하고 최종 SSOT는 여기로 유지합니다.
-
----
-
 ## 개요
 
 - **기능 ID**: 261207090938Z5WCVG
 - **대상 레포**: foodle
 - **작성일**: 2026-12-07
-- **상태**: -
-  - 값: Draft | Review | Approved
-- **Plan 검수**: Pending
-  - 값: Pending | Running | Done
-- **Plan 검수 Evidence**: -
-  - 예: `docs/features/F001-foo/decisions.md` 또는 docs 루트 아래의 실제 리뷰 산출물
-- **Plan 검수 Decision**: -
-  - 형식: `결정: approve|changes_requested|blocked ...` 또는 `decision: ...`
-- **Plan 검수 Round**: -
-  - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Plan 검수 Spec Hash**: -
-  - `workflow-stage --json`이 반환한 정확한 `specHash`
-- **Plan 검수 Plan Hash**: -
-  - `workflow-stage --json`이 반환한 정확한 `planHash`
-
----
+- **상태**: Approved
+- **Plan 검수**: Done
+- **Plan 검수 Evidence**: docs/features/261207090938Z5WCVG-landing-results-cookbook-polish/artifacts/plan-review.json
+- **Plan 검수 Decision**: 결정: changes_requested · 로딩 계측과 공개·롤백 검증 보강
+- **Plan 검수 Round**: 1
+- **Plan 검수 Spec Hash**: 531e2d38a59e01a432db4d05fa1043501c5469d10869774603883d3235defcb4
+- **Plan 검수 Plan Hash**: bda258b9aaa068a8ba9a49874dc4f24c470e35c6636ae94667380d6d4d66420b
 
 ## 기술 스택
 
 | 구분 | 선택 | 이유 |
-| ---- | ---- | ---- |
-
----
+| --- | --- | --- |
+| 랜딩 | 현재 Tailwind 유틸리티 | 소개 문구의 페인트만 바꾸고 레이아웃과 이미지 자산을 유지한다. |
+| 결과 | React, TanStack Query, Leement Skeleton, 기존 Motion | 별도 랭킹 조회와 개인 세션 보호를 유지하면서 결과 흐름의 공간을 처음부터 예약한다. |
+| 도감 | Next.js 서버 조회, Drizzle, 기존 브라우저 완료 기록, next-intl | 실제 게시 회차의 분류와 기존 공개 경계를 사용한다. 새 마이그레이션 없이 진행한다. |
 
 ## 아키텍처
 
-(컴포넌트 구조, 데이터 흐름)
-
----
+1. 랜딩의 두 소개 문구 변형에 사용되는 기존 소개 문단에 좁고 선명한 흰 그림자와 넓고 부드러운 흰 그림자를 적용한다. 기존 폰트, 여백, 이미지와 위치 계산은 보존한다.
+2. 랭킹 카드와 통계 카드의 외곽 프레임을 결과 첫 렌더에서 배치한다. 성공·실패별 레이아웃과 좁은 너비에서의 양 언어 줄바꿈을 고려해 내용을 수용하고 동일 상태 안에서 프레임의 예약 높이를 공유한다. 로딩에는 DOM에서 초점을 받을 수 없는 스켈레톤을, 실패·데이터 없음에는 같은 프레임 안에 각각 재시도·안내를 제공한다. 기존 순위 조회와 등록, 개인 랭킹 쿼리의 날짜·세션·탭 복귀 확인을 재사용한다. 보존한 조회 정보도 현재 세션이 확인되기 전에는 표시하지 않는다. 초기 순차 등장 후에는 랭킹 안쪽 내용만 전환하며 동작 줄이기 환경에 대응한다.
+3. 도감 서버는 게시된 날짜의 퍼즐 ID와 해당 출제 작업의 날짜·퍼즐 ID를 일치시켜 실제 출제 분류를 읽는다. 유효한 출제 분류가 없으면 그 작업에 기록된 편성 개정의 분류, 기존 카탈로그 매칭, 미분류 순으로 판단한다. 현재 편성이 바뀌었더라도 최신 편성 값으로 과거 회차를 덮지 않는다. 외부 조인으로 구형 회차를 계속 가져오며 PostgreSQL의 행 잠금 대상은 기존 퍼즐 행으로 한정한다.
+4. 분류 코드는 출제의 공통 목록을 재사용한다. 도감의 미분류는 별도 표시 값으로 두고, 기존 완료 기록의 데이터와 식별자를 읽을 수 있게 한다. 과거 카드의 공개 이름·분류 정보는 서버 스냅샷이 소유한다. 오늘 카드는 서버가 같은 세션의 완료를 확인해 이름·분류를 제공할 때 로컬 완료 기록과 연결하며, 방금 완료했는데 초기 스냅샷이 오래된 경우 기존 새로고침 경로를 재사용한다. 자정 이후 서버 스냅샷에서 같은 회차의 중복을 방지한다. 서버 반환값을 기준으로 다른 세션의 미완료 오늘 카드 및 미래 퍼즐의 이름, 분류, 사진이 비공개임을 확인한다.
+5. 도감의 두 목록은 날짜·퍼즐 ID로 로컬 완료 기록을 합쳐 구성한다. `내 기록`은 렌더 가능한 완료 기록만, `지난 출제 요리`는 KST 어제까지 공개된 카드를 제공한다. 기록이 불러와지기 전 상태와 실제 빈 상태를 구분하고, 각 탭의 분류 수와 요약 수를 독립적으로 계산한다. 탭 선택과 분류 상태는 도감 내 UI 상태이며 영구 저장 스키마를 바꾸지 않는다.
 
 ## 파일 구조
 
-```
-src/
-├── ...
-```
-
----
+- 랜딩은 `src/_pages/play/ui/foodle-board.tsx`에서 소개 문구를 조정한다.
+- 결과는 `src/_pages/play/ui/daily-leaderboard.tsx`와 필요한 범위의 결과 UI에서 프레임과 상태를 조정한다.
+- 도감은 `src/server/puzzle-archive/archive-service.ts`, `src/server/cookbook-catalog.ts`의 기존 분류 보완 경로, `src/entities/puzzle/model/`, `src/_pages/cookbook/`와 한·영 메시지에서 추가한다.
+- 분류·KST 경계와 기록 목록은 기존 통합·단위 테스트에서 검증한다.
 
 ## Technical Decisions
 
-아키텍처, 인터페이스, 데이터, 의존성, 보안, 성능, 운영 동작에서 중요한 기술 선택이 있으면 ADR Status를 Required로 설정합니다. System architecture를 UPDATE 또는 ADD로 평가한 경우 ADR이 필요합니다. 중요한 기술 선택이 없을 때는 None으로 설정합니다. 선택 내용 또는 기술 선택이 없었던 이유를 ADR Rationale에 기록합니다. Plan 검수 전에는 이를 [결정 기록](decisions.md)의 D001에 작성합니다. 구현 중 새로운 기술 선택을 하면 이 평가도 갱신합니다.
-
-- **ADR Status**: Pending
-- **ADR Rationale**: -
-
----
+- **ADR Status**: Required
+- **ADR Rationale**: 결과의 비동기 로딩에서 레이아웃을 안정화하는 방식과, 출제 시점에 연결된 요리 분류를 공개 도감에 공유하는 계약을 기록한다. [D001](decisions.md)
 
 ## Curated Documentation Impact
 
-README 보호와 보조 산출물 위치는 `agents` 문서의 해당 규칙을 우선합니다. README 불일치는 수정 요청이 없으면 `decisions.md`의 경로·근거·보류 사유를 참조하는 `NONE`으로 기록할 수 있으며, 이 예외에 별도 후속 항목이나 수정 승인을 요구하지 않습니다. 보존할 Feature 보조 산출물은 활성 Feature의 `artifacts/`에 저장하고 상대경로로 연결합니다.
-
-발견한 문서 불일치는 `decisions.md`에만 남기고 종료하지 않습니다. 현재 사실의 명백한 오류가 승인 범위 안에 있으면 `UPDATE`/`ADD`와 task `Docs`로 연결합니다. 제품 의도 확인이나 범위 확장이 필요하면 충돌한 문서 경로·근거, 확인할 질문, 보류 이유와 실제 후속 task/Feature/issue 참조를 기록합니다. 없는 번호나 승인을 만들지 않습니다. 추적 항목 생성에 승인이 필요하면 사용자 확인 전 해결된 것으로 기록하지 않습니다. `NONE`의 근거에는 알려진 불일치가 없거나, 남은 불일치가 해당 후속 항목으로 추적되고 있음을 설명합니다. 코드나 OpenWiki에 맞추기 위해 미구현 PRD 요구를 삭제하지 않습니다.
-
-> 모든 결정이 `NONE`이어도 영향 판정을 완료합니다. `NONE`은 사람이 관리하는 상위 문서를 검토했지만 변경할 필요가 없다는 뜻입니다. 생성형 OpenWiki 동기화는 별도로 판정합니다.
-
 - **Schema**: 2
-- **Assessment**: Pending
-  - 값: Pending | Complete
-- **Product requirements**: -
-  - 값: NONE | UPDATE | ADD
-- **System architecture**: -
-  - 값: NONE | UPDATE | ADD
-- **Onboarding entrypoint**: -
-  - 값: NONE | UPDATE | ADD
-- **Operational/runtime contract**: -
-  - 값: NONE | UPDATE | ADD
-- **Reason**: -
-- **Targets**: -
-  - UPDATE 또는 ADD가 하나라도 있으면 쉼표로 구분한 `docs:<path>`와 `project:<path>` 대상을 기록합니다.
-  - `docs:<path>`는 설정된 docs 디렉터리 기준이고 `project:<path>`는 프로젝트 저장소 루트 기준입니다. 루트 이름을 반복하지 마세요(예: `docs:docs/agents/constitution.md`가 아니라 `docs:agents/constitution.md`).
-  - 모든 대상은 task `Docs` 목록에 연결하고 Feature 리뷰 전에 활성 Feature scope로 커밋합니다.
-
----
+- **Assessment**: Complete
+- **Product requirements**: UPDATE
+- **System architecture**: UPDATE
+- **Onboarding entrypoint**: NONE
+- **Operational/runtime contract**: UPDATE
+- **Reason**: 도감 탭의 KST 공개 경계, 분류와 표시 계약을 갱신한다. 도감의 게시 이미지와 브라우저 기록을 결합하는 기존 계약도 문서에서 실제 동작과 맞춘다.
+- **Targets**: docs:prd/foodle-prd.md, docs:prd/architecture-overview.md, docs:prd/runtime-contract.md
 
 ## Additional Curated Impacts
 
-> constitution/custom, 디자인 시스템, API·데이터, 보안, 배포, 관측성처럼 조건부로 존재하는 상위 문서를 판정합니다. 해당 영향이 없으면 `Decision: NONE`을 명시하고 표는 비워 둡니다.
-
-- **Assessment**: Pending
-- **Decision**: -
-  - 값: NONE | DECLARED
+- **Assessment**: Complete
+- **Decision**: DECLARED
 
 | Kind | Decision | Target | Reason |
-| ---- | -------- | ------ | ------ |
-| -    | -        | -      | -      |
-
-허용 Kind: `engineering-agent-policy`, `design-system-ux`, `api-data-contract`, `security-privacy`, `release-deployment`, `observability`, `other-curated`
-
-`DECLARED` 행의 Decision은 `UPDATE` 또는 `ADD`이고, Target은 `docs:<path>` 또는 `project:<path>`여야 합니다. 모든 Target은 task `Docs` 목록에 연결합니다.
-`docs:<path>`는 설정된 docs 디렉터리에서, `project:<path>`는 프로젝트 저장소 루트에서 해석합니다.
-
----
+| --- | --- | --- | --- |
+| design-system-ux | UPDATE | docs:designs/design-system.md | 기존 랜딩·결과·도감의 화면 규칙에 소개 문구 그림자, 로딩 자리, 탭 동작을 반영한다. |
 
 ## Verification Contract
 
-Feature 완료 전 검사는 실제 `workflow.featureChecks`(컴포넌트 override 포함)를 기준으로 작성합니다. 추가 자동 검사는 실행 설정에도 등록하세요. build 포함 여부와 중복 생략 근거, 수동 검증 증거를 명시하세요.
-
-
 ### 변경 분류
 
-- **유형**: COPY | REFACTOR | BUG_FIX | NEW_BEHAVIOR | HIGH_RISK
-- **위험도**: LOW | MEDIUM | HIGH
+- **유형**: NEW_BEHAVIOR
+- **위험도**: MEDIUM
 
 ### 관찰 가능한 계약
 
-- **지원해야 하는 동작**:
-- **전제조건**:
-- **성공 후 보장**:
-- **중요한 실패 후 보장**:
-- **의도적으로 지원하지 않는 사례**:
+- **지원해야 하는 동작**: 랜딩 한·영 문구의 대비, 결과 랭킹의 초기 로딩·등록 전후·실패·오류 상태, 도감의 내 기록과 공개 이력 목록.
+- **전제조건**: 기존 릴리스의 PostgreSQL 데이터 또는 격리 픽스처와 초기 웹 렌더가 가능한 브라우저가 있다.
+- **성공 후 보장**: 동일 화면에서 랜딩의 이미지·버튼 좌표가 유지된다. 랭킹 응답으로 카운트다운과 레시피가 1 CSS px를 초과해 이동하지 않는다. 도감에서 회차의 출제 분류와 개인 완료 기록이 맞는다.
+- **중요한 실패 후 보장**: 랭킹 요청 실패에도 결과·공유 사용이 가능하고 오류와 재시도를 보여 준다. 분류 원본이 없어도 지난 회차를 읽을 수 있다. 미래·미완료 당일 정보 및 다른 세션의 개인 랭킹은 새 경로로 노출되지 않는다.
+- **의도적으로 지원하지 않는 사례**: 계정 간 기록 동기화, 브라우저의 미완료 시도를 내 기록에 표시, 과거 레시피 또는 식재료 데이터 이관, 성능 이외 새 순위 동작.
 
 ### 테스트 결정
 
-| 계약 / 요구사항 | 결정                  | 테스트 수준                     | 보호할 현실적인 회귀 | 독립적인 Oracle            |
-| --------------- | --------------------- | ------------------------------- | -------------------- | -------------------------- |
-| (AC/FR 참조)    | NONE \| UPDATE \| ADD | 단위 \| 통합 \| E2E \| 비테스트 | (방지할 실패)        | (스펙/출시 동작/외부 기준) |
+| 계약 / 요구사항 | 결정 | 테스트 수준 | 보호할 현실적인 회귀 | 독립적인 Oracle |
+| --- | --- | --- | --- | --- |
+| US-1 · 랜딩 가독성 | NONE | 수동 브라우저 | 이미지·버튼까지 재배치하거나 좁은 줄이 잘림 | 같은 화면의 한·영 전후 캡처와 요소 좌표를 비교 |
+| US-2 · 랭킹 위치와 상태 | NONE | 브라우저 계측 | async 데이터가 카드와 통계 높이를 바꿔 콘텐츠를 밀어냄, 스켈레톤에 초점이 가거나 오류 뒤에도 로딩이 끝나지 않음 | 응답을 고정 지연하고 시각적인 순서와 두 기준점의 DOM geometry, 접근 가능한 조작을 검사 |
+| US-3 · 개인 목록 | UPDATE | 단위 | 오늘·지난 기록을 중복하거나 미완료·미시도를 내 기록에 추가 | 독립적인 날짜·회차·성공/실패 입력으로 두 탭의 카드·별점을 비교 |
+| US-3 · 분류·공개 범위 | UPDATE | 통합 | 다른 편성의 분류를 읽거나, 저장 분류보다 카탈로그를 우선하고, 당일 미완료에 데이터를 노출 | 고정 ID·순서·별점·분류 집계를 기대값으로 사용한다. 출제·과거 편성·현재 편성·카탈로그에 각각 다른 분류를 지정하고, 구형·미분류·기타, 자정 전후, 다른 세션에 미완료 당일·미래 메타데이터가 없음을 확인한다. |
+| US-3 · 탭, 집계와 문구 | NONE | 수동 브라우저 | 범주 집계·필터가 다른 탭까지 섞임, 로딩 중 빈 목록이 잘못 표시됨 | 공개 5개 분류 예시와 별도 완료 이력을 한·영, 좁은 뷰포트로 비교 |
 
 ### 의도적으로 제외하는 테스트
 
-- (중복, 구현 세부사항, 비지원 합성 입력, 프레임워크 자체 동작 등)
+- 프레임워크 제공 Skeleton·모션 내부의 단위 테스트, 운영 DB 쓰기 및 새 영구 벤치마크 의존성. 수치 근거는 격리 재현에서 보존한다.
 
 ### 검증 실행
 
-성능 개선이 목적이거나 주장되는 변경은 `decisions.md`의 **성능 개선 근거 기록**에 맞춰 기준선 revision, 지표·단위·개선 방향·목표·부작용 한계, 재현 명령·환경·데이터·부하·캐시·워밍업·반복/표본·통계·원본 근거 저장 방식을 여기서 정합니다. 구현 전후 같은 절차를 사용하고 ADR의 `Performance Evidence`로 결과를 연결합니다. 측정이 불가능한 조건과 대체 근거의 한계를 명시하며 승인되지 않은 영구 테스트·벤치마크를 추가하지 않습니다.
-
-- **구현 중**:
-- **태스크 완료 전**:
-- **Feature 완료 전**:
-- **수동/UI 검증**:
-- **전체 테스트 필요 여부**: Yes | No — (이유)
-
----
+- **구현 중**: `pnpm test tests/unit/chef-history.test.ts`, 격리 PostgreSQL의 `pnpm test:integration tests/integration/puzzle-archive.test.ts`, 브라우저 재현.
+- **태스크 완료 전**: 실제 변경의 해당 인수 조건과 `git diff --check`를 확인한다.
+- **Feature 완료 전**: 설정한 전체 `pnpm test`와 `pnpm build`, 격리 PostgreSQL 전체 `pnpm test:integration` 및 브라우저 확인.
+- **수동/UI 검증**: 랜딩은 320·390·1024px 한·영에서 문구 좌표와 줄 수, 로고·그림·버튼 위치를 확인한다. 결과는 등록 전후와 실패, 오류 후 재요청 복구, 데이터 없음, 동작 줄이기를 확인한다. 이전 세션의 개인 순위를 본 뒤 다른 세션의 탭 복귀 재검증을 지연시켜 이전 이름과 등록 상태가 보이지 않고 예약 영역이 유지되는지도 확인한다. 도감은 로컬 기록 로딩·빈 상태, 키보드 선택 표시, 탭 변경 시 전체 필터 초기화를 확인한다. 이전 빌드에서도 같은 DB와 브라우저 기록을 읽어 결과·공유·랭킹을 쓸 수 있는지 확인한다.
+- **성능 측정**: 기준 SHA는 `0bda742`의 결과 UI다. 같은 작업 디렉터리와 격리 DB 픽스처, 브라우저, 390px 및 데스크톱 뷰포트로 비교한다. 결과를 열고 `/api/leaderboard`만 2초 지연시킨다. 두 기준점이 초기 애니메이션 뒤 관찰될 때까지 응답을 보류하고, 반영 과정의 프레임에서 카운트다운과 레시피 상단의 최대 수직 변위를 수집한다. 320px에서도 배치와 조작을 추가 확인한다. HTTP 오류 응답은 별도로 확인한다. 브라우저에서 통제한 성공·실패·등록 상태, 한·영, 네트워크 지연과 전·후 원시 측정값을 같이 저장한다. 런타임 및 뷰포트별로 3회씩 측정하고 최대 이동을 사용한다.
+- **전체 테스트 필요 여부**: Yes — 공개 결과와 서버 출제 데이터의 읽기 계약이 함께 바뀐다.
 
 ## 관련 문서
 
-- Spec: [spec.md](./spec.md)
-- Decisions: [decisions.md](./decisions.md)
+- Spec: [spec.md](spec.md)
+- Decisions: [decisions.md](decisions.md)

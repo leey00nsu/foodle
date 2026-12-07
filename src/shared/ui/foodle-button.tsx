@@ -39,10 +39,7 @@ const buttonStyles = cva([
         "[--foodle-button-shadow:inset_0_1px_#ffffff35,0_2px_#3d2316]",
       ],
       cream: "[&_svg]:size-[1.35rem]",
-      text: [
-        "min-h-11 px-[.54rem] py-[.3rem] [--foodle-button-surface:transparent] [--foodle-button-edge:transparent] [--foodle-button-shadow:none]",
-        "hover:[&:not(:disabled,[aria-disabled=true])]:underline hover:[&:not(:disabled,[aria-disabled=true])]:underline-offset-[.2em]",
-      ],
+      text: "min-h-11 px-[.54rem] py-[.3rem] [--foodle-button-surface:transparent] [--foodle-button-edge:transparent] [--foodle-button-shadow:none]",
       brand: "min-h-11 rounded-[.7rem] px-[.13rem] py-0 [--foodle-button-surface:transparent] [--foodle-button-edge:transparent] [--foodle-button-shadow:none]",
       icon: "min-h-11 w-11 px-0 py-0 aria-expanded:[background:var(--foodle-button-hover)]",
       filter: "min-h-11 aria-pressed:[--foodle-button-surface:#ffe0b8] aria-pressed:[--foodle-button-hover:#ffd897] aria-pressed:[--foodle-button-edge:#a25834]",

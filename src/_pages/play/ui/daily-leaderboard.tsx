@@ -18,7 +18,8 @@ import { usePrivateViewRevision } from "@/shared/lib/use-private-view-revision";
 import { cn } from "@/shared/lib/utils";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/shared/ui/dialog";
 import { FoodleButton } from "@/shared/ui/foodle-button";
-import { foodleLoadingRegionClassName, leaderboardMessageClassName } from "@/shared/ui/foodle-layout";
+import { leaderboardMessageClassName } from "@/shared/ui/foodle-layout";
+import { Skeleton } from "@/shared/ui/skeleton";
 import { Spinner } from "@/shared/ui/spinner";
 import { LeaderboardTable } from "@/widgets/leaderboard-table/leaderboard-table";
 
@@ -49,8 +50,11 @@ class RankRegistrationError extends Error {
 
 const rankPanelClassName = "min-w-0 rounded-[1.1rem] border p-[clamp(.72rem,2.2vw,1.1rem)] [box-shadow:inset_0_0_0_2px_#fff8ea,0_.21rem_.45rem_#8d49161a]";
 const rankHeadingClassName = "m-0 flex items-center gap-[.35em] font-brand text-[clamp(1rem,3.25vw,1.36rem)]/[1.25] font-[750] text-[#572c22] [&>svg]:size-[1.25em] [&>svg]:flex-none";
-const rankInlineClassName = "flex flex-wrap items-center gap-x-[.7rem] gap-y-[.35rem]";
+const rankBodyClassName = "flex items-center gap-[clamp(.4rem,2vw,1.2rem)]";
+const trophySizeClassName = "aspect-square w-[clamp(3rem,14%,6.9rem)] flex-none";
 const rankTextClassName = "m-0 text-[.84rem]/[1.4] font-[660] text-[#6c4335]";
+const statsBodyClassName = "mt-2 grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] items-center gap-[clamp(.62rem,2.5vw,1.35rem)] [@media(max-width:570px)]:grid-cols-[1fr]";
+const statsSummaryGridClassName = "m-0 grid grid-cols-2 gap-[.45rem] text-center";
 const statsSummaryClassName = "grid gap-[.15rem] rounded-[.82rem] border border-[#eed7bf] bg-[linear-gradient(#fff9f2,#f9eddc)] px-[.2rem] py-[.45rem] [&>dt]:text-[.75rem] [&>dt]:font-[750] [&>dt]:text-[#694638] [&>dd]:m-0 [&>dd]:wrap-anywhere [&>dd]:text-[clamp(1rem,3.3vw,1.45rem)] [&>dd]:font-[850] [&>dd]:text-[#50271e]";
 
 type LoadState =
@@ -58,27 +62,29 @@ type LoadState =
   | { status: "ready"; data: DailyLeaderboard }
   | { status: "unavailable" | "error" };
 
-function StatsCard({ state, retry }: { state: LoadState; retry: () => void }) {
+function StatsCard({ state }: { state: LoadState }) {
   const t = useTranslations("Ranking");
-  const play = useTranslations("Play");
   return (
-    <section className={cn(rankPanelClassName, "border-[#ecd2ba] bg-[#fff9ef]")} aria-labelledby="foodle-stats-title">
+    <section
+      className={cn(rankPanelClassName, "min-h-[10.5rem] border-[#ecd2ba] bg-[#fff9ef] [@media(max-width:570px)]:min-h-[15.5rem]")}
+      aria-labelledby="foodle-stats-title"
+      aria-busy={state.status === "loading"}
+    >
       <h2 id="foodle-stats-title" className={cn(rankHeadingClassName, "[&>svg]:text-[#8e4130]")}><Users weight="Filled" aria-hidden="true" /> {t("statsTitle")}</h2>
       {state.status === "ready" ? (
         <StatsBreakdown stats={state.data.stats} />
-      ) : state.status === "unavailable" ? (
-        <p className={leaderboardMessageClassName} role="status">{t("unavailable")}</p>
-      ) : state.status === "error" ? (
-        <div className={cn(leaderboardMessageClassName, "flex flex-wrap items-center justify-center gap-x-3 gap-y-[.4rem]")}>
-          <p className="m-0" role="status">{t("statsError")}</p>
-          <FoodleButton appearance="cream" onClick={retry}>
-            <Refresh weight="Filled" aria-hidden="true" /> {play("reload")}
-          </FoodleButton>
+      ) : state.status === "loading" ? (
+        <div className={statsBodyClassName} aria-hidden="true">
+          <div className={statsSummaryGridClassName}>
+            <Skeleton className="h-14" />
+            <Skeleton className="h-14" />
+          </div>
+          <div className="grid gap-3">
+            {Array.from({ length: 4 }, (_, index) => <Skeleton key={index} className="h-2.5 rounded-full" />)}
+          </div>
         </div>
       ) : (
-        <div className={foodleLoadingRegionClassName}>
-          <Spinner label={t("statsLoading")} size="lg" />
-        </div>
+        <p className={leaderboardMessageClassName}>{t(state.status === "error" ? "statsError" : "unavailable")}</p>
       )}
     </section>
   );
@@ -97,8 +103,8 @@ function StatsBreakdown({ stats }: { stats: DailyPlayStats }) {
   ] as const;
 
   return (
-    <div className="mt-2 grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] items-center gap-[clamp(.62rem,2.5vw,1.35rem)] [@media(max-width:570px)]:grid-cols-[1fr]">
-      <dl className="m-0 grid grid-cols-2 gap-[.45rem] text-center">
+    <div className={statsBodyClassName}>
+      <dl className={statsSummaryGridClassName}>
         <div className={statsSummaryClassName}><dt>{t("participatingChefs")}</dt><dd>{t("chefCount", { count: stats.completed })}</dd></div>
         <div className={statsSummaryClassName}><dt>{t("overallRate")}</dt><dd>{stats.successRate === null ? "—" : format.number(stats.successRate / 100, percentFormat)}</dd></div>
       </dl>
@@ -167,16 +173,18 @@ export function DailyLeaderboardResult({ puzzle, progress, countdown, playScope,
   reloadToday: () => void;
 }) {
   const t = useTranslations("Ranking");
+  const play = useTranslations("Play");
   const queryClient = useQueryClient();
   const { revision, visible } = usePrivateViewRevision();
   const options = dailyLeaderboardQuery(puzzle.date, puzzle.id, playScope, revision);
+  const view = JSON.stringify([playScope, revision]);
   const leaderboard = useQuery({ ...options, enabled: visible });
   const registration = useMutation({
     mutationFn: async ({ date, puzzleId, nickname, signal, scope }: {
-      date: string; puzzleId: string; nickname: string; signal: AbortSignal; scope: string | null;
+      date: string; puzzleId: string; nickname: string; signal: AbortSignal; scope: string | null; view: string;
     }) => {
       const data = await registerForDailyLeaderboard({ puzzleId, nickname }, signal, scope).catch((error: unknown) => {
-        if (error instanceof JsonHttpError && error.code === "SESSION_REQUIRED" && playScope) {
+        if (error instanceof JsonHttpError && error.code === "SESSION_REQUIRED" && scope && !signal.aborted) {
           reloadToday();
         }
         if (error instanceof JsonHttpError && error.code && Object.hasOwn(registrationErrors, error.code)) {
@@ -195,12 +203,14 @@ export function DailyLeaderboardResult({ puzzle, progress, countdown, playScope,
       : { status: "error" };
   const [nickname, setNickname] = useState("");
   const [prefilled, setPrefilled] = useState(false);
-  const [open, setOpen] = useState(false);
+  const [dialogView, setDialogView] = useState<string | null>(null);
   const [pendingLabel, setPendingLabel] = useState<"retryRegistration" | "useNickname" | "register">();
   const registrationRequest = useRef<AbortController | null>(null);
+  const rankHeading = useRef<HTMLHeadingElement>(null);
   const rankButton = useRef<HTMLButtonElement>(null);
-  const submitting = registration.isPending;
-  const registrationError = registration.error instanceof RankRegistrationError
+  const currentRegistration = registration.variables?.view === view;
+  const submitting = currentRegistration && registration.isPending;
+  const registrationError = currentRegistration && registration.error instanceof RankRegistrationError
     ? registration.error.messageKey : undefined;
   const registrationLabel = registrationError ? "retryRegistration" : prefilled ? "useNickname" : "register";
   const RegistrationIcon = prefilled ? BoltLightning : Crown;
@@ -212,7 +222,7 @@ export function DailyLeaderboardResult({ puzzle, progress, countdown, playScope,
       setPrefilled(true);
     }
   }, []);
-  useEffect(() => () => registrationRequest.current?.abort(), [revision, playScope]);
+  useEffect(() => () => registrationRequest.current?.abort(), [view, visible]);
   useEffect(() => {
     if (playScope && leaderboard.error instanceof JsonHttpError && leaderboard.error.code === "SESSION_REQUIRED") {
       reloadToday();
@@ -229,7 +239,7 @@ export function DailyLeaderboardResult({ puzzle, progress, countdown, playScope,
     setPendingLabel(registrationLabel);
     try {
       const data = await registration.mutateAsync({
-        date: puzzle.date, puzzleId: puzzle.id, nickname, signal: request.signal, scope,
+        date: puzzle.date, puzzleId: puzzle.id, nickname, signal: request.signal, scope, view,
       });
       if (request.signal.aborted) return;
       await queryClient.cancelQueries({ queryKey: options.queryKey, exact: true });
@@ -237,7 +247,9 @@ export function DailyLeaderboardResult({ puzzle, progress, countdown, playScope,
       queryClient.setQueryData(options.queryKey, () => ({ data, scope }));
       void invalidateArchiveDetail(queryClient, puzzle.date);
       // Move focus to the next action when the submitted form is replaced.
-      requestAnimationFrame(() => rankButton.current?.focus());
+      requestAnimationFrame(() => {
+        if (!request.signal.aborted) rankButton.current?.focus();
+      });
     } catch {
       // The mutation exposes the error to the form.
     } finally {
@@ -246,6 +258,7 @@ export function DailyLeaderboardResult({ puzzle, progress, countdown, playScope,
   }
 
   function retry() {
+    rankHeading.current?.focus({ preventScroll: true });
     void leaderboard.refetch({ cancelRefetch: false });
   }
 
@@ -257,77 +270,104 @@ export function DailyLeaderboardResult({ puzzle, progress, countdown, playScope,
   }, [registeredNickname]);
 
   const showForm = data && progress.success && !mine;
-  const showRank = () => setOpen(true);
+  const loading = state.status === "loading";
+  const failed = state.status === "error";
+  const unavailable = state.status === "unavailable";
 
   return (
     <>
-      {data && (
-        <Reveal order={1}>
-          <section className={cn(rankPanelClassName, "grid gap-[.6rem] border-[#e5be95] bg-[linear-gradient(135deg,#fff7e4,#ffecd2)] text-[#572c22]")} aria-labelledby="foodle-rank-card-title">
-            <header className="grid grid-cols-[minmax(0,1fr)_auto] [align-items:start] gap-[.45rem]">
-              <div className={cn(rankInlineClassName, "self-center [@media(max-width:570px)]:justify-start")}>
-                <h2 id="foodle-rank-card-title" className={cn(rankHeadingClassName, "[&>svg]:text-[#ac570b]")}>
-                  <Crown weight="Filled" aria-hidden="true" />
-                  {t(mine ? "registered" : showForm ? "registerPrompt" : "todayRanks")}
-                </h2>
-              </div>
-              <FoodleButton className="justify-self-end [@media(max-width:420px)]:px-[.6rem]" ref={rankButton} appearance="cream" aria-haspopup="dialog" onClick={showRank}>
+      <Reveal order={1}>
+        <section
+          className={cn(
+            rankPanelClassName,
+            "grid content-start gap-[.6rem] border-[#e5be95] bg-[linear-gradient(135deg,#fff7e4,#ffecd2)] text-[#572c22]",
+            progress.success
+              ? "min-h-[13.5rem] [@media(max-width:570px)]:min-h-[18rem] [@media(max-width:420px)]:min-h-[19rem]"
+              : "min-h-[8.5rem] [@media(max-width:570px)]:min-h-[9rem]",
+          )}
+          aria-labelledby="foodle-rank-card-title"
+        >
+          <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-[.45rem]">
+            <h2 id="foodle-rank-card-title" className={cn(rankHeadingClassName, "[&>svg]:text-[#ac570b]")} ref={rankHeading} tabIndex={-1}>
+              <Crown weight="Filled" aria-hidden="true" />
+              <span>{t(mine ? "registered" : showForm ? "registerPrompt" : "todayRanks")}</span>
+            </h2>
+            {loading && <Skeleton className="h-12 w-[clamp(5.5rem,30vw,8rem)] rounded-full" aria-hidden="true" />}
+            {data && (
+              <FoodleButton className="justify-self-end [@media(max-width:420px)]:px-[.6rem]" ref={rankButton} appearance="cream" aria-haspopup="dialog" onClick={() => setDialogView(view)}>
                 <ChartBar weight="Filled" aria-hidden="true" /> {t("viewRank")}
               </FoodleButton>
-            </header>
-            {(mine || showForm) && (
-              <div className="flex items-center gap-[clamp(.4rem,2vw,1.2rem)]">
-                <Image className="aspect-square h-auto w-[clamp(3rem,14%,6.9rem)] flex-none object-contain" src="/foodle-art/rank-trophy.webp" width={256} height={256} alt="" />
-                <div className="grid min-w-0 flex-1 gap-[.22rem]">
-                  {mine ? (
-                    <p className={cn(rankTextClassName, "text-[clamp(.9rem,2.8vw,1.15rem)]/[1.4] font-[780]")} role="status">
-                      {t.rich("rankSummary", {
-                        count: data.registeredCount, rank: mine.rank,
-                        strong: (chunks) => <strong className="text-[1.2em] text-[#a82f19]">{chunks}</strong>,
-                      })}
-                      <small className="block wrap-anywhere">{t("registeredName", { nickname: mine.nickname })}</small>
-                    </p>
-                  ) : (
-                    <>
-                      <p className={rankTextClassName}>{t("registerDescription")}</p>
-                      <form className="mt-[.24rem] grid gap-1" onSubmit={register}>
-                        <div className={cn(rankInlineClassName, "justify-center")}>
-                          <label className="flex min-h-12 min-w-0 flex-[1_1_11rem] items-center gap-[.45rem] rounded-[.8rem] border border-[#d9a37d] bg-[#fffdfa] px-[.7rem] py-[.26rem] [box-shadow:inset_0_1px_2px_#8c4b2719] focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-(--lm-color-focus-ring)">
-                            <Edit className="size-4 flex-none text-[#8d4d30]" weight="Filled" aria-hidden="true" />
-                            <span className="sr-only">{t("nickname")}</span>
-                            <input
-                              className="w-full min-w-0 border-0 bg-transparent text-[1rem] font-bold text-[#4e2d23] outline-none"
-                              autoComplete="off" required maxLength={LEADERBOARD_NICKNAME_LIMIT}
-                              placeholder={t("nicknamePlaceholder")} value={nickname} disabled={submitting}
-                              aria-invalid={registrationError !== undefined || undefined}
-                              aria-describedby={registrationError ? "foodle-rank-registration-error" : undefined}
-                              onChange={(event) => {
-                                setNickname(event.target.value);
-                                setPrefilled(false);
-                                registration.reset();
-                              }}
-                            />
-                          </label>
-                          <FoodleButton type="submit" appearance="gold"
-                            disabled={!nickname.trim()} aria-disabled={submitting || undefined} aria-busy={submitting || undefined}>
-                            {submitting ? <Spinner /> : <RegistrationIcon weight="Filled" aria-hidden="true" />}
-                            {t(submitting ? pendingLabel ?? registrationLabel : registrationLabel)}
-                          </FoodleButton>
-                        </div>
-                        <span className="sr-only" role="status">{submitting && t("registering")}</span>
-                        {registrationError && <p id="foodle-rank-registration-error" className={cn(rankTextClassName, "mt-1 text-[#962419]")} role="alert">{t(registrationError, { limit: LEADERBOARD_NICKNAME_LIMIT })}</p>}
-                      </form>
-                    </>
-                  )}
-                </div>
-              </div>
             )}
-          </section>
-        </Reveal>
-      )}
+            {failed && (
+              <FoodleButton appearance="cream" onClick={retry}>
+                <Refresh weight="Filled" aria-hidden="true" /> {play("reload")}
+              </FoodleButton>
+            )}
+          </header>
+          <p className={failed || unavailable ? leaderboardMessageClassName : "sr-only"} role="status">
+            {failed ? t("rankError") : unavailable ? t("unavailable") : loading ? t("loadingRankAndStats") : ""}
+          </p>
+          {loading && progress.success && (
+            <div className={rankBodyClassName} aria-hidden="true">
+              <Skeleton className={cn(trophySizeClassName, "rounded-full")} />
+              <div className="grid flex-1 gap-2">
+                <Skeleton className="h-4 w-4/5" />
+                <Skeleton className="h-12" />
+              </div>
+            </div>
+          )}
+          {data && (mine || showForm) && (
+            <div className={rankBodyClassName}>
+              <Image className={cn(trophySizeClassName, "h-auto object-contain")} src="/foodle-art/rank-trophy.webp" width={256} height={256} alt="" />
+              <div className="grid min-w-0 flex-1 gap-[.22rem]">
+                {mine ? (
+                  <p className={cn(rankTextClassName, "text-[clamp(.9rem,2.8vw,1.15rem)]/[1.4] font-[780]")} role="status">
+                    {t.rich("rankSummary", {
+                      count: data.registeredCount, rank: mine.rank,
+                      strong: (chunks) => <strong className="text-[1.2em] text-[#a82f19]">{chunks}</strong>,
+                    })}
+                    <small className="block wrap-anywhere">{t("registeredName", { nickname: mine.nickname })}</small>
+                  </p>
+                ) : (
+                  <>
+                    <p className={rankTextClassName}>{t("registerDescription")}</p>
+                    <form className="mt-[.24rem] grid gap-1" onSubmit={register}>
+                      <div className="flex flex-wrap items-center justify-center gap-x-[.7rem] gap-y-[.35rem]">
+                        <label className="flex min-h-12 min-w-0 flex-[1_1_11rem] items-center gap-[.45rem] rounded-[.8rem] border border-[#d9a37d] bg-[#fffdfa] px-[.7rem] py-[.26rem] [box-shadow:inset_0_1px_2px_#8c4b2719] focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-(--lm-color-focus-ring)">
+                          <Edit className="size-4 flex-none text-[#8d4d30]" weight="Filled" aria-hidden="true" />
+                          <span className="sr-only">{t("nickname")}</span>
+                          <input
+                            className="w-full min-w-0 border-0 bg-transparent text-[1rem] font-bold text-[#4e2d23] outline-none"
+                            autoComplete="off" required maxLength={LEADERBOARD_NICKNAME_LIMIT}
+                            placeholder={t("nicknamePlaceholder")} value={nickname} disabled={submitting}
+                            aria-invalid={registrationError !== undefined || undefined}
+                            aria-describedby={registrationError ? "foodle-rank-registration-error" : undefined}
+                            onChange={(event) => {
+                              setNickname(event.target.value);
+                              setPrefilled(false);
+                              registration.reset();
+                            }}
+                          />
+                        </label>
+                        <FoodleButton type="submit" appearance="gold"
+                          disabled={!nickname.trim()} aria-disabled={submitting || undefined} aria-busy={submitting || undefined}>
+                          {submitting ? <Spinner /> : <RegistrationIcon weight="Filled" aria-hidden="true" />}
+                          {t(submitting ? pendingLabel ?? registrationLabel : registrationLabel)}
+                        </FoodleButton>
+                      </div>
+                      <span className="sr-only" role="status">{submitting && t("registering")}</span>
+                      {registrationError && <p id="foodle-rank-registration-error" className={cn(rankTextClassName, "mt-1 text-[#962419]")} role="alert">{t(registrationError, { limit: LEADERBOARD_NICKNAME_LIMIT })}</p>}
+                    </form>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+        </section>
+      </Reveal>
       {countdown}
-      <Reveal order={3}><StatsCard state={state} retry={retry} /></Reveal>
-      {data && <RankDialog data={data} puzzle={puzzle} progress={progress} open={open} close={() => setOpen(false)} returnFocus={rankButton} />}
+      <Reveal order={3}><StatsCard state={state} /></Reveal>
+      {data && <RankDialog data={data} puzzle={puzzle} progress={progress} open={dialogView === view} close={() => setDialogView(null)} returnFocus={rankButton} />}
     </>
   );
 }

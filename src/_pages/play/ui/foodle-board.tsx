@@ -86,7 +86,7 @@ function StartScreen({ puzzle, start, startButton, help }: {
             <Sparkles weight="Filled" aria-hidden="true" /> {t("homeKicker")} <Sparkles weight="Filled" aria-hidden="true" />
           </p>
           <p className={cn(
-            "mt-[.53rem] wrap-anywhere text-[clamp(1.075rem,5cqw,1.8rem)]/[1.42] font-extrabold text-balance text-[#3e231c] text-shadow-[0_1px_#fff4e4,0_0_.85rem_#fff5df,0_0_1.15rem_#ffe2b6]",
+            "mt-[.53rem] wrap-anywhere text-[clamp(1.075rem,5cqw,1.8rem)]/[1.42] font-extrabold text-balance text-[#3e231c] text-shadow-[0_0_2px_#fff,0_1px_3px_#fff,0_0_.55rem_#fff,0_0_1.1rem_#fff9ef]",
             "[@media(max-width:520px)]:text-[clamp(.88rem,4.4cqw,1.44rem)]/[1.28] [@media(max-width:390px)]:mt-1.5",
           )}>
             {t.rich(puzzle.ingredients ? "homeDescription" : "legacyHomeDescription", { br: () => <br /> })}

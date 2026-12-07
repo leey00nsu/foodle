@@ -1,12 +1,13 @@
-import { and, desc, eq, exists, lte, sql } from "drizzle-orm";
+import { and, desc, eq, exists, lte, ne, sql } from "drizzle-orm";
 
-import type { ArchiveDetail, CookbookSnapshot } from "@/entities/puzzle/model/archive";
+import type { ArchiveDetail, CookbookDishCategory, CookbookSnapshot } from "@/entities/puzzle/model/archive";
 import { findCookbookMenu } from "@/server/cookbook-catalog";
 import type { FoodleDatabase } from "@/server/db/client";
-import { dailyPuzzles, gameSessions } from "@/server/db/schema";
+import { dailyMenuPlanRevisions, dailyPuzzleAuthoring, dailyPuzzles, gameSessions } from "@/server/db/schema";
 import { getLeaderboard } from "@/server/leaderboard/leaderboard-service";
 import { publicPuzzleRecipe } from "@/server/public-puzzle-slots";
 import { puzzleDisplayNames } from "@/server/puzzle-display-names";
+import { blueprintCuisineCategories } from "@/shared/lib/blueprint-cuisine";
 import { toKstDate } from "@/shared/lib/kst-date";
 
 const published = eq(dailyPuzzles.status, "published");
@@ -33,23 +34,45 @@ export async function getCookbookSnapshot(
     internalMenuName: dailyPuzzles.internalMenuName,
     menuName: dailyPuzzles.menuName,
     menuNameEn: dailyPuzzles.menuNameEn,
+    authoringCategory: sql<string | null>`${dailyPuzzleAuthoring.recipeSource}->>'category'`,
+    revisionCategory: sql<string | null>`${dailyMenuPlanRevisions.source}->>'category'`,
   })
     .from(dailyPuzzles)
+    .leftJoin(dailyPuzzleAuthoring, and(
+      eq(dailyPuzzleAuthoring.puzzleDate, dailyPuzzles.puzzleDate),
+      eq(dailyPuzzleAuthoring.puzzleId, dailyPuzzles.id),
+      // An occupied job may have prepared a different dish before another puzzle took the date.
+      ne(dailyPuzzleAuthoring.status, "occupied"),
+    ))
+    .leftJoin(dailyMenuPlanRevisions, and(
+      eq(dailyMenuPlanRevisions.puzzleDate, dailyPuzzleAuthoring.puzzleDate),
+      eq(dailyMenuPlanRevisions.revision, dailyPuzzleAuthoring.menuPlanRevision),
+    ))
     .where(and(published, lte(dailyPuzzles.puzzleDate, date)))
     .orderBy(desc(dailyPuzzles.puzzleDate))
-    .for("share");
+    .for("share", { of: dailyPuzzles });
   const current = rows.find((dish) => dish.date === date);
+
+  function categoryFor(dish: typeof rows[number]): CookbookDishCategory {
+    const { authoringCategory, revisionCategory, internalMenuName } = dish;
+    return blueprintCuisineCategories.find((category) => category === authoringCategory)
+      ?? blueprintCuisineCategories.find((category) => category === revisionCategory)
+      ?? findCookbookMenu(internalMenuName, dish)?.category
+      ?? "unclassified";
+  }
 
   return {
     date,
     currentPuzzleId: current?.puzzleId ?? null,
     ...(current?.completed && {
-      currentDishName: { puzzleId: current.puzzleId, title: current.menuName, titleEn: current.menuNameEn },
+      currentDishName: {
+        puzzleId: current.puzzleId, title: current.menuName, titleEn: current.menuNameEn, category: categoryFor(current),
+      },
     }),
-    dishes: rows.filter((dish) => dish.date < date).map(({ puzzleId, date, title, imageUrl, internalMenuName, menuName, menuNameEn }) => ({
-      puzzleId, date, title: display ? menuName : title, imageUrl,
-      ...(display && { titleEn: menuNameEn }),
-      category: findCookbookMenu(internalMenuName, { menuName, menuNameEn })?.category,
+    dishes: rows.filter((dish) => dish.date < date).map((dish) => ({
+      puzzleId: dish.puzzleId, date: dish.date, title: display ? dish.menuName : dish.title, imageUrl: dish.imageUrl,
+      ...(display && { titleEn: dish.menuNameEn }),
+      category: categoryFor(dish),
     })),
   };
 }

@@ -1,5 +1,9 @@
 # Decisions Log
 
+[명세 변경 전후 스케치](artifacts/change-report.html)
+
+사용자는 랜딩의 흰 그림자 보강, 결과 랭킹 자리 확보, 도감 분류 정정과 두 탭을 한 Feature로 명세화하도록 요청했다. 도감은 브라우저의 기존 완료 기록을 기준으로 하고, 실제 분류 정보가 없는 과거 회차를 계속 찾아볼 수 있게 한다.
+
 > Decisions Log 제목을 유지하고 SC 질문과 번호가 붙은 ADR을 구분합니다. ADR 필요 여부는 Plan의 ADR Status에 기록합니다. Plan 검수 전에 실제 D001의 Context, Decision, Rationale을 채웁니다. Feature 완료 전에는 각 ADR에 실제 Trace와 검증 근거인 Evidence를 채웁니다.
 
 기술 결정과 그 이유를 기록합니다.
@@ -86,19 +90,38 @@ Status 값은 OPEN | RESOLVED | DELEGATED | DEFERRED입니다. OPEN은 Spec 결�
 
 ---
 
-## D001: landing-results-cookbook-polish 결정 (2026-12-07)
+## D001: 결과 표시 안정화와 실제 출제 분류 읽기 (2026-12-07)
 
-- **Context**: 문제 상황 또는 배경
-- **Constraints**: 제약 조건 (시간/기술/운영/호환성)
-- **Options**: 고려한 대안들
-- **Decision**: 최종 선택
-- **Rationale**: 선택 이유
-- **Trace**:
-  - **DOING 시작 시점**: 초기 판단/가설
-  - **DONE 전 확정 시점**: 선택 근거 최종화
-  - **머지 후 확인**: 실제 결과/영향
-- **Evidence**:
-  - **Commit**: 커밋 해시 또는 링크
-  - **PR**: PR 링크
-  - **Test/Log**: 테스트 결과/로그/스크린샷 경로
-- **Consequences**: 결과 및 영향 (선택사항)
+- **Context**: 결과 카드가 별도 랭킹 조회의 도착 시점에 삽입된다. 예전 고정 카탈로그는 실제 출제 데이터의 분류를 표시할 수 없다.
+- **Decision**: 결과 화면의 랭킹·통계 프레임이 처음부터 공간을 예약한다. 도감 서버에서 해당 게시 회차에 연결된 출제 기록과 편성 이력을 읽고 브라우저의 완료 기록과 공개 이력을 조합한다.
+- **Rationale**: 결과 본문은 바로 이용할 수 있으며, 운영 DB의 기존 출제 데이터를 사용해 기존 기록을 별도로 재작성할 필요가 없다.
+- **Trace**: 현재 결과 UI의 조회 전 카드 생략 및 도감의 과거 카탈로그 의존을 확인했다.
+- **Evidence**: [측정 및 검증 계약](plan.md#verification-contract)에서 구현 전후 결과를 기록한다.
+
+### Performance Evidence
+
+- **Requirement / Scenario**: 지연된 랭킹 조회 중 카운트다운과 정답 레시피 상단 위치 유지.
+- **Goal / Guardrails**: 각 기준점의 최대 이동 1 CSS px. 초기 결과 표시와 기존 세션 보호를 유지한다.
+- **Status**: 같은 초기 상태와 응답 지연에서 구현 전·후 각각 24회 측정 완료.
+- **Before Run**: 2026-12-07 KST, 기준 결과 UI 커밋 `0bda742664f5db3a3d7344d0315644799b879c8a`. 최초 측정은 런타임을 편집하기 전 같은 작업 공간에서 했고, 문구 확인을 추가한 재측정은 기준 커밋의 별도 체크아웃에서 수행했다.
+- **Environment / Workload**: Mac16,10, macOS 26.5.2, RAM 24 GiB, Node 22.23.2, Next.js 16.4.6 개발 빌드, Chrome 158.0.8127.108 headless, playwright-core 1.58.2. 같은 격리 PostgreSQL의 성공·실패 완료 세션을 사용했다. 등록 완료와 HTTP 503은 랭킹 응답을 제어했다. 재측정의 기준 UI는 루프백 `3092`, 변경 UI는 루프백 `3090`에서 실행했다.
+- **Reproduce**: Feature 디렉터리에서 `FOODLE_MEASUREMENT_ORIGIN=<로컬 URL> FOODLE_MEASUREMENT_REVISION=<랭킹 코드 SHA> FOODLE_PLAYWRIGHT=<playwright-core 모듈> FOODLE_CHROME=<Chrome 실행 파일> node artifacts/performance/measure.mjs <출력 파일>`을 실행한다. 테스트 DB에는 `result-feedback-qa-baseline-token` 성공 쿠키와 `foodle-ui-measure-failure` 실패 쿠키에 대응하는 합성 완료 세션을 둔다.
+- **Sampling / Statistics**: 390·1024px, 한·영, 상태 조합 8개에서 3회씩 실행했다. 각 반복에서 랭킹 응답은 최소 2초 및 두 기준점 측정 완료 이후에 반환한다. 등록 폼·등록 완료·실패 회차의 순위 제목 또는 오류 문구가 보이는 것을 확인하고 750ms 동안 더 관찰해 프레임별 최대 이동과 안정화한 위치를 기록한다.
+- **After Run**: 2026-12-07 KST, 랭킹 변경 커밋 `733ef3e93476e9d56e231517562d2d495f441611`. 성능 재측정에 사용한 구현 워크트리의 결과 및 랭킹 코드가 해당 커밋과 일치하는 것을 확인했다.
+- **Evidence**: [Before 원본](artifacts/performance/before.json) · [After 원본](artifacts/performance/after.json) · [재현 스크립트](artifacts/performance/measure.mjs)
+
+| 지표 · 전 상태 최댓값 | 단위 | 기준선 | 변경 후 | 절대 변화 | 상대 변화율 | 개선율 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 카운트다운 위쪽 수직 이동 | CSS px | 240.38 | 0.00 | -240.38 | -100% | +100% |
+| 레시피 위쪽 수직 이동 | CSS px | 324.45 | 0.00 | -324.45 | -100% | +100% |
+
+- **Side Effects / Limitations**: 390px의 한·영 HTTP 503 경로는 예약 공간을 유지하므로 기준선의 안정화한 위치보다 카운트다운이 299.19 CSS px, 레시피가 419.39 CSS px 아래에 표시된다. 숫자는 격리된 환경에서 측정한 두 요소의 좌표이며 전체 페이지 CLS, 네트워크 속도, 운영 성능은 측정 범위 밖이다.
+- **Conclusion / Follow-up**: 등록 전후·실패 및 HTTP 503을 포함한 관찰 범위에서 목표 1 CSS px 이하를 충족했다. 별도 320px 브라우저 검증에서 동작 줄이기, 전체 순위의 키보드 열기·닫기와 포커스 복귀, 오류 시 공유와 재시도, 빈 랭킹 안내, 다른 세션의 재검증 중 개인 순위 비노출을 확인했다. 랜딩은 로컬 기준선과 320·390·1024px 한·영의 요소 위치·크기와 줄바꿈이 일치했다.
+
+계획 검토에서 제안한 응답 보류와 프레임별 최대 변위, 세션 복귀·랭킹 오류 복구, 공개 메타데이터 경계, 탭 UI 및 호환 확인을 검증 계약에 보완했다. [원래 계획 검토](artifacts/plan-review.json)
+
+### Feature 리뷰 후속 조치
+
+리뷰의 세 지적을 처리했다. 개인 카드가 없을 때 오늘 완료 확인 요청이 끝날 때까지 로딩 상태를 유지한다. 이미 표시한 카드는 유지한다. 320px 브라우저에서 확인 성공, 기존 카드가 있는 경우, 서버에서 완료를 확인하지 못하는 경우를 재현했다. 성능 재측정은 실제 상태 문구를 기다리고, 사용한 코드 커밋과 오류 시 추가 스크롤을 기록한다. 아키텍처의 이미지 출처와 런타임의 달력 상세 읽기 격리 수준을 구현에 맞게 정정했다.
+
+리뷰 기준은 `f6b62c2c627cbf740ddc2692dc4d471208b22df8`다. 이후 변경의 런타임 범위는 도감의 당일 완료 확인 대기 상태다. 해당 범위는 브라우저와 도감 통합 검사, 전체 단위 검사 및 빌드로 다시 검증했다. 마지막 리뷰 라운드 이후 변경이므로 독립 리뷰는 최초 리뷰 커밋을 대상으로 한다. [원래 Feature 리뷰](artifacts/feature-review.json)

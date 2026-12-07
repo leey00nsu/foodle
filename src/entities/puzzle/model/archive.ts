@@ -1,5 +1,9 @@
-import type { CookbookCategory } from "./cookbook-catalog";
+import { blueprintCuisineCategories } from "@/shared/lib/blueprint-cuisine";
+
 import type { DailyLeaderboard } from "./leaderboard";
+
+export const cookbookDishCategories = [...blueprintCuisineCategories, "unclassified"] as const;
+export type CookbookDishCategory = typeof cookbookDishCategories[number];
 
 type ArchivedDish = {
   date: string;
@@ -10,13 +14,13 @@ type ArchivedDish = {
 
 export type CookbookDish = ArchivedDish & {
   puzzleId: string;
-  category?: CookbookCategory;
+  category: CookbookDishCategory;
 };
 
 export type CookbookSnapshot = {
   date: string;
   currentPuzzleId: string | null;
-  currentDishName?: { puzzleId: string; title: string; titleEn: string };
+  currentDishName?: Pick<CookbookDish, "puzzleId" | "title" | "category"> & { titleEn: string };
   dishes: CookbookDish[];
 };
 

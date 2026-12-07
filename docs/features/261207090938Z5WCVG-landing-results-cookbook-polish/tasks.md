@@ -23,22 +23,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: foodle
 - **브랜치**: `feat/261207090938Z5WCVG-landing-results-cookbook-polish`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: artifacts/feature-review.json
+- **Feature 리뷰 Decision**: 결정: changes_requested · 당일 완료 확인 상태와 성능·아카이브 검증 문서 보완
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: f6b62c2c627cbf740ddc2692dc4d471208b22df8
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: ffa1dd9be0072effa6ebafa66c0204750f7bdda4
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -68,12 +68,44 @@
 
 ## 태스크 목록
 
-> 아래에 태스크를 추가하세요. **최소 1개가 필요**합니다.
-> 태스크는 하나의 순차 리스트로 유지하고, 위에서 아래 순서 자체를 실행 우선순위로 취급하세요.
-> 새 태스크 append에는 `npx lee-spec-kit task add <feature-ref> --title "..." --ref NON-PRD --acceptance "..." --check "..." --doc "docs:prd/system-architecture.md"` 사용을 우선하세요.
-> 새 태스크는 마지막 기존 태스크 아래에 완전한 태스크 블록으로 추가하세요. `PRD-FR-001`이나 `PRD-SCOPE-V1-DESKTOP-EDITOR`처럼 이미 정의된 PRD key를 사용하거나, 내부 작업이면 `[NON-PRD]`를 사용합니다.
-> placeholder 상태의 `Acceptance` / `Checklist`를 그대로 두지 마세요. 구체 항목이 아니면 구현을 시작하지 않습니다.
-> 수동 편집이 필요하면 현재 태스크 근처가 아니라 `태스크 목록`의 마지막 기존 태스크 block 아래에만 append 하세요.
+- [DONE][PRD-FR-010] T-261207090938Z5WCVG-01 랜딩 문구 대비와 결과 랭킹 로딩 안정화
+  - Acceptance:
+    - 랜딩의 한·영 문구가 선명해지고 모바일에서도 문구·로고·버튼의 배치가 유지된다.
+    - 랭킹 지연·오류 시 바로 나타나는 카드와 통계 자리가 유지되고, 정답 레시피와 카운트다운의 위치 변화가 기준을 만족한다.
+  - Checklist:
+    - [x] 랜딩의 그림자 보강과 결과 카드 로딩·오류 상태 안정화 구현.
+    - [x] 한국어·영어 및 모바일·데스크톱 브라우저로 위치와 기존 조작 검증.
+  - Docs:
+    - docs:designs/design-system.md
+
+- [DONE][PRD-FR-011] T-261207090938Z5WCVG-02 도감의 분류와 내 기록·공개 목록
+  - Acceptance:
+    - 개인 탭과 공개 탭의 카드 구성, 각 탭의 필터·집계·빈 상태를 명세대로 제공한다.
+    - 출제 분류와 구형 회차를 올바르게 처리하고 KST 및 세션 공개 경계를 지킨다.
+  - Checklist:
+    - [x] 공개 스냅샷의 분류와 두 탭의 카드, 한·영 문구를 연결한다.
+    - [x] 단위·통합 및 브라우저에서 필터와 공개 범위를 검증한다.
+  - Docs:
+    - docs:prd/foodle-prd.md
+    - docs:prd/architecture-overview.md
+    - docs:prd/runtime-contract.md
+    - docs:designs/design-system.md
+
+- [DONE][NON-PRD] T-261207090938Z5WCVG-landing-results-cookbook-polish-01 버튼 텍스트 밑줄 제거
+  - Date: 2026-12-07
+  - Acceptance:
+    - 도감 탭과 분류 버튼의 선택 상태는 배경과 테두리로 표시하고 밑줄은 사용하지 않는다.
+    - 공통 텍스트 버튼은 호버 시 배경으로 반응하며 밑줄을 표시하지 않는다.
+  - Checklist:
+    - [x] 버튼 스타일에서 선택 및 호버 밑줄을 제거한다.
+    - [x] 선택·호버·키보드 포커스와 기존 조작을 검증한다.
+  - Docs:
+    - docs:designs/design-system.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
 
 ---
 
@@ -89,9 +121,11 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+
+- 구현 결과 승인 (2026-12-08 KST) — 사용자가 `A`를 선택했다.
 
 ### 테스트 실행 기록
 
@@ -100,6 +134,19 @@
 
 | 명령어                   | 마지막 실행(로컬, YYYY-MM-DD) | 결과               |
 | ------------------------ | ----------------------------- | ------------------ |
-| `{실행한 테스트 명령어}` | `-`                           | `{PASS/FAIL 요약}` |
+| `pnpm test tests/unit/play-runtime.test.ts tests/unit/result-share.test.ts` | 2026-12-07 | PASS · 작업자 결과 관련 단위 검사 |
+| 브라우저 랭킹 좌표 계측 | 2026-12-07 | PASS · 24회 후 두 기준점 최대 0 CSS px, 320px 접근성·재시도·세션 확인 |
+| 브라우저 랜딩 비교 | 2026-12-07 | PASS · 320·390·1024px 한·영 위치·크기 동일 |
+| `pnpm test` | 2026-12-07 | PASS · 전체 단위 268개 |
+| `pnpm exec tsc --noEmit` | 2026-12-07 | PASS |
+| `pnpm build` | 2026-12-07 | PASS |
+| `pnpm test:integration tests/integration/puzzle-archive.test.ts` | 2026-12-07 | PASS · 격리 PostgreSQL 도감 6개 |
+| `pnpm test:integration tests/integration/game-api.test.ts` | 2026-12-07 | PASS · 격리 PostgreSQL 게임 API 31개 |
+| `pnpm test:integration` | 2026-12-07 | PASS · 격리 PostgreSQL 전체 170개. 첫 실행의 테스트 서버 시간 초과 후 전체 재실행 통과 |
+| 브라우저 도감과 이전 앱 확인 | 2026-12-07 | PASS · 320px 및 390px, 한·영, 탭과 키보드, 공개·개인 분리, 기존 앱의 기록 호환 |
+| 브라우저의 오래된 도감 스냅샷 | 2026-12-07 | PASS · 320px에서 완료 확인 요청을 보류해 로딩 안내, 기존 카드 유지 및 세션이 확인되지 않을 때의 종료를 검증 |
+| Aside 도감 버튼 확인 | 2026-12-07 | PASS · 선택·기본 상태에서 밑줄 없음, 배경·테두리 차이, 방향키 포커스 윤곽선 및 분류 필터 확인 |
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.
+
+<!-- lee-spec-kit:workflow-sync sha256:1098434db02bb0922f6ffc6af3e515de5cb0c6135e981aee54ece11fc1df30d7 -->

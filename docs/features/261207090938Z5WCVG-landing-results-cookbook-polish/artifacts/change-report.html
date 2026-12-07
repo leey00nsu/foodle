@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Foodle 랜딩·결과·도감 변경안</title>
+<style>
+:root {
+  color-scheme: light; font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  color: #4e2d23; background: #f8eee3; --paper: #fff9ef; --line: #e7cdb8; --ink: #4e2d23;
+}
+* { box-sizing: border-box }
+body { margin: 0 }
+main { max-width: 1080px; margin: auto; padding: clamp(14px, 4vw, 40px) }
+h1,h2,h3,p { margin: 0 }
+h1 { font-size: clamp(1.45rem, 5vw, 2.35rem) }
+p { line-height: 1.55 }
+.sub { margin: 8px 0 22px; color: #6f4c3c }
+section.group { margin-block: 28px }
+.group > h2 { margin-bottom: 12px; font-size: 1.28rem }
+.compare { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px }
+article { min-width: 0; padding: clamp(10px, 2.5vw, 18px); border: 1px solid var(--line); border-radius: 16px; background: var(--paper) }
+article h3 { font-size: 0.97rem; margin-bottom: 9px }
+.note { color: #715342; font-size: .86rem; margin-top: 10px }
+.hero {
+  min-height: 164px; display: grid; place-items: center; padding: 22px 10px; border-radius: 12px;
+  background: #926749 url("../../../../public/foodle-art/kitchen.webp") center 57% / cover;
+  text-align: center; color: #3e231c; font-weight: 850;
+}
+.hero p { font-size: clamp(.95rem, 3vw, 1.24rem) }
+.hero.before p { text-shadow: 0 1px #fff4e4, 0 0 .85rem #fff5df, 0 0 1.15rem #ffe2b6 }
+.hero.after p { text-shadow: 0 1px 2px #fff, 0 0 4px #fff, 0 0 12px #ffffffdf }
+button {
+  border: 1px solid #d9b39c; border-radius: 999px; background: #fff8ee; color: var(--ink);
+  padding: 7px 12px; min-height: 37px; font: inherit; font-size: .87rem; font-weight: 680; cursor: pointer;
+}
+button[aria-pressed="true"] { background: #ffd46f; border-color: #b1782f }
+button:focus-visible { outline: 2px solid #753b29; outline-offset: 2px }
+.choices { display: flex; flex-wrap: wrap; gap: .45rem; margin: 0 0 12px }
+.flow { display: grid; align-content: start; gap: 8px; min-height: 282px }
+.tile {
+  padding: 11px; border: 1px solid var(--line); border-radius: 11px; background: #fff4e5;
+  font-size: .9rem; font-weight: 625;
+}
+.rank { height: 87px; background: #ffedcc; display: grid; gap: 5px; align-content: start }
+.sk { display: block; width: 60%; height: 11px; margin: 3px 0; border-radius: 999px; background: #eacb9c }
+.sk.long { width: 88% }
+.timer { background: #ffe4a6 }
+.recipe { background: #fff8ef }
+.small { font-size: .8rem; font-weight: 500; color: #674b3b }
+.count { margin-bottom: 7px; font-size: .85rem; font-weight: 750 }
+.tags { min-height: 38px; display: flex; flex-wrap: wrap; gap: 5px; align-items: flex-start; margin: 8px 0 }
+.tag { color: #653622; border: 1px solid #e7cdb8; border-radius: 999px; padding: 3px 8px; font-size: .78rem; background: #fff1db }
+.dishes { padding: 0; margin: 6px 0 0; list-style: none }
+.dishes li { display: flex; justify-content: space-between; gap: 8px; padding: 8px 6px; border-bottom: 1px solid #edd8c7; font-size: .89rem }
+.dishes li:last-child { border-bottom: 0 }
+.dishes li span { text-align: right; overflow-wrap: anywhere; color: #715342; font-size: .8rem }
+[hidden] { display: none !important }
+@media (max-width: 640px) { .compare { grid-template-columns: 1fr } .flow { min-height: auto } }
+</style>
+</head>
+<body><main>
+  <h1>랜딩, 결과, 요리 도감 개선</h1>
+  <p class="sub">현재 코드의 동작과 제안 화면을 재현한 스케치입니다. 랭킹 표시 상태와 도감 탭을 직접 바꿔 볼 수 있습니다.</p>
+
+  <section class="group" aria-labelledby="landing">
+    <h2 id="landing">랜딩의 소개 문구</h2>
+    <div class="compare">
+      <article>
+        <h3>현재 · 옅은 크림색 그림자</h3>
+        <div class="hero before"><p>오늘의 요리를 보고,<br>재료를 골라 똑같이 재현해보세요!</p></div>
+      </article>
+      <article>
+        <h3>제안 · 진한 흰색 가까운 그림자</h3>
+        <div class="hero after"><p>오늘의 요리를 보고,<br>재료를 골라 똑같이 재현해보세요!</p></div>
+      </article>
+    </div>
+    <p class="note">같은 배경에서 그림자 강도만 비교합니다. 실제 배치와 두 언어는 구현 때 확인합니다. US-1 · FR-1</p>
+  </section>
+
+  <section class="group" aria-labelledby="result">
+    <h2 id="result">결과 화면에서 랭킹을 기다릴 때</h2>
+    <div class="choices" role="group" aria-label="랭킹 조회 상태">
+      <button type="button" data-rank="loading" aria-pressed="true">로딩 중</button>
+      <button type="button" data-rank="ready" aria-pressed="false">응답 도착</button>
+      <button type="button" data-rank="error" aria-pressed="false">요청 오류</button>
+    </div>
+    <div class="compare">
+      <article>
+        <h3>현재 · 응답이 오면 랭킹 카드가 삽입됨</h3>
+        <div class="flow">
+          <div class="tile">플레이 완료</div>
+          <div class="tile rank" data-current-rank hidden><strong>랭킹에 등록할까요?</strong><span class="small">닉네임 입력 · 랭킹 등록</span></div>
+          <div class="tile timer">다음 요리까지</div>
+          <div class="tile">오늘의 완료 통계</div>
+          <div class="tile recipe">오늘의 요리 레시피</div>
+        </div>
+      </article>
+      <article>
+        <h3>제안 · 랭킹 자리부터 확보</h3>
+        <div class="flow">
+          <div class="tile">플레이 완료</div>
+          <div class="tile rank">
+            <div data-rank-content="loading" aria-label="랭킹 불러오는 중"><span class="sk"></span><span class="sk long"></span><span class="sk"></span></div>
+            <div data-rank-content="ready" hidden><strong>랭킹에 등록할까요?</strong><br><span class="small">닉네임 입력 · 랭킹 등록</span></div>
+            <div data-rank-content="error" hidden><strong>랭킹을 불러오지 못했어요.</strong><br><span class="small">다시 불러오기</span></div>
+          </div>
+          <div class="tile timer">다음 요리까지</div>
+          <div class="tile">오늘의 완료 통계</div>
+          <div class="tile recipe">오늘의 요리 레시피</div>
+        </div>
+      </article>
+    </div>
+    <p class="note">로딩 → 응답 도착을 누르면 아래 내용이 밀리는 기준선과 카운트다운 위치가 유지되는 변경 화면을 비교할 수 있습니다. 구현 전·후 각각 24회 로컬 측정에서 카운트다운 최대 이동 240.38 → 0 CSS px, 레시피 324.45 → 0 CSS px를 확인했습니다. 390px에서 서버 오류가 끝난 화면은 공간을 유지해 기준선보다 카운트다운이 약 299px, 레시피가 약 419px 아래에 표시됩니다. <a href="../decisions.md#performance-evidence">측정 조건과 원본</a> US-2 · FR-2</p>
+  </section>
+
+  <section class="group" aria-labelledby="cookbook">
+    <h2 id="cookbook">나의 요리 도감</h2>
+    <div class="compare">
+      <article>
+        <h3>현재 · 공개 목록 한 개</h3>
+        <p class="count">지난 공개 요리 5개</p>
+        <div class="tags"><span class="tag">전체 5</span><span class="tag">한식 1</span></div>
+        <ul class="dishes">
+          <li>가츠동</li><li>양저우 볶음밥</li><li>BLT 피자</li><li>떡볶이</li><li>딸기 파르페</li>
+        </ul>
+      </article>
+      <article>
+        <h3>제안 · 내 기록과 공개 이력</h3>
+        <div class="choices" role="group" aria-label="도감 목록">
+          <button type="button" data-view="mine" aria-pressed="true">내 기록</button>
+          <button type="button" data-view="archive" aria-pressed="false">지난 출제 요리</button>
+        </div>
+        <div data-tab="mine">
+          <p class="count">완료한 요리 2개</p>
+          <div class="tags"><span class="tag">전체 2</span><span class="tag">한식 1</span><span class="tag">일식 1</span></div>
+          <ul class="dishes"><li>가츠동 <span>성공 · 별 2개</span></li><li>떡볶이 <span>실패 · 별 0개</span></li></ul>
+        </div>
+        <div data-tab="archive" hidden>
+          <p class="count">지난 공개 요리 5개</p>
+          <div class="tags">
+            <span class="tag">전체 5</span><span class="tag">한식 1</span><span class="tag">중식 1</span><span class="tag">양식 1</span><span class="tag">일식 1</span><span class="tag">디저트 1</span>
+          </div>
+          <ul class="dishes">
+            <li>가츠동 <span>성공 · 별 2개</span></li><li>양저우 볶음밥</li><li>BLT 피자</li><li>떡볶이 <span>실패 · 별 0개</span></li><li>딸기 파르페</li>
+          </ul>
+        </div>
+      </article>
+    </div>
+    <p class="note">공개 요리와 분류는 확인 당시 운영 목록을 사용했습니다. 개인 기록과 별점은 예시입니다. 실제 카드에는 사진과 날짜가 함께 표시됩니다. US-3 · FR-3–4</p>
+  </section>
+</main>
+<script>
+for (const button of document.querySelectorAll('[data-rank]')) {
+  button.addEventListener('click', () => {
+    const state = button.dataset.rank;
+    for (const item of document.querySelectorAll('[data-rank]')) item.setAttribute('aria-pressed', String(item === button));
+    document.querySelector('[data-current-rank]').hidden = state !== 'ready';
+    for (const content of document.querySelectorAll('[data-rank-content]')) content.hidden = content.dataset.rankContent !== state;
+  });
+}
+for (const button of document.querySelectorAll('[data-view]')) {
+  button.addEventListener('click', () => {
+    for (const item of document.querySelectorAll('[data-view]')) item.setAttribute('aria-pressed', String(item === button));
+    for (const tab of document.querySelectorAll('[data-tab]')) tab.hidden = tab.dataset.tab !== button.dataset.view;
+  });
+}
+</script>
+</body>
+</html>
