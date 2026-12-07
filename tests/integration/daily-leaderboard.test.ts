@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 
 import { migrateDishNames } from "../../scripts/migrate-dish-names";
+import { migrateDatabase } from "../../scripts/migrate";
 import { Pool } from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -108,7 +109,8 @@ async function legacyState() {
   return (await pool.query(`
     select
       (select jsonb_agg(to_jsonb(p) - 'combination_prompt_version' - 'combination_prompts'
-        - 'blueprint_version' - 'blueprint' - 'image_mode' - 'menu_name' - 'menu_name_en' order by p.id)
+        - 'blueprint_version' - 'blueprint' - 'image_mode' - 'menu_name' - 'menu_name_en'
+        - 'ingredient_catalog_version' order by p.id)
         from daily_puzzles p) as puzzles,
       (select jsonb_agg(to_jsonb(s) order by s.id) from game_sessions s) as sessions,
       (select jsonb_agg(to_jsonb(c) - 'submitted_at' order by c.id) from pending_cooks c) as pending,
@@ -175,11 +177,13 @@ beforeAll(async () => {
 
   const original = await legacyState();
   await migrateDishNames(databaseUrl.toString(), { apply: true });
+  await migrateDatabase(databaseUrl.toString());
   expect(await legacyState()).toEqual(original);
   const { rows: converted } = await pool.query(`
     select id from daily_puzzles
     where combination_prompt_version is not null or combination_prompts is not null
       or blueprint_version is not null or blueprint is not null or image_mode is not null
+      or ingredient_catalog_version is not null
   `);
   expect(converted).toEqual([]);
   const { rows: [legacyTimestamps] } = await pool.query(`

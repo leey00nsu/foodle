@@ -15,7 +15,7 @@ import { HOUR_MS, toKstDate } from "@/shared/lib/kst-date";
 
 import { randomGenerationSeed } from "./generation-seed";
 import { dbAfter } from "./authoring-lease";
-import { hasSealedBatch, newDeadline, sealedBlueprint } from "./authoring-service";
+import { hasPublicationIngredientFiles, hasSealedBatch, newDeadline, sealedBlueprint } from "./authoring-service";
 import {
   buildRepairBatchBody, deleteCombinationImages, isReadyCombinationImage,
   loadCombinationImages, submissionKey, validCombinationInputs,
@@ -24,6 +24,7 @@ import { buildBlueprintRecipe, validateDailyPuzzleBlueprint, validateSavedDailyP
 import { isBlueprintMenu, lockMenuPlanningDate, MenuPlanningError, restorePlannedMenu } from "./menu-planning";
 import { lockMenuReservations } from "./menu-reservation";
 import { clearReviewLease, getPuzzleReview, recordReviewEvent, reviewDate } from "./puzzle-review-state";
+import { isStaticIngredientCatalogVersion } from "./static-ingredient-catalog";
 
 type Review = typeof reviews.$inferSelect;
 export type PuzzleReviewAction =
@@ -110,7 +111,8 @@ async function resetGeneration(
 async function publishReviewed(
   tx: FoodleDatabase, job: DailyPuzzleAuthoring, puzzle: DailyPuzzle | undefined, clock: () => Date,
 ) {
-  if (!puzzle || puzzle.status !== "draft" || job.status !== "draft" || !await hasSealedBatch(tx, job, puzzle)) {
+  if (!puzzle || puzzle.status !== "draft" || job.status !== "draft" || !await hasSealedBatch(tx, job, puzzle) ||
+      !await hasPublicationIngredientFiles(job, puzzle)) {
     throw new PuzzleReviewError("draft_unavailable");
   }
   await assertMutable(tx, job.puzzleDate, puzzle, clock());
@@ -133,7 +135,8 @@ function timestamps(backup: PuzzleReviewBackup) {
       autoPublishedAt: date(job.autoPublishedAt), adminPublishedAt: date(job.adminPublishedAt),
     },
     puzzle: {
-      ...backup.puzzle, createdAt: new Date(backup.puzzle.createdAt), updatedAt: new Date(backup.puzzle.updatedAt),
+      ...backup.puzzle, ingredientCatalogVersion: backup.puzzle.ingredientCatalogVersion ?? null,
+      createdAt: new Date(backup.puzzle.createdAt), updatedAt: new Date(backup.puzzle.updatedAt),
     },
     images: backup.images.map((image) => ({
       ...image, readyAt: date(image.readyAt), acceptedAt: date(image.acceptedAt),
@@ -249,12 +252,13 @@ async function changeReview(
         await publishReviewed(tx, job, puzzle, clock);
       } else if (action === "regenerate") {
         const source = job.recipeSource;
-        if (!isBlueprintMenu(source)) throw new PuzzleReviewError("invalid_blueprint");
+        const version = job.ingredientCatalogVersion;
+        if (!isBlueprintMenu(source) || !isStaticIngredientCatalogVersion(version)) throw new PuzzleReviewError("invalid_blueprint");
         const authoredTitle = sealedBlueprint(job)?.dishNameKo;
-        const validated = validateDailyPuzzleBlueprint(input.blueprint, job.puzzleDate, [source]) ??
-          (authoredTitle && validateSavedDailyPuzzleBlueprint(input.blueprint, job.puzzleDate, source, authoredTitle));
+        const validated = validateDailyPuzzleBlueprint(input.blueprint, job.puzzleDate, [source], version) ??
+          (authoredTitle && validateSavedDailyPuzzleBlueprint(input.blueprint, job.puzzleDate, source, authoredTitle, version));
         const blueprint = validated && { ...validated, dishNameKo: source.menuName };
-        const recipe = blueprint && buildBlueprintRecipe(blueprint);
+        const recipe = blueprint && buildBlueprintRecipe(blueprint, undefined, version);
         if (!recipe || !Number.isInteger(input.seed) || input.seed < 0 || input.seed > MAX_REGENERATION_SEED) {
           throw new PuzzleReviewError("invalid_blueprint");
         }
@@ -308,6 +312,7 @@ export async function switchStartedPuzzleMenu(tx: FoodleDatabase, input: {
   const puzzle = input.puzzleId ? await lockPuzzle(tx, date) : undefined;
   try {
     const job = nativeJob(input.job, puzzle);
+    if (!isStaticIngredientCatalogVersion(job.ingredientCatalogVersion)) throw new PuzzleReviewError("draft_unavailable");
     if (puzzle && await tx.query.gameSessions.findFirst({ columns: { id: true }, where: eq(gameSessions.puzzleId, puzzle.id) })) {
       throw new PuzzleReviewError("date_started");
     }

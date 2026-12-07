@@ -32,7 +32,7 @@ import { toKstDate } from "@/shared/lib/kst-date";
 
 import { normalizeSelections, type CookInput } from "./cook-input";
 import { GameError } from "./game-errors";
-import { countImageUse, resolvePuzzleImagePrompt } from "./image-cache";
+import { countImageUse, resolvePuzzleImageCatalogVersion, resolvePuzzleImagePrompt } from "./image-cache";
 import { scoreSelections } from "./scoring";
 
 
@@ -127,10 +127,11 @@ async function findPending(tx: FoodleDatabase, sessionId: string, submissionId?:
 }
 
 function pendingImage(
-  puzzleId: string,
+  puzzle: DailyPuzzle,
   { pending, cache }: { pending: typeof pendingCooks.$inferSelect; cache: ImageCache },
 ) {
-  if (!pending.failed && cache.puzzleId === puzzleId && cache.generationId === pending.generationId) {
+  if (!pending.failed && cache.puzzleId === puzzle.id && cache.generationId === pending.generationId &&
+      resolvePuzzleImageCatalogVersion(puzzle)) {
     return readyImage(cache);
   }
 }
@@ -177,7 +178,7 @@ async function findSubmission(
 
   const { pending, cache } = row;
   checkReplaySelections(pending.selections, selections);
-  const imageUrl = pendingImage(puzzle.id, row);
+  const imageUrl = pendingImage(puzzle, row);
   if (!imageUrl || session.completed || session.attemptCount >= MAX_ATTEMPTS) {
     await failPending(tx, pending.id);
     return imageUnavailable();
@@ -255,6 +256,8 @@ export async function getTodayPuzzle(
         menuName: dailyPuzzles.menuName,
         menuNameEn: dailyPuzzles.menuNameEn,
         blueprint: dailyPuzzles.blueprint,
+        blueprintVersion: dailyPuzzles.blueprintVersion,
+        ingredientCatalogVersion: dailyPuzzles.ingredientCatalogVersion,
       },
       session: {
         attemptCount: gameSessions.attemptCount,
@@ -368,7 +371,7 @@ export async function submitCook(
     }
 
     const active = await findPending(tx, session.id);
-    if (active && pendingImage(puzzle.id, active)) {
+    if (active && pendingImage(puzzle, active)) {
       throw new GameError("COOK_PENDING", "진행 중인 제출을 먼저 확인해 주세요.");
     }
 
@@ -384,6 +387,7 @@ export async function submitCook(
     let imageUrl: string;
     let cacheId: string | undefined;
     if (!precomputed && correct) {
+      if (!resolvePuzzleImageCatalogVersion(puzzle)) throw imageUnavailable();
       if (puzzle.blueprintVersion !== null || puzzle.blueprint !== null ||
           puzzle.combinationPromptVersion !== null || puzzle.combinationPrompts !== null) {
         const imagePrompt = resolvePuzzleImagePrompt(puzzle, orderedSelections);

@@ -4,8 +4,10 @@ import { eq, sql } from "drizzle-orm";
 
 import { LEGACY_THREE_SLOT_COUNT } from "@/entities/puzzle/model/game-rules";
 import type { CookSelection } from "@/entities/puzzle/model/contracts";
-import { blueprintOptionKeys, DAILY_PUZZLE_BLUEPRINT_VERSION } from "@/server/authoring/daily-puzzle-blueprint";
-import { hasStaticIngredientIconPaths } from "@/server/authoring/static-ingredient-catalog";
+import {
+  blueprintOptionKeys, DAILY_PUZZLE_BLUEPRINT_VERSION, resolvePuzzleIngredientCatalogVersion,
+} from "@/server/authoring/daily-puzzle-blueprint";
+import { hasStaticIngredientIconPaths, STATIC_INGREDIENT_CATALOG_VERSION } from "@/server/authoring/static-ingredient-catalog";
 import type { FoodleDatabase } from "@/server/db/client";
 import { imageCache, type DailyPuzzle } from "@/server/db/schema";
 import { assembleBlueprintPrompt, blueprintImageComboKey } from "@/server/generation/blueprint-prompt";
@@ -43,16 +45,27 @@ export function imageComboKey(
   return createHash("sha256").update(JSON.stringify(combo)).digest("hex");
 }
 
-export function resolvePuzzleImagePrompt(puzzle: DailyPuzzle, selections: CookSelection[]) {
-  const { blueprintVersion, blueprint, combinationPromptVersion, combinationPrompts, publicData,
-    basePromptEn, fixedFoodTagsEn } = puzzle;
+export function resolvePuzzleImageCatalogVersion(puzzle: DailyPuzzle) {
+  const { blueprintVersion, blueprint, ingredientCatalogVersion } = puzzle;
   if (blueprintVersion !== null || blueprint !== null) {
-    if (blueprintVersion !== DAILY_PUZZLE_BLUEPRINT_VERSION || blueprint?.puzzleDate !== puzzle.puzzleDate ||
-        combinationPromptVersion !== null || combinationPrompts !== null ||
+    if (blueprintVersion !== DAILY_PUZZLE_BLUEPRINT_VERSION || blueprint?.puzzleDate !== puzzle.puzzleDate) return undefined;
+    return resolvePuzzleIngredientCatalogVersion(puzzle);
+  }
+  // Procedural and combination-map puzzles predate the version column.
+  return ingredientCatalogVersion === null ? STATIC_INGREDIENT_CATALOG_VERSION : undefined;
+}
+
+export function resolvePuzzleImagePrompt(puzzle: DailyPuzzle, selections: CookSelection[]) {
+  const version = resolvePuzzleImageCatalogVersion(puzzle);
+  if (!version) return undefined;
+
+  const { blueprint, combinationPromptVersion, combinationPrompts, publicData, basePromptEn, fixedFoodTagsEn } = puzzle;
+  if (blueprint) {
+    if (combinationPromptVersion !== null || combinationPrompts !== null ||
         !publicData.ingredientPool || !puzzle.generationModelId?.trim() || !puzzle.generationOutput) return undefined;
 
     const ingredients = resolveIngredientSelections(publicData.ingredientPool, selections);
-    const optionKeys = blueprintOptionKeys(blueprint, publicData);
+    const optionKeys = blueprintOptionKeys(blueprint, publicData, version);
     const slotId = publicData.slots[0]?.id;
     if (!ingredients || !optionKeys || ingredients.some((entry) => entry.slotId !== slotId)) return undefined;
     const keys = ingredients.map(({ optionId }) => optionKeys.get(optionId)).filter((key) => key !== undefined);
@@ -71,7 +84,7 @@ export function resolvePuzzleImagePrompt(puzzle: DailyPuzzle, selections: CookSe
       !puzzle.generationModelId?.trim() || !puzzle.generationOutput) return undefined;
 
   const key = combinationPromptKey(selections.map(({ optionId }) => optionId));
-  const plan = buildCombinationPromptPlan(puzzle, hasStaticIngredientIconPaths(publicData));
+  const plan = buildCombinationPromptPlan(puzzle, hasStaticIngredientIconPaths(publicData, version));
   if (!key || !plan) return undefined;
   const prompt = storedCombinationPrompt(plan, combinationPrompts, key);
   if (!prompt || (key === plan.answerKey && prompt !== puzzle.generationPrompt)) return undefined;

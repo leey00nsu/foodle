@@ -23,22 +23,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: foodle
 - **브랜치**: `feat/261207160849VEM9FC-ingredient-catalog-refresh`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: artifacts/feature-review.json
+- **Feature 리뷰 Decision**: 결정: changes_requested · 롤백과 공개명 문서를 일치시키고 검증 근거를 연결
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: ccd70a3c02c581a376a45bd4f60b02dd25b1a628
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: 8dc30fd72fee56c0928f04082df45009ecb24b2c
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -68,12 +68,54 @@
 
 ## 태스크 목록
 
-> 아래에 태스크를 추가하세요. **최소 1개가 필요**합니다.
-> 태스크는 하나의 순차 리스트로 유지하고, 위에서 아래 순서 자체를 실행 우선순위로 취급하세요.
-> 새 태스크 append에는 `npx lee-spec-kit task add <feature-ref> --title "..." --ref NON-PRD --acceptance "..." --check "..." --doc "docs:prd/system-architecture.md"` 사용을 우선하세요.
-> 새 태스크는 마지막 기존 태스크 아래에 완전한 태스크 블록으로 추가하세요. `PRD-FR-001`이나 `PRD-SCOPE-V1-DESKTOP-EDITOR`처럼 이미 정의된 PRD key를 사용하거나, 내부 작업이면 `[NON-PRD]`를 사용합니다.
-> placeholder 상태의 `Acceptance` / `Checklist`를 그대로 두지 마세요. 구체 항목이 아니면 구현을 시작하지 않습니다.
-> 수동 편집이 필요하면 현재 태스크 근처가 아니라 `태스크 목록`의 마지막 기존 태스크 block 아래에만 append 하세요.
+- [DONE][PRD-FR-004] T-261207160849VEM9FC-01 카탈로그 v2 데이터와 대표 아이콘
+  - Acceptance:
+    - v1을 그대로 보존하며 검수표대로 120종의 v2 한·영 이름과 키를 제공한다.
+    - 새 재료 3개와 수정 2개의 대표 그림은 48px에서 구별되며 격리 검수 예시에 연결한다.
+  - Checklist:
+    - [x] v2 데이터와 5종 에셋, 버전 레지스트리 작성.
+    - [x] 중복·아이콘과 양 버전의 데이터 정의 확인.
+  - Docs:
+    - docs:prd/foodle-prd.md
+
+- [DONE][PRD-FR-008] T-261207160849VEM9FC-02 출제 예약과 게시 카탈로그 버전
+  - Acceptance:
+    - v2 신규 설계와 v1 초기 예약의 교정·재시도·복구가 각각의 목록을 쓴다.
+    - 할당된 준비 이미지와 KST 게시가 재시작 후에도 이어진다.
+  - Checklist:
+    - [x] 저장 버전, OpenAI 요청과 검증, 편성·검수·배치 복구에 버전 연결.
+    - [x] 격리 PostgreSQL에서 예약, 누락 보충, 자정, 재시작과 지원하지 않는 버전 확인.
+  - Docs:
+    - docs:prd/architecture-overview.md
+    - docs:prd/runtime-contract.md
+
+- [DONE][PRD-FR-005] T-261207160849VEM9FC-03 회차별 플레이·관리자 표시와 혼합 버전 검증
+  - Acceptance:
+    - 기존·신규 플레이 조합 및 결과와 달력에서 해당 회차의 이름·아이콘·캐시를 유지한다.
+    - 관리자 재료 조회와 메뉴 추천에서 같은 활성 카탈로그를 조회한다.
+  - Checklist:
+    - [x] 플레이·공개명·관리자 버전 연동과 개인정보·정답 노출 경계 검증.
+    - [x] 네 가지 격리 화면 샘플과 전체 회귀 및 활성 버전 전환 확인.
+  - Docs:
+    - docs:prd/foodle-prd.md
+    - docs:prd/runtime-contract.md
+
+- [DONE][PRD-FR-004] T-261207160849VEM9FC-ingredient-catalog-refresh-01 범용 재료 통합과 픽셀 아이콘 및 관리 기준 추가
+  - Date: 2026-12-08
+  - Acceptance:
+    - v1을 보존하면서 미출시 v2에서 12종을 5종으로 통합하고 승인된 7종을 추가하여 각 버전 120종을 유지한다.
+    - ImageGen 단일 그리드로 제작한 9개 아이콘과 재사용 3개가 실제 플레이 크기에서 식별되고 한국어·영어 표시와 일치한다.
+  - Checklist:
+    - [x] 활성 및 퇴역 키, 새 아이콘과 역사적 자산, 초기·교정 모델 계약과 220조합을 확인했다.
+    - [x] 카탈로그 대표명 및 스프라이트 그리드 제작 기준을 서비스 공용 문서에 기록했다. 기존 테마·컴포넌트 규칙은 적용 범위를 확인했다.
+  - Docs:
+    - docs:prd/foodle-prd.md
+    - docs:designs/design-system.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
 
 ---
 
@@ -89,9 +131,11 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+
+2026-12-08 KST 사용자 `A`로 커밋 `c957267`의 구현 결과를 승인했다.
 
 ### 테스트 실행 기록
 
@@ -100,6 +144,18 @@
 
 | 명령어                   | 마지막 실행(로컬, YYYY-MM-DD) | 결과               |
 | ------------------------ | ----------------------------- | ------------------ |
-| `{실행한 테스트 명령어}` | `-`                           | `{PASS/FAIL 요약}` |
+| 카탈로그·출제 집중 단위 검사 | 2026-12-08 | PASS · 107개 |
+| 출제·편성 격리 PostgreSQL 검사 | 2026-12-08 | PASS · 104개, 220장 배치 재개와 KST 게시 포함 |
+| 4개 메뉴의 격리 이미지 검수 | 2026-12-08 | PASS · 목표 4장과 선택한 오답 4장, 512×512 WebP. [비교](artifacts/catalog-dish-sample-sheet.webp) |
+| Docker 배포 설정·워커 빌드 | 2026-12-08 | PASS · Compose 웹·워커 공통 버전 두 가지, 워커 이미지 정규 빌드, 컨테이너에서 양 버전 120개씩 읽기 |
+| 격리 v2 HTTP·390px 브라우저 | 2026-12-08 | PASS · 한·영 재료 공개, 두 저장 사진으로 채점, 선택 순서 반전, 제출 복원, 다른 세션의 잠긴 날짜 상세 |
+| 활성 버전 v2→v1 격리 전환 | 2026-12-08 | PASS · 관리자 활성 목록은 v1으로, 기존 v2 회차 읽기·재채점은 v2로 유지 |
+| 범용 재료 개정 집중 검사 | 2026-12-08 | PASS · 단위 107개, 격리 PostgreSQL 141개 |
+| 범용 재료 48px 및 볶음밥 실사진 검수 | 2026-12-08 | PASS · [48px 12종](artifacts/catalog-staple-icons-preview.webp), [실제 목표와 오답 두 장](artifacts/catalog-staple-rice-comparison.webp), 기존 v2 시도·공개 재확인 |
+| `pnpm test` | 2026-12-08 | PASS · 272개 |
+| `pnpm test:integration` | 2026-12-08 | PASS · 격리 PostgreSQL 178개 |
+| `pnpm build` | 2026-12-08 | PASS · Next.js 프로덕션 빌드 및 TypeScript |
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.
+
+<!-- lee-spec-kit:workflow-sync sha256:5710b310db38cd7fe0cd9a6f345cf30bad5e1497460b14172c0bff06acf104fa -->

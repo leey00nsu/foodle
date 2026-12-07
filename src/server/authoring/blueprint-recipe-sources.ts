@@ -1,8 +1,12 @@
+import { INGREDIENT_SELECTION_COUNT } from "@/entities/puzzle/model/game-rules";
 import type { BlueprintCuisine } from "@/shared/lib/blueprint-cuisine";
 
 import type { LlmMenuSource } from "./llm-menu-source";
 import type { GroundedRecipeSource } from "./recipe-sources";
-import { hasStaticRecipeIngredients } from "./static-ingredient-catalog";
+import {
+  hasStaticRecipeIngredients, STATIC_INGREDIENT_CATALOG_V2_VERSION, staticIngredientForKey,
+  type StaticIngredientCatalogVersion,
+} from "./static-ingredient-catalog";
 import { staticRecipeSources } from "./static-recipe-sources";
 
 export type BlueprintRecipeSource = GroundedRecipeSource & {
@@ -13,6 +17,41 @@ export type BlueprintRecipeSource = GroundedRecipeSource & {
 };
 
 export type DailyBlueprintSource = BlueprintRecipeSource | LlmMenuSource;
+
+const v2EvidenceKeys = new Map([
+  ["pork_belly", "pork"],
+  ["braised_pigs_trotters", "pork"],
+  ["chashu_pork", "pork"],
+  ["raw_egg_yolk", "egg"],
+  ["fried_egg", "egg"],
+  ["soft_boiled_egg", "egg"],
+  ["cherry_tomato", "tomato"],
+  ["sliced_tomato", "tomato"],
+  ["squid_ring", "squid"],
+  ["whole_squid", "squid"],
+  ["boiled_dumpling", "dumpling"],
+  ["fried_dumpling", "dumpling"],
+]);
+
+export function blueprintIngredientEvidenceForCatalog(source: BlueprintRecipeSource, version: StaticIngredientCatalogVersion) {
+  if (version !== STATIC_INGREDIENT_CATALOG_V2_VERSION) {
+    return source.ingredientEvidence.filter(({ canonicalKey }) => staticIngredientForKey(canonicalKey, version));
+  }
+  const evidenceByKey = new Map<string, BlueprintRecipeSource["ingredientEvidence"][number]>();
+  for (const evidence of source.ingredientEvidence) {
+    const canonicalKey = v2EvidenceKeys.get(evidence.canonicalKey) ?? evidence.canonicalKey;
+    if (!evidenceByKey.has(canonicalKey) && staticIngredientForKey(canonicalKey, version)) {
+      evidenceByKey.set(canonicalKey, { ...evidence, canonicalKey });
+    }
+  }
+  return [...evidenceByKey.values()];
+}
+
+export function supportsBlueprintCatalog(source: DailyBlueprintSource, version: StaticIngredientCatalogVersion) {
+  if (!("ingredientEvidence" in source)) return true;
+  const evidence = blueprintIngredientEvidenceForCatalog(source, version);
+  return new Set(evidence.map(({ canonicalKey }) => canonicalKey)).size >= INGREDIENT_SELECTION_COUNT;
+}
 
 type IngredientEvidence = readonly [canonicalKey: string, dishDetailEn: string];
 

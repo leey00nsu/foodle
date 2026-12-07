@@ -1,4 +1,7 @@
+import type { StaticIngredientCatalogVersion } from "./ingredient-catalog";
+
 export type DailyPuzzleBlueprint = {
+  ingredientCatalogVersion?: StaticIngredientCatalogVersion;
   puzzleDate: string;
   sourceId: string;
   dishNameKo: string;

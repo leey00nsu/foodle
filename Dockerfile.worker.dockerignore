@@ -16,5 +16,9 @@
 !src/shared/
 !src/shared/lib/
 !src/shared/lib/**
+!public/
+!public/foodle-art/
+!public/foodle-art/ingredients/
+!public/foodle-art/ingredients/**
 **/.env*
 **/.npmrc

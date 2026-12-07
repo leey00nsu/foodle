@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { stat } from "node:fs/promises";
+import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
 import { INGREDIENT_COMBINATION_COUNT } from "@/entities/puzzle/model/game-rules";
@@ -49,11 +51,12 @@ import {
   progressCombinationImages,
   sealedCombinationImages,
 } from "./daily-combination-images";
-import { blueprintRecipeSources, type DailyBlueprintSource } from "./blueprint-recipe-sources";
+import { blueprintRecipeSources, supportsBlueprintCatalog, type DailyBlueprintSource } from "./blueprint-recipe-sources";
 import {
   buildBlueprintRecipe,
   DAILY_PUZZLE_BLUEPRINT_VERSION,
   diagnoseDailyPuzzleBlueprint,
+  resolvePuzzleIngredientCatalogVersion,
   validateSavedDailyPuzzleBlueprint,
 } from "./daily-puzzle-blueprint";
 import { loadIngredientCatalog } from "./ingredient-catalog";
@@ -78,12 +81,16 @@ import {
   type ReviewEvidence,
 } from "./recipe-contract";
 import {
+  getActiveIngredientCatalogVersion,
   hasStaticRecipeIngredients,
+  hasStaticIngredientIconPaths,
+  isStaticIngredientCatalogVersion,
   matchesStaticIngredientIcons,
   matchesStaticRecipeAnswers,
   STATIC_INGREDIENT_CATALOG_VERSION,
   staticIngredientCatalog,
   staticIngredientIcons,
+  type StaticIngredientCatalogVersion,
 } from "./static-ingredient-catalog";
 
 const requestTimeoutMs = 25_000;
@@ -148,24 +155,24 @@ function puzzleFilter(date: string) {
 }
 
 export function newDeadline(ingredientCatalogVersion: DailyPuzzleAuthoring["ingredientCatalogVersion"]) {
-  return dbAfter(ingredientCatalogVersion === STATIC_INGREDIENT_CATALOG_VERSION ? staticDeadlineMs : deadlineMs);
+  return dbAfter(isStaticIngredientCatalogVersion(ingredientCatalogVersion) ? staticDeadlineMs : deadlineMs);
 }
 
 function dailyImageModel() {
   return process.env.LEESFIELD_DAILY_MODEL?.trim() || DEFAULT_DAILY_IMAGE_MODEL;
 }
 
-function newGenerationSettings() {
+function newGenerationSettings(ingredientCatalogVersion: StaticIngredientCatalogVersion) {
   return {
     openaiModel: getAuthoringOpenAIModel(),
     generationModel: dailyImageModel(),
-    ingredientCatalogVersion: STATIC_INGREDIENT_CATALOG_VERSION,
+    ingredientCatalogVersion,
     blueprintVersion: DAILY_PUZZLE_BLUEPRINT_VERSION,
     imageMode: PRECOMPUTED_IMAGE_MODE,
     generationSeed: randomGenerationSeed(),
     generationOutput: DAILY_IMAGE_OUTPUT,
     startedAt: dbAfter(0),
-    deadlineAt: newDeadline(STATIC_INGREDIENT_CATALOG_VERSION),
+    deadlineAt: newDeadline(ingredientCatalogVersion),
   } as const;
 }
 
@@ -283,6 +290,7 @@ async function claimStage(
         throw new AuthoringInputError("outside_preparation_window");
       }
       const selection = fixed || (scheduled ? plan?.selection : undefined);
+      const version = getActiveIngredientCatalogVersion();
       if (scheduled && !selection) {
         if (plan?.workerAttemptedAt) return { summary: { date, status: "failed", reason: "menu_unavailable" } };
         await markWorkerMenuAttempt(tx, date, now);
@@ -291,7 +299,7 @@ async function claimStage(
 
       [job] = await tx.insert(jobs).values({
         puzzleDate: date,
-        ...newGenerationSettings(),
+        ...newGenerationSettings(version),
         menuPlanRevision: selection?.selectedBy === "existing" ? null : selection?.revision,
       }).returning();
     }
@@ -309,6 +317,11 @@ async function claimStage(
       return { summary: summarizePuzzle(current, false) };
     }
     const usesBlueprint = job.blueprintVersion !== null || job.blueprint !== null;
+    const version = job.ingredientCatalogVersion;
+    if (usesBlueprint ? !isStaticIngredientCatalogVersion(version) : version !== null && version !== STATIC_INGREDIENT_CATALOG_VERSION) {
+      await tx.update(jobs).set({ status: "failed", failure: "ingredient_icons_invalid", ...clearLease }).where(jobFilter(date));
+      return { summary: { date, status: "failed", reason: "ingredient_icons_invalid" } };
+    }
     const needsBlueprint = job.blueprintVersion === DAILY_PUZZLE_BLUEPRINT_VERSION &&
       job.blueprint === null && job.recipe === null && job.recipeSource === null;
     if (reservationOnly && !needsBlueprint) {
@@ -333,9 +346,11 @@ async function claimStage(
     const fixedSource = needsBlueprint && job.menuPlanRevision !== null
       ? (await readMenuPlanRevision(tx, date, job.menuPlanRevision))?.source ?? null
       : null;
-    const available = !needsBlueprint ? undefined : job.menuPlanRevision !== null
+    const candidates = !needsBlueprint ? undefined : job.menuPlanRevision !== null
       ? isBlueprintMenu(fixedSource) ? [fixedSource] : []
       : await findAvailableBlueprintSources(tx, job, blueprintSources);
+    const available = candidates && isStaticIngredientCatalogVersion(version)
+      ? candidates.filter((source) => supportsBlueprintCatalog(source, version)) : candidates;
     const recipeSource = needsSource ? await findAvailableRecipeSource(tx, job) : job.recipeSource;
     if ((needsSource && !recipeSource) || available?.length === 0) {
       await tx.update(jobs).set({ status: "failed", failure: "menu_unavailable", ...clearLease })
@@ -413,17 +428,18 @@ function sealedPhotoModel(job: DailyPuzzleAuthoring, prompt: string): string | u
 }
 
 export function sealedBlueprint(job: DailyPuzzleAuthoring): DailyPuzzleBlueprint | undefined {
+  const version = job.ingredientCatalogVersion;
   if (job.blueprintVersion !== DAILY_PUZZLE_BLUEPRINT_VERSION ||
-      job.ingredientCatalogVersion !== STATIC_INGREDIENT_CATALOG_VERSION ||
+      !isStaticIngredientCatalogVersion(version) ||
       job.combinationPromptVersion !== null || job.combinationPrompts !== null ||
       !job.recipe?.publicData.ingredientPool || !isBlueprintMenu(job.recipeSource)) {
     return undefined;
   }
   const blueprint = validateSavedDailyPuzzleBlueprint(
-    job.blueprint, job.puzzleDate, job.recipeSource, job.recipe.answerRecipe.title,
+    job.blueprint, job.puzzleDate, job.recipeSource, job.recipe.answerRecipe.title, version,
   );
   if (!blueprint) return undefined;
-  const recipe = buildBlueprintRecipe(blueprint, job.recipe.publicData);
+  const recipe = buildBlueprintRecipe(blueprint, job.recipe.publicData, version);
   if (!recipe || !isDeepStrictEqual(recipe.publicData, job.recipe.publicData) ||
       !isDeepStrictEqual(recipe.answerRecipe, job.recipe.answerRecipe) ||
       !isDeepStrictEqual(recipe.ingredientKeys, job.recipe.ingredientKeys)) {
@@ -607,6 +623,7 @@ async function saveStage(database: FoodleDatabase, lease: Lease, result: StageRe
         combinationPrompts: lease.combinationPrompts,
         blueprintVersion: lease.blueprintVersion,
         blueprint: lease.blueprint,
+        ingredientCatalogVersion: lease.blueprint ? lease.ingredientCatalogVersion : null,
         imageMode: lease.imageMode,
         basePromptEn: recipe.basePromptEn,
         fixedFoodTagsEn: recipe.fixedFoodTagsEn,
@@ -647,7 +664,7 @@ async function saveStage(database: FoodleDatabase, lease: Lease, result: StageRe
           providerRequestId: batch.answer.providerRequestId,
           imageBatchReadyAt: dbAfter(0),
         } : {}),
-        ...(draft && lease.ingredientCatalogVersion === STATIC_INGREDIENT_CATALOG_VERSION
+        ...(draft && isStaticIngredientCatalogVersion(lease.ingredientCatalogVersion)
           ? { targetImageUrl: result.imageUrl }
           : {}),
       })
@@ -709,8 +726,9 @@ async function advanceCombinationBatch(database: FoodleDatabase, lease: Lease, s
 }
 
 function savedBlueprintReservation(job: DailyPuzzleAuthoring): BlueprintReservation {
-  const { blueprint, recipe, recipeSource } = job;
-  if (job.blueprintVersion === DAILY_PUZZLE_BLUEPRINT_VERSION && blueprint && recipe && recipeSource) {
+  const blueprint = sealedBlueprint(job);
+  const { recipe, recipeSource } = job;
+  if (blueprint && recipe && recipeSource) {
     return { date: job.puzzleDate, status: "reserved", blueprint, recipe, source: recipeSource };
   }
   return summarize(job);
@@ -778,19 +796,21 @@ async function runBlueprintReservation(
   const { lease, timeoutMs, blueprintCandidates } = claim;
   const targetDate = lease.puzzleDate;
   if (!blueprintCandidates?.length) throw new Error("Missing blueprint menu candidates.");
+  const version = lease.ingredientCatalogVersion;
+  if (!isStaticIngredientCatalogVersion(version)) return saveStage(database, lease, failed("ingredient_icons_invalid"));
 
   const recovery = lease.imageMode === PRECOMPUTED_IMAGE_MODE ? lease.blueprintRecovery : null;
   const signal = AbortSignal.timeout(timeoutMs);
   try {
     const result = recovery?.current?.phase === "correction" && recovery.lastFailure
       ? await openai.correctDailyBlueprint(
-        lease.openaiModel, targetDate, blueprintCandidates[0], recovery.lastFailure.diagnostic, signal,
+        lease.openaiModel, targetDate, blueprintCandidates[0], recovery.lastFailure.diagnostic, signal, version,
       )
-      : await openai.createDailyBlueprint(lease.openaiModel, targetDate, blueprintCandidates, signal);
-    const validation = diagnoseDailyPuzzleBlueprint(result, targetDate, blueprintCandidates);
+      : await openai.createDailyBlueprint(lease.openaiModel, targetDate, blueprintCandidates, signal, version);
+    const validation = diagnoseDailyPuzzleBlueprint(result, targetDate, blueprintCandidates, version);
     if (!validation.success) throw new OpenAIBlueprintValidationError(validation.diagnostic);
     const { blueprint } = validation;
-    const recipe = buildBlueprintRecipe(blueprint);
+    const recipe = buildBlueprintRecipe(blueprint, undefined, version);
     if (!recipe) return saveStage(database, lease, failed("ingredient_icons_invalid"));
     return saveBlueprintReservation(database, lease, blueprint, recipe, sources);
   } catch (error) {
@@ -883,6 +903,10 @@ export async function rejectPuzzleAuthoring(
       throw new AuthoringInputError("draft_unavailable");
     }
     if (job.menuPlanRevision !== null) throw new AuthoringInputError("replacement_required");
+    const version = job.ingredientCatalogVersion;
+    if (job.imageMode === PRECOMPUTED_IMAGE_MODE && !isStaticIngredientCatalogVersion(version)) {
+      throw new AuthoringInputError("draft_unavailable");
+    }
     await lockMenuReservations(tx);
     const [draft] = await tx.select().from(dailyPuzzles)
       .where(and(ownedPuzzleFilter(date, job), eq(dailyPuzzles.status, "draft"))).for("update");
@@ -906,7 +930,7 @@ export async function rejectPuzzleAuthoring(
       generationSeed: randomGenerationSeed(),
       deadlineAt: newDeadline(job.ingredientCatalogVersion),
       ...(job.imageMode === PRECOMPUTED_IMAGE_MODE ? {
-        ...newGenerationSettings(),
+        startedAt: dbAfter(0),
         imageProjectId: null,
         imageBatchModelId: null,
         imageBatchSubmitBody: null,
@@ -927,7 +951,8 @@ export async function rejectPuzzleAuthoring(
         recipe: { ...job.recipe, publicData: draft.publicData },
         ...(job.recipeSource ? { recipeSource: job.recipeSource } : {}),
         ...(job.blueprint && job.blueprintVersion
-          ? { blueprint: job.blueprint, blueprintVersion: job.blueprintVersion } : {}),
+          ? { blueprint: job.blueprint, blueprintVersion: job.blueprintVersion,
+            ...(version && { ingredientCatalogVersion: version }) } : {}),
         reason,
         rejectedAt: (now ?? new Date()).toISOString(),
       }],
@@ -1009,13 +1034,13 @@ async function publishOwnedPuzzle(
     const assetHost = getLeesfieldAssetHost();
     const usesBlueprint = job.blueprintVersion !== null || job.blueprint !== null ||
       puzzle.blueprintVersion !== null || puzzle.blueprint !== null;
-    const sealed = job.imageMode !== puzzle.imageMode ? false
+    const sealed = job.imageMode !== puzzle.imageMode || (!usesBlueprint && puzzle.ingredientCatalogVersion !== null) ? false
       : job.imageMode === PRECOMPUTED_IMAGE_MODE ? await hasSealedBatch(tx, job, puzzle)
       : usesBlueprint ? hasSealedBlueprint(job, puzzle)
       : hasSealedCombinationPrompts(job, puzzle) &&
         (!(automatic || job.ingredientCatalogVersion !== null || pixelModelFor(job)) ||
           hasSealedIngredientIcons(job, puzzle));
-    if (!isLeesfieldAssetUrl(puzzle.targetImageUrl, assetHost) || !sealed) {
+    if (!isLeesfieldAssetUrl(puzzle.targetImageUrl, assetHost) || !sealed || !await hasPublicationIngredientFiles(job, puzzle)) {
       throw new AuthoringInputError("draft_unavailable");
     }
     if (date < toKstDate(now ?? new Date())) throw new AuthoringInputError("past_date");
@@ -1031,10 +1056,26 @@ async function publishOwnedPuzzle(
 
 function matchesBlueprintDraft(job: DailyPuzzleAuthoring, puzzle: DailyPuzzle) {
   return !!job.recipe && job.targetImageUrl === puzzle.targetImageUrl &&
+    resolvePuzzleIngredientCatalogVersion(puzzle) === job.ingredientCatalogVersion &&
     puzzle.blueprintVersion === job.blueprintVersion && isDeepStrictEqual(puzzle.blueprint, job.blueprint) &&
     puzzle.combinationPromptVersion === null && puzzle.combinationPrompts === null &&
     isDeepStrictEqual(puzzle.publicData, job.recipe.publicData) &&
     isDeepStrictEqual(puzzle.answerRecipe, job.recipe.answerRecipe);
+}
+
+export async function hasPublicationIngredientFiles(job: DailyPuzzleAuthoring, puzzle: DailyPuzzle) {
+  const version = job.ingredientCatalogVersion;
+  if (version === null) return true;
+  const { publicData } = puzzle;
+  if (!isStaticIngredientCatalogVersion(version) || !hasStaticIngredientIconPaths(publicData, version)) return false;
+  const files = await Promise.all(Object.values(publicData.ingredientIcons!).map(async (url) => {
+    try {
+      return (await stat(join(process.cwd(), "public", url))).isFile();
+    } catch {
+      return false;
+    }
+  }));
+  return files.every(Boolean);
 }
 
 function hasSealedBlueprint(job: DailyPuzzleAuthoring, puzzle: DailyPuzzle) {

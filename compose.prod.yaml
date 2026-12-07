@@ -17,6 +17,7 @@ x-app-env: &app-env
   <<: *private-env
   DATABASE_URL: postgresql://foodle:${FOODLE_DB_PASSWORD:?Set a URL-safe FOODLE_DB_PASSWORD}@db:5432/foodle
   NODE_ENV: production
+  FOODLE_ACTIVE_INGREDIENT_CATALOG_VERSION: ${FOODLE_ACTIVE_INGREDIENT_CATALOG_VERSION-static-ingredients-v1}
 
 services:
   db:

@@ -1,0 +1,1 @@
+ALTER TABLE "daily_puzzles" ADD COLUMN "ingredient_catalog_version" text;

@@ -1,0 +1,121 @@
+기존 번호,기존 키,기존 한글명,기존 영문명,조치,새 출제 키,새 출제 한글명,새 출제 영문명,근거와 검수 기준
+1,pork_belly,삼겹살,pork belly,맥락,pork_belly,삼겹살,pork belly,지방층이 보이는 부위다. 구이·수육·볶음 형태는 요리별 묘사에서 정한다. 범용 돼지고기와 같은 의미로 쓰지 않는다.
+2,beef_steak,소고기 스테이크,beef steak,교체,beef,소고기,beef,새 키 beef. 구운 자국이 있는 덩어리 그림을 얇게 겹친 소고기 조각으로 교체한다. 두께·익힘·조리법은 해당 메뉴에서 정한다.
+3,bacon,베이컨,bacon,유지,bacon,베이컨,bacon,"훈연·절임을 거친 재료로, 삼겹살과 다른 줄무늬·형태의 단서를 준다."
+4,sausage,소시지,sausage,유지,sausage,소시지,sausage,케이싱과 형태를 알아볼 수 있는 범용 재료다.
+5,spam_ham,스팸,spam ham,표기,spam_ham,통조림 햄,canned luncheon meat,브랜드명 대신 재료를 표시한다. 스팸은 필요할 때 검색·설명에 쓰고 기존의 분홍 직육면체 그림을 유지한다.
+6,pepperoni,페퍼로니,pepperoni,유지,pepperoni,페퍼로니,pepperoni,향보다 작고 붉은 원형 단면이 단서가 되는 가공육이다.
+7,chicken_drumstick,닭다리,chicken drumstick,맥락,chicken_drumstick,닭다리,chicken drumstick,현재 그림처럼 북채의 뼈와 살이 식별되는 경우에 쓴다. 닭가슴살과 잘게 찢은 살만으로 맞붙이지 않는다.
+8,chicken_wing,닭날개,chicken wing,맥락,chicken_wing,닭날개,chicken wing,날개의 꺾인 실루엣이 남아 있을 때 쓴다. 양념·익힘은 사진 묘사에 둔다.
+9,chicken_breast,닭가슴살,chicken breast,유지,chicken_breast,닭가슴살,chicken breast,닭가슴살은 독립적인 부위다. 부위 근거가 약한 요리에서는 사진에 더 잘 보이는 다른 후보를 고른다.
+10,chicken_tender,치킨 텐더,chicken tender,표기,chicken_tender,치킨 텐더,breaded chicken tender,튀김옷이 정체성인 재료로 정의한다. 생 닭안심을 뜻하는 영어는 피한다.
+11,pork_cutlet,돈까스,pork cutlet,표기,pork_cutlet,돈가스,breaded pork cutlet,튀김옷이 있는 돼지고기 커틀릿을 가리킨다. 가츠동·샌드위치의 구성품으로 쓸 수 있다.
+12,meatball,미트볼,meatball,유지,meatball,미트볼,meatball,반복되는 둥근 형태로 구분할 수 있고 여러 메뉴에 넣을 수 있다.
+13,burger_patty,햄버거 패티,burger patty,맥락,burger_patty,햄버거 패티,burger patty,납작한 패티가 보여야 한다. 분쇄육 상태만 보여 미트볼과 구분하기 어렵다면 둘을 함께 쓰지 않는다.
+14,braised_pigs_trotters,족발,braised pig's trotters,맥락,braised_pigs_trotters,족발,braised pig's trotters,실제 토핑·속재료로 쓰이는 경우 유지한다. 갈색 고기 조각만 보여 차슈와 구분하기 어려운 문제에서는 둘 중 하나를 고른다.
+15,smoked_duck,훈제오리,smoked duck,맥락,smoked_duck,훈제오리,smoked duck,실제로 훈제오리를 넣으며 고기 조각이 보이는 요리에 쓴다. 사진이 훈연한 냄새까지 증명할 필요는 없다.
+16,lamb_chop,양갈비,lamb chop,유지,lamb_chop,양갈비,lamb chop,갈비뼈와 단면이 보이는 별도 부위다. 익힘은 요리별로 달라진다.
+17,beef_short_rib,소갈비,beef short rib,맥락,beef_short_rib,소갈비,beef short rib,뼈·단면·형태가 단서로 남을 때 쓴다. 일반 소고기 조각을 소갈비로 강제하지 않는다.
+18,chashu_pork,차슈,chashu pork,유지,chashu_pork,차슈,chashu pork,라멘 등에서 말린 단면과 지방층이 보이는 대표 토핑이다.
+19,korean_blood_sausage,순대,Korean blood sausage,맥락,korean_blood_sausage,순대,Korean blood sausage,순댓국·순대볶음처럼 채워진 단면이 구성품으로 보일 때 쓴다.
+20,beef_tartare,육회,beef tartare,맥락,beef_tartare,육회,beef tartare,육회비빔밥처럼 양념한 생고기가 실제 구성품인 경우에 유지한다. 일반 소고기와 동의어로 쓰지 않는다.
+21,whole_shrimp,통새우,whole shrimp,맥락,whole_shrimp,통새우,whole shrimp,몸통이 온전한 새우를 뜻한다. 머리와 껍질 유무는 요리별 묘사에서 정한다.
+22,fried_shrimp,새우튀김,fried shrimp,유지,fried_shrimp,새우튀김,fried shrimp,튀김옷이 뚜렷하고 새우튀김 우동 등에서 통새우와 다른 재료로 기능한다.
+23,clam,바지락,clam,표기,clam,바지락,Manila clam,현재 영어 clam은 조개를 넓게 가리킨다. 종 이름을 명확히 하고 껍질 무늬를 살린다.
+24,mussel,홍합,mussel,유지,mussel,홍합,mussel,검은 껍데기와 살의 조합이 식별된다.
+25,squid_ring,오징어 링,squid ring,맥락,squid_ring,오징어 링,squid ring,링 절단면이 사진에서 보일 때 쓴다. 같은 오징어의 절단 형태만으로 낚시성 선택지를 만들지 않는다.
+26,whole_squid,통오징어,whole squid,맥락,whole_squid,통오징어,whole squid,몸통과 다리 실루엣이 보이는 경우에 쓴다. 잘게 썬 오징어의 이름으로 쓰지 않는다.
+27,octopus_tentacle,문어 다리,octopus tentacle,유지,octopus_tentacle,문어 다리,octopus tentacle,흡반이 드러나는 문어 다리는 오징어와 구별할 수 있다.
+28,salmon_sashimi,연어회,salmon sashimi,맥락,salmon_sashimi,연어회,salmon sashimi,회·덮밥 등에서 생연어의 주황 결이 실제로 보일 때 사용한다. 구운 연어를 대신하지 않는다.
+29,grilled_mackerel,구운 고등어,grilled mackerel,맥락,grilled_mackerel,구운 고등어,grilled mackerel,구운 살과 등 무늬가 중요한 경우에 유지한다. 조림이나 날생선에는 같은 키를 쓰지 않는다.
+30,grilled_eel,장어구이,grilled eel,맥락,grilled_eel,장어구이,grilled eel,장어덮밥 등의 실제 구성품으로 유효하다. 단순 장어 재료가 필요한 메뉴와 구분한다.
+31,oyster,굴,oyster,유지,oyster,굴,oyster,불규칙한 살과 패각이 사진에 남는 조리에서는 단서가 된다.
+32,abalone,전복,abalone,유지,abalone,전복,abalone,납작한 타원형 껍데기와 살 모양이 구분된다.
+33,scallop,가리비,scallop,유지,scallop,가리비,scallop,부채꼴 껍데기와 둥근 관자가 시각적 단서다.
+34,blue_crab,꽃게,blue crab,표기,blue_crab,꽃게,gazami crab,FAO 용어로 종 이름을 맞춘다. 꽃게 껍질과 헤엄다리는 그림에 유지한다.
+35,lobster,랍스터,lobster,유지,lobster,랍스터,lobster,큰 집게를 가진 랍스터 그림으로 통새우와 구분된다.
+36,fish_cake,어묵,fish cake,표기,fish_cake,어묵,Korean fish cake,일반 fish cake의 의미 범위를 좁힌다. 사각형·꼬치·접힘은 요리별로 묘사한다.
+37,crab_stick,게맛살,crab stick,표기,crab_stick,게맛살,imitation crab stick,게살과 혼동하지 않도록 영어를 명확히 한다. 붉고 흰 막대 아이콘은 유지한다.
+38,pollock_roe,명란젓,pollock roe,표기,pollock_roe,명란젓,salted pollock roe,한글의 염장 의미를 영어에 반영한다. 큼직한 명란과 날치알의 입자 차이를 살린다.
+39,flying_fish_roe,날치알,flying fish roe,유지,flying_fish_roe,날치알,flying fish roe,작은 알이 모인 형태로 명란 덩어리와 구분된다.
+40,dried_anchovy,멸치,dried anchovy,표기,dried_anchovy,마른 멸치,dried anchovy,영어와 그림에 맞춘다. 국물만 우러나는 멸치는 후보 대신 베이스에 둔다.
+41,green_onion,대파,green onion,표기,green_onion,대파,large green onion,굵은 흰 줄기와 자른 단면을 단서로 쓴다. 사진에서 잎이 잘게 흩어질 때 다른 초록 허브와 과도하게 겹치지 않게 한다.
+42,onion,양파,onion,유지,onion,양파,onion,일반적인 양파다. 보라색 품종이나 얇은 채는 요리별 묘사로 지정한다.
+43,cherry_tomato,방울토마토,cherry tomato,아이콘,cherry_tomato,방울토마토,cherry tomato,현재 한 알만 보면 일반 토마토와 크기 차이가 죽는다. 작은 열매가 여러 알 달린 그림을 고려한다.
+44,sliced_tomato,슬라이스 토마토,sliced tomato,표기,sliced_tomato,토마토,tomato,일반 토마토의 절단만 이름으로 고정하고 있다. 단면 아이콘은 유지할 수 있고 슬라이스는 요리별 프롬프트에 둔다.
+45,broccoli,브로콜리,broccoli,유지,broccoli,브로콜리,broccoli,송이 실루엣이 뚜렷한 채소다.
+46,green_chili_pepper,청양고추,green chili pepper,표기,green_chili_pepper,풋고추,green chili pepper,사진과 아이콘으로 청양 품종을 판별하기 어렵다. 풋고추가 실제 구성품인지가 단서다.
+47,red_chili_pepper,홍고추,red chili pepper,유지,red_chili_pepper,홍고추,red chili pepper,붉은 색과 길쭉한 모양이 풋고추·피망과 다르다.
+48,bell_pepper,피망,bell pepper,표기,bell_pepper,피망,green bell pepper,초록색 피망 그림에 맞춘다. 다른 색 파프리카를 이 키로 강제하지 않는다.
+49,carrot,당근,carrot,유지,carrot,당근,carrot,주황색과 절단 형태로 후보를 만들 수 있다.
+50,potato,감자,potato,유지,potato,감자,potato,감자 본체를 가리킨다. 튀김·매시·조각은 메뉴별 묘사에 둔다.
+51,sweet_potato,고구마,sweet potato,유지,sweet_potato,고구마,sweet potato,껍질과 노란 단면 등 실제 사진에서 보이는 단서를 골라 쓴다.
+52,corn,옥수수,corn,유지,corn,옥수수,corn,낟알 또는 이삭 형태가 명확하다.
+53,enoki_mushroom,팽이버섯,enoki mushroom,유지,enoki_mushroom,팽이버섯,enoki mushroom,서로 모인 가는 줄기와 갓으로 구분된다.
+54,shiitake_mushroom,표고버섯,shiitake mushroom,유지,shiitake_mushroom,표고버섯,shiitake mushroom,갈색 갓이 특징이다. 십자 칼집은 그림의 관습 표현이며 모든 요리에 요구하지 않는다.
+55,button_mushroom,양송이버섯,button mushroom,유지,button_mushroom,양송이버섯,button mushroom,둥글고 밝은 갓이 표고와 다른 단서를 준다.
+56,kimchi,배추김치,kimchi,표기,kimchi,배추김치,napa cabbage kimchi,영문 kimchi는 배추 외의 김치도 포함한다. 속재료·고명으로 실제 잎이 보이면 후보에 쓴다.
+57,bean_sprouts,콩나물,bean sprouts,표기,bean_sprouts,콩나물,soybean sprouts,노란 큰 머리가 있는 콩나물로 좁힌다. 숙주의 영어·아이콘·키를 별도로 둔다.
+58,lettuce,양상추,lettuce,유지,lettuce,양상추,lettuce,부드럽게 벌어진 잎이 양배추의 밀집된 잎과 다르다.
+59,cabbage,양배추,cabbage,유지,cabbage,양배추,cabbage,촘촘한 잎과 굵은 잎맥이 단서가 될 수 있다.
+60,cucumber,오이,cucumber,맥락,cucumber,오이,cucumber,잘린 단면의 씨와 껍질이 보이는 맥락에서 애호박과 비교한다.
+61,zucchini,애호박,zucchini,표기,zucchini,애호박,Korean zucchini,"일반 zucchini보다 현재 한글의 의미를 좁히고, 연두색 원통과 밝은 단면을 살린다."
+62,eggplant,가지,eggplant,유지,eggplant,가지,eggplant,보랏빛 껍질과 단면을 활용할 수 있다.
+63,avocado,아보카도,avocado,유지,avocado,아보카도,avocado,큰 갈색 씨와 초록색 단면이 뚜렷하다.
+64,asparagus,아스파라거스,asparagus,유지,asparagus,아스파라거스,asparagus,끝순의 형태가 독립적인 단서다.
+65,garlic,마늘,garlic,맥락,garlic,마늘,garlic,통마늘·편마늘이 보여야 고른다. 다진 마늘이나 향만 있는 경우는 베이스에 둘 수 있다.
+66,spinach,시금치,spinach,맥락,spinach,시금치,spinach,길쭉한 줄기와 잎이 보여야 잘게 다진 허브와 비교할 수 있다.
+67,basil_leaf,바질 잎,basil leaf,맥락,basil_leaf,바질 잎,basil leaf,잎이 보이면 유지한다. 태국 바질처럼 품종 정답을 요구할 때는 사진에서 구별 가능한지 먼저 확인한다.
+68,perilla_leaf,깻잎,perilla leaf,유지,perilla_leaf,깻잎,perilla leaf,톱니 잎과 잎맥으로 바질과 구분된다.
+69,yellow_pickled_radish,단무지,yellow pickled radish,표기,yellow_pickled_radish,단무지,yellow pickled daikon,흰무를 절인 노란 단무지라는 의미를 영어에 담는다.
+70,black_olive,블랙 올리브,black olive,유지,black_olive,블랙 올리브,black olive,검은 통올리브나 링을 시각적으로 확인할 수 있다.
+71,raw_egg_yolk,날계란 노른자,raw egg yolk,맥락,raw_egg_yolk,날계란 노른자,raw egg yolk,흰자가 굳지 않은 채 노른자가 온전히 노출되는 사진에 쓴다. 익힘을 사진에서 가늠하기 어렵다면 비교 후보를 바꾼다.
+72,fried_egg,계란후라이,fried egg,표기,fried_egg,계란 프라이,fried egg,같은 음식에 같은 한국어 표기를 사용한다. 넓게 펼쳐진 흰자가 다른 계란 후보와 대비된다.
+73,soft_boiled_egg,반숙 삶은 계란,soft boiled egg,맥락,soft_boiled_egg,반숙 삶은 계란,soft boiled egg,잘린 단면이 있을 때만 익힘을 후보 차이로 쓴다. 통째로 들어가면 반숙 여부를 강요하지 않는다.
+74,quail_egg,메추리알,quail egg,유지,quail_egg,메추리알,quail egg,크기와 형태가 분명하면 닭의 계란과 별도 재료로 유지한다.
+75,rolled_omelet,계란말이,rolled omelet,맥락,rolled_omelet,계란말이,rolled omelet,층이 보이는 반찬·김밥 속·토핑으로 쓴다. 일반 계란 후보 대신 쓰지 않는다.
+76,cheddar_cheese_slice,체다 치즈,cheddar cheese slice,표기,cheddar_cheese_slice,체다 치즈,cheddar cheese,슬라이스는 이름보다 사진 속 형태로 관리한다. 기존 노란 사각 그림을 유지할 수 있다.
+77,mozzarella_cheese,모짜렐라 치즈,mozzarella cheese,맥락,mozzarella_cheese,모짜렐라 치즈,mozzarella cheese,표기 통일을 고려한다. 녹은 흰 치즈가 모두 비슷하면 부라타·크림치즈와 한 문제에 몰아넣지 않는다.
+78,burrata_cheese,부라타 치즈,burrata cheese,맥락,burrata_cheese,부라타 치즈,burrata cheese,주머니 매듭이나 갈라진 단면이 보이는 경우를 우선한다.
+79,cream_cheese,크림치즈,cream cheese,맥락,cream_cheese,크림치즈,cream cheese,펴 바르거나 한 덩어리로 놓인 형태가 단서일 때 쓴다. 소스에 완전히 섞이면 베이스에 둔다.
+80,parmesan_cheese,파마산 치즈,parmesan cheese,아이콘,parmesan_cheese,파마산 치즈,parmesan cheese,구멍이 큰 현재 쐐기 그림은 다른 치즈를 연상시킨다. 숙성 껍질과 거칠게 부서진 단면이나 얇은 조각을 강조한다.
+81,butter_pat,버터,butter pat,표기,butter_pat,버터,butter,pat은 버터를 자른 형태다. 그림의 노란 버터 조각은 유지한다.
+82,whipped_cream,생크림,whipped cream,표기,whipped_cream,휘핑한 생크림,whipped cream,현재 그림과 영어는 거품을 올린 형태다. 액체 생크림과 이름을 구분한다.
+83,tofu_block,두부,tofu block,유지,tofu_block,두부,tofu block,단단한 큐브 형태로 순두부의 부드러운 덩어리와 구분된다.
+84,soft_tofu,순두부,soft tofu,유지,soft_tofu,순두부,soft tofu,몽글몽글한 순두부는 독립적인 재료다.
+85,fried_tofu_pouch,유부,fried tofu pouch,표기,fried_tofu_pouch,유부,fried tofu (aburaage),채 썬 유부·주머니·접힌 모양을 요리별 묘사에서 고른다. 황금색 유부 아이콘의 정체성은 유지한다.
+86,rice_cake_stick,가래떡,rice cake stick,표기,rice_cake_stick,가래떡,cylindrical Korean rice cake,길쭉한 원통 형태가 떡국떡의 타원형 단면과 구별된다.
+87,sliced_rice_cake,떡국떡,sliced rice cake,표기,sliced_rice_cake,떡국떡,oval-sliced Korean rice cake,얇은 타원형 단면이 이름의 핵심이다.
+88,instant_ramen_noodles,라면사리,instant ramen noodles,유지,instant_ramen_noodles,라면사리,instant ramen noodles,꼬불꼬불한 면과 형태가 다른 면에서 구별된다.
+89,spaghetti_noodles,스파게티면,spaghetti noodles,유지,spaghetti_noodles,스파게티면,spaghetti noodles,길고 둥근 가닥을 살린다. 소스는 메뉴에 따라 바뀐다.
+90,udon_noodles,우동면,udon noodles,유지,udon_noodles,우동면,udon noodles,굵고 옅은 가닥으로 다른 면과 구분된다.
+91,glass_noodles,당면,glass noodles,유지,glass_noodles,당면,glass noodles,반투명한 가닥이 불투명한 쌀국수 면과 다르다.
+92,macaroni_pasta,마카로니,macaroni pasta,유지,macaroni_pasta,마카로니,macaroni pasta,속이 빈 짧은 곡관 형태가 명확하다.
+93,soba_noodles,소바면,soba noodles,유지,soba_noodles,소바면,soba noodles,메밀면의 색과 굵기가 드러나는 사진에서 쓴다.
+94,boiled_dumpling,물만두,boiled dumpling,맥락,boiled_dumpling,물만두,boiled dumpling,매끈하고 옅은 피가 보이는 음식에 유지한다. 고명 아래 숨겨졌으면 군만두와 구별을 요구하지 않는다.
+95,fried_dumpling,군만두,fried dumpling,맥락,fried_dumpling,군만두,fried dumpling,노릇한 면이 보여 물만두와 구분될 때 사용한다.
+96,burger_bun,햄버거 번,burger bun,유지,burger_bun,햄버거 번,burger bun,햄버거의 위·아래 구성품이다. 참깨 여부는 사진 묘사로 지정한다.
+97,sliced_bread,식빵,sliced bread,표기,sliced_bread,식빵,sandwich bread,네모난 식빵 종류를 가리킨다. 슬라이스는 사진에서 보이는 상태를 묘사한다.
+98,croissant,크루아상,croissant,유지,croissant,크루아상,croissant,샌드위치 베이스나 디저트 구성품으로 재사용하며 초승달과 층이 구분된다.
+99,baguette,바게트,baguette,유지,baguette,바게트,baguette,반미 등의 구성품으로 쓰이며 길이와 껍질이 식빵과 다르다.
+100,tortilla,또띠아,tortilla,표기,tortilla,토르티야,tortilla,같은 음식에 표기를 통일한다. 콘·밀 분류는 실제 해석에 필요할 때만 사용한다.
+101,kimbap,김밥,kimbap,교체,flat_rice_noodles,납작 쌀국수면,flat rice noodles,"김밥은 완성된 요리로 유지하고, 신규 출제의 후보 자리에는 여러 음식에 쓰이는 납작한 쌀면을 추가한다. 새 키·아이콘을 발급한다."
+102,rice_ball,주먹밥,rice ball,교체,mung_bean_sprouts,숙주,mung bean sprouts,"주먹밥은 완성된 요리로 유지하고, 신규 출제 후보 자리에는 흰 줄기와 작은 머리가 구분되는 숙주를 추가한다. 새 키·아이콘을 발급한다."
+103,french_fries,감자튀김,french fries,맥락,french_fries,감자튀김,french fries,실제 속재료·토핑으로 쓰이는 메뉴에 남긴다. 그릇 밖 별도 사이드로만 있으면 후보로 고르지 않는다.
+104,strawberry,딸기,strawberry,유지,strawberry,딸기,strawberry,씨가 박힌 붉은 실루엣이 뚜렷하다.
+105,banana,바나나,banana,유지,banana,바나나,banana,구부러진 형태와 노란 껍질로 구분된다.
+106,lemon_slice,레몬,lemon slice,표기,lemon_slice,레몬,lemon,영어의 slice를 요리별로 지정한다. 노란 단면 아이콘은 유지한다.
+107,lime_slice,라임,lime slice,표기,lime_slice,라임,lime,쐐기·원형 슬라이스는 요리별 묘사로 지정한다. 초록 단면 아이콘은 유지한다.
+108,blueberry,블루베리,blueberry,유지,blueberry,블루베리,blueberry,푸른 열매와 꽃받침으로 단서를 준다.
+109,cherry,체리,cherry,유지,cherry,체리,cherry,작은 붉은 둥근 열매와 줄기가 식별된다.
+110,apple,사과,apple,유지,apple,사과,apple,표준 재료명이다. 슬라이스나 붉은색 종류는 요리에 맞춘다.
+111,peach,복숭아,peach,유지,peach,복숭아,peach,부드러운 분홍색과 형태가 명확하다.
+112,kiwi_slice,키위,kiwi slice,표기,kiwi_slice,키위,kiwifruit,영어의 slice를 이름에서 뺀다. 녹색 단면 아이콘으로 식별이 가능하다.
+113,mango,망고,mango,유지,mango,망고,mango,주황색 과육과 큐브·겉모양을 활용한다.
+114,pineapple,파인애플,pineapple,유지,pineapple,파인애플,pineapple,가운데 구멍이 있는 과육 또는 껍질로 단서를 준다.
+115,chocolate_bar,초콜릿,chocolate bar,표기,chocolate_bar,초콜릿,chocolate,조각·컬·칩·판은 요리별 묘사에 둔다. 베이스에 녹아 형태가 없으면 후보로 쓰지 않는다.
+116,ice_cream_scoop,아이스크림,ice cream scoop,표기,ice_cream_scoop,아이스크림,ice cream,스쿱은 표현 형태다. 파르페나 디저트 위의 실제 높이와 위치를 프롬프트에서 정한다.
+117,marshmallow,마시멜로,marshmallow,유지,marshmallow,마시멜로,marshmallow,흰 원통 또는 그을린 표면처럼 보이는 단서가 있다.
+118,almond,아몬드,almond,유지,almond,아몬드,almond,갈색 껍질과 길쭉한 실루엣을 유지한다.
+119,walnut,호두,walnut,유지,walnut,호두,walnut,굴곡진 호두의 단면이 아몬드와 뚜렷이 다르다.
+120,honeycomb,꿀벌집,honeycomb,표기,honeycomb,벌집꿀,comb honey,식용 토핑을 뜻하는 한글명으로 바꾼다. 육각 셀이 보이는 구성품으로 사용한다.

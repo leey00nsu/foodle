@@ -1,152 +1,112 @@
 # Implementation Plan: ingredient-catalog-refresh
 
-> 필수 제목을 유지합니다. 기술 스택, 아키텍처, 파일 구조에 영향받는 구성 요소와 데이터 흐름, 변경 경로를 기록합니다. 작은 변경은 재사용하는 기존 방식과 바뀌는 경로만 간단히 적어도 됩니다.
-
-> 스펙이 승인된 후 작성합니다.
-> canonical docs surface 밖의 unmanaged docs 산출물(예: `docs/plans/*`, `docs/superpowers/*`)이 있더라도, 아키텍처/파일/테스트 내용은 이 파일로 흡수하고 최종 SSOT는 여기로 유지합니다.
-
----
-
 ## 개요
 
 - **기능 ID**: 261207160849VEM9FC
 - **대상 레포**: foodle
-- **작성일**: 2026-12-07
-- **상태**: -
-  - 값: Draft | Review | Approved
-- **Plan 검수**: Pending
-  - 값: Pending | Running | Done
-- **Plan 검수 Evidence**: -
-  - 예: `docs/features/F001-foo/decisions.md` 또는 docs 루트 아래의 실제 리뷰 산출물
-- **Plan 검수 Decision**: -
-  - 형식: `결정: approve|changes_requested|blocked ...` 또는 `decision: ...`
-- **Plan 검수 Round**: -
-  - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Plan 검수 Spec Hash**: -
-  - `workflow-stage --json`이 반환한 정확한 `specHash`
-- **Plan 검수 Plan Hash**: -
-  - `workflow-stage --json`이 반환한 정확한 `planHash`
-
----
+- **작성일**: 2026-12-08 KST
+- **상태**: Approved
+- **Plan 검수**: Done
+- **Plan 검수 Evidence**: artifacts/expanded-plan-review.json
+- **Plan 검수 Decision**: 결정: changes_requested · 기존 v2 사용 여부, 근거 재료, 아이콘 및 검증 보강
+- **Plan 검수 Round**: 1
+- **Plan 검수 Spec Hash**: 2c738bc06edac0a28980fe58325edf4ad8cdf3d4a05b9bacb6066d2eb0498436
+- **Plan 검수 Plan Hash**: 7d3b11aa7dc7cae84fe735fd73ba9a43c9d429b165cf27d7c73b48246e349190
 
 ## 기술 스택
 
 | 구분 | 선택 | 이유 |
-| ---- | ---- | ---- |
-
----
+| --- | --- | --- |
+| 카탈로그 | TypeScript, 정적 매니페스트, 투명 WebP | 120종의 재현성과 기존 아이콘 일관성을 유지한다. |
+| 출제와 플레이 | 기존 OpenAI 구조 응답, Zod, Leesfield 배치 | 같은 버전을 스키마·저장·복구·재료 표시에 공유한다. |
+| 저장소 | PostgreSQL, Drizzle, 추가형 마이그레이션 | 게시 회차에 사용한 카탈로그를 직접 저장한다. |
+| 검증 | 기존 Vitest·PostgreSQL 통합, 격리 브라우저 | 구형 회차와 신규 회차를 같은 DB에서 검증한다. |
 
 ## 아키텍처
 
-(컴포넌트 구조, 데이터 흐름)
-
----
+1. 현행 매니페스트와 그 에셋을 v1로 보존한다. 기본 개정과 후속 통합을 미출시 v2에 함께 반영한다. v2에서 12개를 제거해 5개 대표 키와 신규 7개 키에 새 ID를 부여한다. 활성 재료는 계속 120종이다. 기존 v1에 고정된 예약과 회차 데이터에는 변환을 적용하지 않는다. 신규 그림 9개는 하나의 3×3 ImageGen 출력에서 분리하고, 토마토·오징어·만두는 FR-1의 기존 자산을 참조한다. 사용 여부를 매니페스트에서 확인한 뒤 미출시 방울토마토 자산을 정리한다. 등록과 로딩, 관리자 조회는 같은 레지스트리를 쓴다. 최초 v2 구현 커밋이 배포 대상과 로컬 main의 조상인지 확인하고, 알려진 v2 사용 환경과 예약을 확인한다. 초기 v2가 사용된 다른 지속 환경이 발견되면 매니페스트·자산을 같은 버전에 보존하고 최신 개정을 별도 버전으로 활성화한다.
+2. v1·v2 선택은 예약과 게시에 각각 명시한다. 기존 출제 행의 `ingredientCatalogVersion`을 읽고, `daily_puzzles`에 같은 이름의 nullable 열을 추가한다. 마이그레이션은 기존 행과 그림을 다시 쓰지 않는다. 이전 설계도는 새 열이 null이면 v1로 해석한다. 이전의 프로시저·슬롯형은 기존 경로를 쓴다. 모르는 버전은 새 문제의 출제·검수·조리에서 안전하게 실패시킨다.
+3. 새 예약과 미착수 날짜 메뉴 추천·관리자 활성 목록은 같은 활성 설정을 사용한다. `FOODLE_ACTIVE_INGREDIENT_CATALOG_VERSION`은 미설정 시 v1을 쓰며, 웹·워커의 공통 Compose 환경에서 단일 값으로 주입한다. 유효하지 않은 명시 값은 활성 카탈로그 결정에서 실패한다. 마이그레이션과 읽기 호환 릴리스를 두 서비스에 배포하고, 실행 이미지 커밋과 해석된 활성 버전을 각 컨테이너에서 확인한다. 기존 워커가 종료했고 구형 웹 인스턴스가 출제를 받지 않는 것을 확인한 뒤 두 서비스 설정을 v2로 전환한다. 되돌릴 때는 읽기 호환 릴리스를 유지하고 v1만 신규 예약에 활성화한다. 격리 환경에서 v2 예약을 만든 뒤 활성 값을 v1로 돌려 해당 예약과 공개 회차가 계속 작동하는지 확인한다.
+4. 최초·교정 생성 스키마와 입력 목록, 구조 검사, 옵션/아이콘 생성에 예약 카탈로그를 명시적으로 전달한다. 새 출제 지시는 기본 이름과 사진의 절단·익힘·배치를 분리한다. 새 v2 예약에서 구형 근거 재료 키는 준비 묘사를 유지하면서 대표 키로 해석하고, 번역 후 중복은 제거한다. 후보 필터·최초/교정 요청·근거 검사가 같은 해석 경로를 사용한다. v1 근거와 저장된 공급자 요청은 기존 값을 쓴다. 편성 추론이 키나 저장 상태를 잘못 사용하지 않도록 관리자 수동 편집, 기존 설계도 검증, 재시도와 메뉴 교체 경로를 검토한다. 이미 시작된 날짜의 기존 편성·교체 작업은 버전을 보존한다. 진행 중인 공급자 배치, 조합 해시 이름공간, 프롬프트 조립 순서와 이미지 저장 경로는 유지한다.
+5. 푸들 플레이 조합 이미지, 태그 공개·종료·달력의 이름과 관리자 상세는 회차 카탈로그를 따른다. validate/read 실패 시에는 기존 공개 API 오류·미공개 정책을 유지한다. 플레이 API의 응답 형태, 쿠키, 레시피 공개 시점은 바꾸지 않는다.
+6. CLI 초안 반려와 이미 시작한 날짜의 메뉴 교체 추천·예약에도 기존 카탈로그를 전달한다. 아직 시작하지 않은 날짜는 활성 개정을 사용한다. 기존 비설계도 조합 맵의 정적 아이콘 확인은 v1 자산을 읽는다. 카탈로그 열이 없는 운영 백업은 기존 형식대로 복구한다. 게시할 때 예약과 회차의 유효 개정이 일치해야 한다.
+7. 배포된 웹과 워커 이미지가 같은 에셋을 포함하도록 검증한다. 새 버전 게시에는 선택된 고정 WebP 파일의 실제 존재 확인을 포함한다. 문제가 있는 매니페스트는 검증 또는 빌드에서 걸러지고, 파일을 잃은 테스트 회차는 게시되지 않아야 한다. 기존 정적 파일 이름을 재사용하지 않는다.
+8. 저장 설계도에 명시된 베이스 키와 후보의 교집합은 기존 구조 검증으로 거절한다. 신규 LLM의 베이스는 자유 문장이므로 중복을 피하라는 모델 지시와 격리 샘플로 품질을 확인한다.
 
 ## 파일 구조
 
-```
-src/
-├── ...
-```
-
----
+- `src/server/authoring/static-ingredient-*`, `public/foodle-art/ingredients/`, 관리자 활성 재료 목록
+- `src/server/db/schema.ts`, `drizzle/`, `compose.prod.yaml`, `Dockerfile.worker`, `.env.example`, 출제·편성·예약·관리자 검수·복구 경로
+- `src/server/play/image-cache.ts`, `src/server/puzzle-display-names.ts`, 플레이·달력·공개 레시피의 호출부
+- `tests/unit/{static-ingredient-catalog,puzzle-authoring}.test.ts`, `tests/integration/{puzzle-authoring,game-api,puzzle-archive}.test.ts`
+- `docs/prd/{foodle-prd,architecture-overview,runtime-contract}.md`, `docs/designs/design-system.md`
 
 ## Technical Decisions
 
-아키텍처, 인터페이스, 데이터, 의존성, 보안, 성능, 운영 동작에서 중요한 기술 선택이 있으면 ADR Status를 Required로 설정합니다. System architecture를 UPDATE 또는 ADD로 평가한 경우 ADR이 필요합니다. 중요한 기술 선택이 없을 때는 None으로 설정합니다. 선택 내용 또는 기술 선택이 없었던 이유를 ADR Rationale에 기록합니다. Plan 검수 전에는 이를 [결정 기록](decisions.md)의 D001에 작성합니다. 구현 중 새로운 기술 선택을 하면 이 평가도 갱신합니다.
-
-- **ADR Status**: Pending
-- **ADR Rationale**: -
-
----
+- **ADR Status**: Required
+- **ADR Rationale**: 출제 예약과 게시 회차를 같은 카탈로그 개정에 고정한다. 배포와 되돌리기 중 이미 저장한 준비 작업과 회차를 유지하는 방법은 [D001](decisions.md)에 기록한다.
 
 ## Curated Documentation Impact
 
-README 보호와 보조 산출물 위치는 `agents` 문서의 해당 규칙을 우선합니다. README 불일치는 수정 요청이 없으면 `decisions.md`의 경로·근거·보류 사유를 참조하는 `NONE`으로 기록할 수 있으며, 이 예외에 별도 후속 항목이나 수정 승인을 요구하지 않습니다. 보존할 Feature 보조 산출물은 활성 Feature의 `artifacts/`에 저장하고 상대경로로 연결합니다.
-
-발견한 문서 불일치는 `decisions.md`에만 남기고 종료하지 않습니다. 현재 사실의 명백한 오류가 승인 범위 안에 있으면 `UPDATE`/`ADD`와 task `Docs`로 연결합니다. 제품 의도 확인이나 범위 확장이 필요하면 충돌한 문서 경로·근거, 확인할 질문, 보류 이유와 실제 후속 task/Feature/issue 참조를 기록합니다. 없는 번호나 승인을 만들지 않습니다. 추적 항목 생성에 승인이 필요하면 사용자 확인 전 해결된 것으로 기록하지 않습니다. `NONE`의 근거에는 알려진 불일치가 없거나, 남은 불일치가 해당 후속 항목으로 추적되고 있음을 설명합니다. 코드나 OpenWiki에 맞추기 위해 미구현 PRD 요구를 삭제하지 않습니다.
-
-> 모든 결정이 `NONE`이어도 영향 판정을 완료합니다. `NONE`은 사람이 관리하는 상위 문서를 검토했지만 변경할 필요가 없다는 뜻입니다. 생성형 OpenWiki 동기화는 별도로 판정합니다.
-
 - **Schema**: 2
-- **Assessment**: Pending
-  - 값: Pending | Complete
-- **Product requirements**: -
-  - 값: NONE | UPDATE | ADD
-- **System architecture**: -
-  - 값: NONE | UPDATE | ADD
-- **Onboarding entrypoint**: -
-  - 값: NONE | UPDATE | ADD
-- **Operational/runtime contract**: -
-  - 값: NONE | UPDATE | ADD
-- **Reason**: -
-- **Targets**: -
-  - UPDATE 또는 ADD가 하나라도 있으면 쉼표로 구분한 `docs:<path>`와 `project:<path>` 대상을 기록합니다.
-  - `docs:<path>`는 설정된 docs 디렉터리 기준이고 `project:<path>`는 프로젝트 저장소 루트 기준입니다. 루트 이름을 반복하지 마세요(예: `docs:docs/agents/constitution.md`가 아니라 `docs:agents/constitution.md`).
-  - 모든 대상은 task `Docs` 목록에 연결하고 Feature 리뷰 전에 활성 Feature scope로 커밋합니다.
-
----
+- **Assessment**: Complete
+- **Product requirements**: UPDATE
+- **System architecture**: UPDATE
+- **Onboarding entrypoint**: NONE
+- **Operational/runtime contract**: UPDATE
+- **Reason**: 활성 후보, 버전 저장과 해석, 신규 예약의 활성화 및 두 서비스의 전환 순서를 문서화한다. 개발 시작 절차와 기본 의존성은 기존과 같다.
+- **Targets**: docs:prd/foodle-prd.md, docs:prd/architecture-overview.md, docs:prd/runtime-contract.md
 
 ## Additional Curated Impacts
 
-> constitution/custom, 디자인 시스템, API·데이터, 보안, 배포, 관측성처럼 조건부로 존재하는 상위 문서를 판정합니다. 해당 영향이 없으면 `Decision: NONE`을 명시하고 표는 비워 둡니다.
-
-- **Assessment**: Pending
-- **Decision**: -
-  - 값: NONE | DECLARED
+- **Assessment**: Complete
+- **Decision**: DECLARED
 
 | Kind | Decision | Target | Reason |
-| ---- | -------- | ------ | ------ |
-| -    | -        | -      | -      |
-
-허용 Kind: `engineering-agent-policy`, `design-system-ux`, `api-data-contract`, `security-privacy`, `release-deployment`, `observability`, `other-curated`
-
-`DECLARED` 행의 Decision은 `UPDATE` 또는 `ADD`이고, Target은 `docs:<path>` 또는 `project:<path>`여야 합니다. 모든 Target은 task `Docs` 목록에 연결합니다.
-`docs:<path>`는 설정된 docs 디렉터리에서, `project:<path>`는 프로젝트 저장소 루트에서 해석합니다.
-
----
+| --- | --- | --- | --- |
+| design-system-ux | UPDATE | docs:designs/design-system.md | ImageGen 그리드 제작, 개별 투명 WebP 추출, 플레이 크기 검수 기준을 정본에 기록한다. |
 
 ## Verification Contract
 
-Feature 완료 전 검사는 실제 `workflow.featureChecks`(컴포넌트 override 포함)를 기준으로 작성합니다. 추가 자동 검사는 실행 설정에도 등록하세요. build 포함 여부와 중복 생략 근거, 수동 검증 증거를 명시하세요.
-
-
 ### 변경 분류
 
-- **유형**: COPY | REFACTOR | BUG_FIX | NEW_BEHAVIOR | HIGH_RISK
-- **위험도**: LOW | MEDIUM | HIGH
+- **유형**: HIGH_RISK
+- **위험도**: HIGH
 
 ### 관찰 가능한 계약
 
-- **지원해야 하는 동작**:
-- **전제조건**:
-- **성공 후 보장**:
-- **중요한 실패 후 보장**:
-- **의도적으로 지원하지 않는 사례**:
+- **지원해야 하는 동작**: 120종 활성 목록, 키·이름·아이콘의 버전별 해석, 신규와 기존 회차의 설계·교정·검수·재개·정답/오답 조회, KST 게시, 관리자 조회와 공개 태그.
+- **전제조건**: 기존 v1 DB 상태 또는 마이그레이션으로 재현된 v1, 새 빈 날짜, 활성 여부 두 버전을 구성할 수 있는 격리 환경.
+- **성공 후 보장**: v1 저장 키·이름·링크·배치의 안정성과 v2 120종·정확한 220개 조합, 회차 상태에 맞는 기존 공개 범위.
+- **중요한 실패 후 보장**: 지원되지 않는 카탈로그·미등록 키·아이콘은 새 회차 게시 실패로 남는다. 누락 보충과 공급자 재시도는 진행 중 예약의 버전·요청을 유지한다. 롤백은 기존 공개를 유지한다.
+- **의도적으로 지원하지 않는 사례**: 게시 회차의 이름과 사진 갱신, 운영 배치 220장 실험, 120개 에셋 재제작.
 
 ### 테스트 결정
 
-| 계약 / 요구사항 | 결정                  | 테스트 수준                     | 보호할 현실적인 회귀 | 독립적인 Oracle            |
-| --------------- | --------------------- | ------------------------------- | -------------------- | -------------------------- |
-| (AC/FR 참조)    | NONE \| UPDATE \| ADD | 단위 \| 통합 \| E2E \| 비테스트 | (방지할 실패)        | (스펙/출시 동작/외부 기준) |
+| 계약 / 요구사항 | 결정 | 테스트 수준 | 보호할 현실적인 회귀 | 독립적인 Oracle |
+| --- | --- | --- | --- | --- |
+| FR-1 · 양 버전의 정적 주소·이름 | UPDATE | 단위 | 120종 수량, 이름·ID·키 중복, v1 아이콘 경로 또는 의미 변경 | 기존 v1 매니페스트·파일 체크섬, 개정 Spec의 퇴역·신규 키와 한·영 이름, `ea9ada177207e95363f1e3b5.webp`(토마토), `076a6de8738786b11946b119.webp`(오징어), `40c2ab359d348ae306a21266.webp`(만두)를 독립 비교 |
+| FR-1 · 픽셀 그리드 | UPDATE | 자산 검수 | 배경 잔여, 이웃 칸 침범, 잘림, 정체성을 가리기 어려운 아이콘 | 원본 그리드와 개별 투명 WebP를 대조하고, 실제 48 px 크기로 확인 |
+| FR-2 · 메뉴 제안·생성·교정 | UPDATE | 단위·통합 | 모델에 전달되는 목록과 검사 enum이 다른 버전, 퇴역 키 허용, 준비를 시작한 작업에 활성 전환 적용 | HTTP 요청의 실제 카탈로그와 테스트 응답의 채택·거부, DB 예약 상태를 비교 |
+| FR-2 · 이전 편성의 근거 재료 | UPDATE | 통합 | v2 활성 뒤 과거 근거 메뉴가 예약에서 사라지거나 최초·교정 요청이 퇴역 키를 요구함 | 기존 후보를 사용한 미착수 날짜를 예약하고 대표 키, 기존 조리 묘사와 생성·교정 채택을 확인 |
+| FR-3 · 기존과 신규 회차 읽기 | UPDATE | 통합 | 한·영 공개 이름 누락, 오답/정답 사진 조회 실패, ID·조합 섞임, 공개 전 힌트 누출 | 고정 구형 데이터와 양 버전의 예상 키·라벨·URL·시도를 독립 입력으로 비교 |
+| FR-3 · 작업 재개와 KST 경계 | UPDATE | 통합 | v1 예약이 v2 목록으로 교정되거나 다시 제출됨, 지원하지 않는 카탈로그가 게시됨 | 공급자 모의 배치 식별자·본문·횟수, DB의 작업 버전, 고정 자정 전후 시각 검증 |
+| US-1·2 · 사진, 픽셀과 이름 | NONE | 브라우저·격리 미리보기 | 새 그림의 실제 표시 크기에서 식별이 어렵거나 정답·오답과 목표 사진이 안 맞음 | 쌀국수·콩나물 한식·가츠동·디저트의 기존 샘플과 대표 키·새 일곱 종 중 하나가 함께 들어가는 추가 표본에서 목표·후보·공개명 비교 |
 
 ### 의도적으로 제외하는 테스트
 
-- (중복, 구현 세부사항, 비지원 합성 입력, 프레임워크 자체 동작 등)
+- 실운영 DB·설정 변경, 220장 외부 검증 배치, 전체 아이콘 재생성, 기존 UI 및 애니메이션 재시험. 격리 공급자 샘플에서 실제 이미지를 얻으면 메뉴별 목표·오답 한 장 등 필요한 최소량에 한정한다.
 
 ### 검증 실행
 
-성능 개선이 목적이거나 주장되는 변경은 `decisions.md`의 **성능 개선 근거 기록**에 맞춰 기준선 revision, 지표·단위·개선 방향·목표·부작용 한계, 재현 명령·환경·데이터·부하·캐시·워밍업·반복/표본·통계·원본 근거 저장 방식을 여기서 정합니다. 구현 전후 같은 절차를 사용하고 ADR의 `Performance Evidence`로 결과를 연결합니다. 측정이 불가능한 조건과 대체 근거의 한계를 명시하며 승인되지 않은 영구 테스트·벤치마크를 추가하지 않습니다.
-
-- **구현 중**:
-- **태스크 완료 전**:
-- **Feature 완료 전**:
-- **수동/UI 검증**:
-- **전체 테스트 필요 여부**: Yes | No — (이유)
-
----
+- **구현 중**: 기존 카탈로그·출제 단위 테스트와 격리 PostgreSQL 출제·게임·도감 통합 검증을 실행한다.
+- **태스크 완료 전**: 데이터 변경 범위와 기존 자산 URL을 비교하고 검수표별 체크, `git diff --check`를 수행한다.
+- **Feature 완료 전**: `pnpm test`, `pnpm build`, 격리 `pnpm test:integration`. 기존 DB에 마이그레이션을 적용하고 읽기 호환 버전의 활성화를 v1→v2→v1 순으로 바꿔 동일 회차 재개·플레이를 검증한다.
+- **수동/UI 검증**: 네 가지 격리 메뉴의 사진·아이콘·한영 공개, 관리자 검색, 과거 태그와 정답 비노출 정책 확인. 실제 이미지 검수에는 일회성 로컬 미리보기에서 운영 조립기를 호출한 뒤 Leesfield에 목표와 대표 오답만 요청한다. 일일 예약·운영 배치는 실행하지 않는다. 실제 공급자 검증과 고정 모의 결과를 구분한다.
+- **회귀의 기준값**: 이전 256px 및 512px 배치의 요청 ID·본문·멱등 키, 220개 캐시 키와 URL을 고정 비교한다. 마이그레이션 전 보류한 백업의 복구, 출제 반려와 시작 전·후 날짜 교체를 포함한다. OpenAI 목 요청에는 `store:false`와 허용된 필드만 있게 한다. 두 회차 버전의 익명·미완료·완료 상태에서 비공개 필드를 HTTP 응답으로 확인한다.
+- **전체 테스트 필요 여부**: Yes — 저장, 작업 재시도와 채점 경로에 변경이 들어간다.
 
 ## 관련 문서
 
-- Spec: [spec.md](./spec.md)
-- Decisions: [decisions.md](./decisions.md)
+- [기능 명세](spec.md)
+- [결정 기록](decisions.md)

@@ -6,6 +6,7 @@ import net from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -16,12 +17,15 @@ import {
   fixtureRecipe,
   seedDailyPuzzle,
 } from "../../scripts/seed-data";
+import { migrateDatabase } from "../../scripts/migrate";
 import { PUZZLE_DISPLAY_NAMES_HEADER, type CookResult, type CookSelection } from "@/entities/puzzle/model/contracts";
 import { PLAY_SCOPE_HEADER } from "@/entities/puzzle/model/play-scope";
+import { dailyPuzzles } from "@/server/db/schema";
 import { buildIngredientPool } from "@/server/ingredient-pool";
 import { DEFAULT_DAILY_IMAGE_MODEL, DEFAULT_LEESFIELD_MODEL } from "@/server/generation/image-profile";
 import { toKstDate } from "@/shared/lib/kst-date";
 import { hashSessionToken } from "@/server/session";
+import { versionedPuzzle } from "../fixtures/versioned-puzzle";
 import { fakeApiKey, fakeAssetHost, startFakeLeesfield } from "./fake-leesfield";
 import { applyLegacyMigrations } from "./migration-fixture";
 
@@ -197,6 +201,7 @@ async function storedCache(
     comboKey = legacyComboKey(selections),
     imageUrl = `https://${fakeAssetHost}/generated/${randomUUID()}.png`,
     ready = true,
+    cachePuzzleId = puzzleId,
   } = {},
 ) {
   const generationId = randomUUID();
@@ -206,7 +211,7 @@ async function storedCache(
       provider_request_id, deadline_at, next_check_at)
     values ($1, $2, $3, $4, $5, $6, now() + interval '2 minutes', now() - interval '1 second')
     returning id
-  `, [puzzleId, comboKey, generationId, ready ? "ready" : "pending", ready ? imageUrl : null, providerRequestId]);
+  `, [cachePuzzleId, comboKey, generationId, ready ? "ready" : "pending", ready ? imageUrl : null, providerRequestId]);
   return { id, imageUrl, generationId, providerRequestId };
 }
 
@@ -286,6 +291,7 @@ beforeAll(async () => {
         'another-puzzle', 'fixture only; no provider request', 20261128)
     `, [fixturePublicData, fixtureRecipe]);
     await migrateDishNames(testDatabaseUrl, { apply: true });
+    await migrateDatabase(testDatabaseUrl);
     const firstSeed = await seedDailyPuzzle(seededDatabase.db, fixtureDate);
     const beforeRerun = await seededDatabase.pool.query<{
       id: string;
@@ -350,6 +356,7 @@ beforeAll(async () => {
         FOODLE_AUTHORING_SECRET: authoringSecret,
         FOODLE_TRUSTED_EDGE_SECRET: edgeSecret,
         FOODLE_RATE_LIMIT_SECRET: rateLimitKey,
+        FOODLE_ACTIVE_INGREDIENT_CATALOG_VERSION: process.env.FOODLE_ACTIVE_INGREDIENT_CATALOG_VERSION ?? "static-ingredients-v2",
         OPENAI_API_KEY: "",
         LEESFIELD_BASE_URL: provider.url,
         LEESFIELD_ASSET_HOST: fakeAssetHost,
@@ -854,6 +861,146 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
     }
   });
 
+  it.each(["v1", "v2"] as const)("plays and replays saved %s blueprint combinations with session-scoped disclosure", async (revision) => {
+    const { rows: [{ date }] } = await databasePool.query<{ date: string }>(
+      "select puzzle_date::text as date from daily_puzzles where id = $1", [puzzleId],
+    );
+    const targetImageUrl = `https://${fakeAssetHost}/generated/target-${revision}.webp`;
+    const wrongImageUrl = `https://${fakeAssetHost}/generated/wrong-${revision}.webp`;
+    const { puzzle, ingredients, answers, correctKey, wrongKey } = versionedPuzzle(revision, date, targetImageUrl);
+    const id = randomUUID();
+    const select = ({ id }: { id: string }) => ({ slotId: id, optionId: id });
+    const correct = answers.map(select);
+    const wrong = [ingredients[3], ...answers.slice(0, 2)].map(select);
+    const headers = (cookie?: string) => ({
+      [PUZZLE_DISPLAY_NAMES_HEADER]: "1", ...(cookie && { cookie }),
+    });
+    const today = (cookie?: string) => fetch(`${baseUrl}/api/puzzles/today`, { headers: headers(cookie) });
+    const replay = (cookie: string, submissionId: string) =>
+      fetch(`${baseUrl}/api/cook/${submissionId}?puzzleId=${id}`, { headers: headers(cookie) });
+    const cook = (cookie: string, selections: CookSelection[], submissionId = randomUUID()) => {
+      const request = cookRequest(cookie, selections, submissionId, id);
+      request.headers.set(PUZZLE_DISPLAY_NAMES_HEADER, "1");
+      return fetch(request);
+    };
+    const assertPrivate = (value: unknown, cookie: string) => {
+      const json = JSON.stringify(value);
+      expect(json).not.toMatch(/private |private-|canonicalKey|correctKeys|blueprint|ingredientCatalogVersion|generationSeed|comboKey|tokenHash|sessionId/);
+      expect(json).not.toContain(tokenFromCookie(cookie));
+      expect(json).not.toContain(hashSessionToken(tokenFromCookie(cookie)));
+      for (const { key, optionId } of ingredients) {
+        if (key.includes("_")) expect(json).not.toContain(key);
+        expect(json).not.toContain(`"${optionId}"`);
+      }
+    };
+
+    await databasePool.query("update daily_puzzles set puzzle_date = '2000-01-03' where id = $1", [puzzleId]);
+    try {
+      await drizzle(databasePool).insert(dailyPuzzles).values({ ...puzzle, id });
+      await storedCache(wrong, { comboKey: wrongKey, imageUrl: wrongImageUrl, cachePuzzleId: id });
+      await storedCache(correct, { comboKey: correctKey, imageUrl: targetImageUrl, cachePuzzleId: id });
+      const load = await today();
+      const cookie = load.headers.get("set-cookie")!.split(";", 1)[0];
+      const initial = await load.json();
+      expect(load.headers.get("cache-control")).toBe("private, no-store");
+      expect(initial.puzzle).toEqual({
+        id, date, targetImageUrl, slots: [],
+        ingredients: [...ingredients].reverse().map(({ id, label, iconUrl }) => ({
+          id, iconUrl, labelLength: label.replaceAll(" ", "").length,
+        })),
+      });
+      expect(initial.progress).toMatchObject({ attempts: [], completed: false });
+      expect(initial.progress).not.toHaveProperty("recipe");
+      assertPrivate(initial, cookie);
+
+      const submissionId = randomUUID();
+      const first = await cook(cookie, wrong, submissionId);
+      expect(first.status).toBe(200);
+      const attempt = await first.json();
+      expect(attempt).toMatchObject({ imageUrl: wrongImageUrl, attemptNumber: 1, completed: false });
+      expect(attempt.slots).toHaveLength(3);
+      expect(attempt.slots).toEqual(expect.arrayContaining([ingredients[3], ...answers.slice(0, 2)].map(
+        ({ id, label, labelEn }) => ({ slotId: id, optionId: id, label, labelEn, correct: id !== ingredients[3].id }),
+      )));
+      expect(attempt).not.toHaveProperty("recipe");
+      assertPrivate(attempt, cookie);
+      expect(await (await cook(cookie, [...wrong].reverse(), submissionId)).json()).toStrictEqual(attempt);
+      expect(await (await replay(cookie, submissionId)).json()).toStrictEqual(attempt);
+
+      const peer = await startSession();
+      expect((await replay(peer.cookie, submissionId)).status).toBe(404);
+      const finish = await cook(cookie, [...correct].reverse());
+      expect(finish.status).toBe(200);
+      const result = await finish.json();
+      expect(result).toMatchObject({
+        imageUrl: targetImageUrl, attemptNumber: 2, completed: true, success: true, stars: 2,
+        recipe: {
+          title: puzzle.menuName, titleEn: puzzle.menuNameEn,
+          slots: answers.map(({ id, label, labelEn }) => ({ optionId: id, optionLabel: label, optionLabelEn: labelEn })),
+          distractors: [...ingredients.slice(3)].reverse().map(({ id, label, labelEn }) => ({ id, label, labelEn })),
+        },
+      });
+      assertPrivate(result, cookie);
+      expect((await (await today(cookie)).json()).progress).toMatchObject({ attemptsUsed: 2, attempts: [attempt, result], recipe: result.recipe });
+      expect(await (await replay(cookie, result.submissionId)).json()).toStrictEqual(result);
+      const peerProgress = (await (await today(peer.cookie)).json()).progress;
+      expect(peerProgress).toEqual(initial.progress);
+
+      for (const graded of [attempt, result]) {
+        const response = await cookStatus(cookie, graded.submissionId, id);
+        expect(response.response.status).toBe(200);
+        expect(response.body.slots.every((slot: object) => !Object.hasOwn(slot, "labelEn"))).toBe(true);
+        const { rows } = await databasePool.query(
+          "select result from cook_attempts where client_submission_id = $1", [graded.submissionId],
+        );
+        expect(rows).toStrictEqual([{ result: response.body }]);
+      }
+
+      if (revision === "v2") {
+        for (const [rowVersion, embeddedVersion] of [
+          [null, "static-ingredients-v2"],
+          ["future-catalog", "static-ingredients-v2"],
+          ["static-ingredients-v2", "future-catalog"],
+        ]) {
+          await databasePool.query("update daily_puzzles set ingredient_catalog_version = $1, blueprint = $2 where id = $3",
+            [rowVersion, { ...puzzle.blueprint, ingredientCatalogVersion: embeddedVersion }, id]);
+          const failure = await cook(peer.cookie, wrong);
+          expect(failure.status).toBe(502);
+          expect(await failure.json()).toMatchObject({ error: { code: "IMAGE_GENERATION_FAILED" } });
+          expect((await (await today(peer.cookie)).json()).progress).toStrictEqual(peerProgress);
+        }
+      }
+      expect((await databasePool.query(
+        "select image_url, use_count from image_cache where puzzle_id = $1 order by image_url", [id],
+      )).rows).toStrictEqual([
+        { image_url: targetImageUrl, use_count: 1 }, { image_url: wrongImageUrl, use_count: 1 },
+      ]);
+    } finally {
+      await databasePool.query("delete from daily_puzzles where id = $1", [id]);
+      await databasePool.query("update daily_puzzles set puzzle_date = $1 where id = $2", [date, puzzleId]);
+    }
+  });
+
+  it("rejects unsupported catalog metadata on a procedural puzzle without spending an attempt", async () => {
+    const { cookie } = await startSession();
+    const selections = alternativeSelections(2);
+    const pending = await legacyPending(cookie, selections, await storedCache(selections));
+    await databasePool.query("update daily_puzzles set ingredient_catalog_version = 'future-catalog' where id = $1", [puzzleId]);
+    try {
+      for (const selections of [correctSelections, wrongSelections]) {
+        const response = await submit(cookie, selections);
+        expect(response.response.status).toBe(502);
+        expect(response.body).toMatchObject({ error: { code: "IMAGE_GENERATION_FAILED" } });
+      }
+      expect((await cookStatus(cookie, pending.submissionId)).body.error.code).toBe("IMAGE_GENERATION_FAILED");
+      expect(await pendingCache(pending.submissionId)).toMatchObject({ failed: true, use_count: 0 });
+      expect((await getToday(cookie)).body.progress).toMatchObject({ attemptsUsed: 0, attempts: [] });
+    } finally {
+      await databasePool.query("update daily_puzzles set ingredient_catalog_version = null where id = $1", [puzzleId]);
+    }
+    expect((await submit(cookie, correctSelections)).body).toMatchObject({ attemptNumber: 1, completed: true, success: true });
+  });
+
   it.each([
     { rice: "steamed white rice" },
     { noodle: "thin wheat noodles, soft daylight" },
@@ -1240,7 +1387,8 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
     const pendingId = randomUUID();
     const tables = ["daily_puzzles", "image_cache", "game_sessions", "cook_attempts", "pending_cooks", "leaderboard_entries"];
     const snapshot = () => Promise.all(tables.map(async (table) => (
-      await pool.query(`select to_jsonb(t) - 'menu_name' - 'menu_name_en' as row from ${table} t order by row`)
+      await pool.query(`select to_jsonb(t) - 'menu_name' - 'menu_name_en' - 'ingredient_catalog_version' as row
+        from ${table} t order by row`)
     ).rows));
 
     vi.stubEnv("LEESFIELD_BASE_URL", provider.url);
@@ -1291,6 +1439,9 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
       const rowsBefore = await snapshot();
 
       await migrateDishNames(cutoverUrl, { apply: true });
+      await migrateDatabase(cutoverUrl);
+      expect((await pool.query("select ingredient_catalog_version from daily_puzzles where id = $1", [id])).rows)
+        .toEqual([{ ingredient_catalog_version: null }]);
       expect((await pool.query("select to_regclass('public.generation_limit_buckets') as table_name")).rows)
         .toEqual([{ table_name: null }]);
       expect(await snapshot()).toEqual(rowsBefore);

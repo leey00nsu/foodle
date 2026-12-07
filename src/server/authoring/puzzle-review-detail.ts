@@ -12,6 +12,7 @@ import { completedPuzzleRecipe, publicPuzzleOptions } from "@/server/public-puzz
 import { toKstDate } from "@/shared/lib/kst-date";
 
 import { sealedBlueprint } from "./authoring-service";
+import { resolveBlueprintIngredientCatalogVersion } from "./daily-puzzle-blueprint";
 import { isReadyCombinationImage, loadCombinationImages, planImages, validCombinationInputs } from "./daily-combination-images";
 import { lockMenuPlanningDate } from "./menu-planning";
 import { getPuzzleReview, recordReviewEvent } from "./puzzle-review-state";
@@ -34,11 +35,12 @@ async function readDate(tx: FoodleDatabase, date: string) {
   const puzzle = await tx.query.dailyPuzzles.findFirst({ where: eq(puzzles.puzzleDate, date) });
   const review = await getPuzzleReview(tx, date);
   const blueprint = job && sealedBlueprint(job);
+  const catalogVersion = blueprint && resolveBlueprintIngredientCatalogVersion(blueprint);
   const plan = blueprint && planImages(blueprint);
   const combinations: ReviewCombination[] = [];
   let readyCount = 0;
   let missingCount = 0;
-  if (job && blueprint && plan && job.imageMode === PRECOMPUTED_IMAGE_MODE) {
+  if (job && blueprint && catalogVersion && plan && job.imageMode === PRECOMPUTED_IMAGE_MODE) {
     const work = await loadCombinationImages(tx, date);
     const rows = new Map(work.map((row) => [row.comboKey, row]));
     const inputs = validCombinationInputs(job, blueprint, work);
@@ -69,7 +71,7 @@ async function readDate(tx: FoodleDatabase, date: string) {
       if (validAsset) readyCount++;
       if (missing) missingCount++;
       combinations.push({
-        comboKey, ingredients: keys.map((key) => staticIngredientForKey(key)?.label ?? key),
+        comboKey, ingredients: keys.map((key) => staticIngredientForKey(key, catalogVersion)?.label ?? key),
         answer: comboKey === plan.answerKey, status, imageUrl,
         assetCheck: check && check.imageUrl === imageUrl ? check : null,
       });

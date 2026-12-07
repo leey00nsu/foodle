@@ -1,10 +1,12 @@
-import type { CookResult, DailyPuzzle, PuzzlePublicData, RecipeAnswer } from "@/entities/puzzle/model/contracts";
-import type { DailyPuzzleBlueprint } from "@/entities/puzzle/model/blueprint";
-import type { DishNames } from "@/entities/puzzle/model/menu-calendar";
-import { blueprintOptionKeys } from "@/server/authoring/daily-puzzle-blueprint";
+import type { CookResult, DailyPuzzle, RecipeAnswer } from "@/entities/puzzle/model/contracts";
+import {
+  blueprintOptionKeys, DAILY_PUZZLE_BLUEPRINT_VERSION, resolvePuzzleIngredientCatalogVersion,
+} from "@/server/authoring/daily-puzzle-blueprint";
 import { staticIngredientCatalog, staticIngredientForKey } from "@/server/authoring/static-ingredient-catalog";
+import type { DailyPuzzle as StoredPuzzle } from "@/server/db/schema";
 
-type NamedPuzzle = DishNames & { publicData: PuzzlePublicData; blueprint: DailyPuzzleBlueprint | null };
+type NamedPuzzle = Pick<StoredPuzzle,
+  "menuName" | "menuNameEn" | "publicData" | "blueprint" | "blueprintVersion" | "ingredientCatalogVersion">;
 
 // An ambiguous legacy label cannot establish a catalog link.
 const legacyLabels = new Map<string, string | undefined>();
@@ -27,8 +29,11 @@ function withEnglishLabel<T>(value: T, labelEn?: string) {
 }
 
 export function puzzleDisplayNames(puzzle: NamedPuzzle) {
-  const { blueprint, publicData, menuName, menuNameEn } = puzzle;
-  const optionKeys = blueprint && blueprintOptionKeys(blueprint, publicData);
+  const { blueprint, blueprintVersion, ingredientCatalogVersion, publicData, menuName, menuNameEn } = puzzle;
+  const catalogVersion = blueprintVersion === DAILY_PUZZLE_BLUEPRINT_VERSION
+    ? resolvePuzzleIngredientCatalogVersion(puzzle) : undefined;
+  const optionKeys = blueprint && catalogVersion ? blueprintOptionKeys(blueprint, publicData, catalogVersion) : undefined;
+  const legacy = blueprint === null && blueprintVersion === null && ingredientCatalogVersion === null;
   const poolsById = new Map(publicData.ingredientPool?.map((entry) => [entry.id, entry]));
   const optionsBySlot = new Map(publicData.slots.map(({ id, options }) =>
     [id, new Map(options.map(({ id, label }) => [id, label]))],
@@ -40,7 +45,8 @@ export function puzzleDisplayNames(puzzle: NamedPuzzle) {
     const actualOption = entry?.optionId ?? optionId;
     const label = optionsBySlot.get(actualSlot)?.get(actualOption) ?? storedLabel;
     const key = optionKeys?.get(actualOption);
-    if (key) return { label, labelEn: staticIngredientForKey(key)?.nameEn };
+    if (key && catalogVersion) return { label, labelEn: staticIngredientForKey(key, catalogVersion)?.nameEn };
+    if (!legacy) return { label, labelEn: undefined };
 
     const linked = staticIngredientForKey(actualOption);
     const labelEn = label && (linked?.label === label ? linked.nameEn : legacyLabels.get(label.trim().normalize("NFC")));

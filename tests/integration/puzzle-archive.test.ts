@@ -3,9 +3,10 @@ import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Pool } from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { ArchiveDetail } from "@/entities/puzzle/model/archive";
+import { PUZZLE_DISPLAY_NAMES_HEADER } from "@/entities/puzzle/model/contracts";
 import { cookbookCards } from "@/_pages/cookbook/cookbook-cards";
 import type { CompletedRecord } from "@/features/chef-history/model/history";
 import { parseAuthoredRecipe } from "@/server/authoring/recipe-contract";
@@ -17,6 +18,7 @@ import { hashSessionToken, SESSION_COOKIE_NAME } from "@/server/session";
 
 import { fixtureGenerationOutput, fixtureOptionPrompts, fixturePublicData, fixtureRecipe, seedDailyPuzzle } from "../../scripts/seed-data";
 import { threeSlotPayload, threeSlotSource } from "../fixtures/authored-puzzle";
+import { versionedPuzzle } from "../fixtures/versioned-puzzle";
 
 const adminUrl = process.env.FOODLE_INTEGRATION_ADMIN_URL ??
   "postgresql://foodle:foodle@127.0.0.1:55432/postgres";
@@ -81,8 +83,13 @@ async function addSession(
   return `${SESSION_COOKIE_NAME}=${token}`;
 }
 
-function read(date: string, cookie?: string, now = afterMidnight) {
-  const request = new Request(`http://foodle.test/api/puzzles/archive/${date}`, { headers: cookie ? { cookie } : {} });
+function read(date: string, cookie?: string, now = afterMidnight, includeDisplayNames = false) {
+  const request = new Request(`http://foodle.test/api/puzzles/archive/${date}`, {
+    headers: {
+      ...(cookie && { cookie }),
+      ...(includeDisplayNames && { [PUZZLE_DISPLAY_NAMES_HEADER]: "1" }),
+    },
+  });
   return handleGetArchiveDetail(request, db, date, now);
 }
 
@@ -334,5 +341,55 @@ describe("published puzzle archive", () => {
     });
     await expectDetail(await read(today, failedCookie), publicDetail);
     await expectDetail(await read(today, undefined, new Date("2026-01-13T15:00:00.000Z")), publicDetail);
+  });
+
+  it("keeps both archived catalog revisions stable across activation and gates their bilingual tags at KST midnight", async () => {
+    const leaderboard = { registeredCount: 0, entries: [], myEntry: null };
+    const fixtures = await Promise.all((["v1", "v2"] as const).map(async (revision, index) => {
+      const date = `2026-01-${17 + index}`;
+      const { puzzle, answers } = versionedPuzzle(revision, date, `/versioned-target-${revision}.webp`);
+      const [{ id }] = await db.insert(dailyPuzzles).values(puzzle).returning({ id: dailyPuzzles.id });
+      return {
+        id, date, puzzle, answers,
+        completed: await addSession(id, "success"),
+        unfinished: await addSession(id, "unfinished"),
+        today: new Date(date + "T00:00:00Z"),
+      };
+    }));
+    const afterBoth = new Date("2026-01-18T15:00:00Z");
+    try {
+      for (const active of ["static-ingredients-v1", "static-ingredients-v2", "static-ingredients-v1"]) {
+        vi.stubEnv("FOODLE_ACTIVE_INGREDIENT_CATALOG_VERSION", active);
+        for (const { date, puzzle, answers, completed, unfinished, today } of fixtures) {
+          for (const cookie of [undefined, unfinished, todayCookie]) {
+            await expectDetail(await read(date, cookie, today, true), { date, locked: true, leaderboard });
+          }
+          const detail = {
+            date, title: puzzle.menuName, titleEn: puzzle.menuNameEn, imageUrl: puzzle.targetImageUrl, leaderboard,
+            ingredientLabels: answers.map(({ label }) => label),
+            ingredientLabelsEn: answers.map(({ labelEn }) => labelEn),
+            ingredientIconUrls: answers.map(({ iconUrl }) => iconUrl),
+          };
+          await expectDetail(await read(date, completed, today, true), detail);
+          await expectDetail(await read(date, undefined, afterBoth, true), detail);
+          await expectDetail(await read(date, completed, today), {
+            date, title: puzzle.answerRecipe.title, imageUrl: detail.imageUrl, leaderboard,
+            ingredientLabels: detail.ingredientLabels, ingredientIconUrls: detail.ingredientIconUrls,
+          });
+        }
+      }
+
+      const { id, date, completed, puzzle, answers, today } = fixtures[1];
+      await pool.query("update daily_puzzles set ingredient_catalog_version = 'future-catalog' where id = $1", [id]);
+      await expectDetail(await read(date, undefined, today, true), { date, locked: true, leaderboard });
+      await expectDetail(await read(date, completed, today, true), {
+        date, title: puzzle.menuName, titleEn: puzzle.menuNameEn, imageUrl: puzzle.targetImageUrl, leaderboard,
+        ingredientLabels: answers.map(({ label }) => label),
+        ingredientLabelsEn: [null, null, null],
+        ingredientIconUrls: answers.map(({ iconUrl }) => iconUrl),
+      });
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

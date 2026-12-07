@@ -15,6 +15,7 @@ import {
 } from "@/server/authoring/menu-planning";
 import { readMenuReservations } from "@/server/authoring/menu-reservation";
 import { OpenAIRecipeClient } from "@/server/authoring/openai-recipe";
+import { STATIC_INGREDIENT_CATALOG_V2_VERSION } from "@/server/authoring/static-ingredient-catalog";
 import { createDatabase } from "@/server/db/client";
 import { LEGACY_DAILY_IMAGE_OUTPUT } from "@/server/generation/image-profile";
 import { addCalendarDays } from "@/shared/lib/calendar-date";
@@ -39,6 +40,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   vi.stubEnv("OPENAI_API_KEY", "menu-test-key");
+  vi.stubEnv("FOODLE_ACTIVE_INGREDIENT_CATALOG_VERSION", undefined);
   await pool.query("truncate daily_menu_plans, daily_puzzle_readiness, daily_puzzle_authoring, daily_puzzles cascade");
 });
 
@@ -113,6 +115,7 @@ it("fills only tomorrow through day 30 across KST midnight and preserves an olde
 });
 
 it("fills an empty horizon in bounded cuisine batches with 3 or 4 dates each and no authoring", async () => {
+  vi.stubEnv("FOODLE_ACTIVE_INGREDIENT_CATALOG_VERSION", STATIC_INGREDIENT_CATALOG_V2_VERSION);
   const { openai, request } = fakeProvider();
   expect(await fillMenuPlanningHorizon(db, preparation, { openai })).toBe(30);
   const { rows } = await pool.query(`
@@ -127,6 +130,16 @@ it("fills an empty horizon in bounded cuisine batches with 3 or 4 dates each and
   expect(rows.every(({ llm }) => llm)).toBe(true);
   expect(await fillMenuPlanningHorizon(db, preparation, { openai })).toBe(0);
   expect(request).toHaveBeenCalledTimes(4);
+  for (const [, init] of request.mock.calls) {
+    const body = JSON.parse(String(init?.body));
+    const { ingredientCatalog } = JSON.parse(body.input);
+    expect(body.store).toBe(false);
+    expect(ingredientCatalog).toContainEqual({ key: "flat_rice_noodles", nameEn: "flat rice noodles" });
+    expect(ingredientCatalog).toContainEqual({ key: "pork", nameEn: "pork" });
+    expect(ingredientCatalog).toContainEqual({ key: "cilantro", nameEn: "cilantro" });
+    expect(ingredientCatalog).not.toContainEqual({ key: "pork_belly", nameEn: "pork belly" });
+    expect(ingredientCatalog).not.toContainEqual({ key: "beef_steak", nameEn: "beef steak" });
+  }
   expect((await pool.query("select 1 from daily_puzzle_authoring")).rowCount).toBe(0);
   expect((await pool.query("select 1 from daily_puzzle_combination_images")).rowCount).toBe(0);
 });

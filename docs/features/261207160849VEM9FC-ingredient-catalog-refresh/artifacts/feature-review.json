@@ -1,0 +1,37 @@
+{
+  "reviewRound": 1,
+  "reviewer": {
+    "agent": "Codex",
+    "id": "01a25166-00b9-7f72-b1fe-f7f7e6ea7168",
+    "role": "feature_reviewer"
+  },
+  "decision": "changes_requested",
+  "baseSha": "0bda742664f5db3a3d7344d0315644799b879c8a",
+  "head": "ccd70a3c02c581a376a45bd4f60b02dd25b1a628",
+  "tree": "8dc30fd72fee56c0928f04082df45009ecb24b2c",
+  "review": "## `changes_requested` · Feature review round 1/1\n\n**Reviewer** Codex, `feature_reviewer`, delegation contract v1  \n**Feature** `261207160849VEM9FC-ingredient-catalog-refresh`  \n**Workspace** [Exact delegated worktree](/Volumes/sn850x/programming-2/foodle/.worktrees/feat-261207160849VEM9FC-ingredient-catalog-refresh)\n\n| Git object | Verified value |\n|---|---|\n| Base and merge base | `0bda742664f5db3a3d7344d0315644799b879c8a` |\n| Target and HEAD | `ccd70a3c02c581a376a45bd4f60b02dd25b1a628` |\n| Target tree | `8dc30fd72fee56c0928f04082df45009ecb24b2c` |\n\nThe only worktree difference was the expected `Running` marker in `tasks.md`. The review was read-only and offline.\n\n### Findings\n\n1. **P2 · Make the v2 rollback requirement apply across the runtime runbook.** The catalog rollback section correctly keeps v2-compatible web and worker images while setting new reservations back to v1. The older rollback sections still direct operators to roll back the web image and say published play continues from stored images. I ran the requested base’s option-mapping logic against both saved fixtures. It resolved v1 and rejected valid v2, so a pre-catalog web image can leave an already published v2 puzzle visible but unplayable. Add the compatibility prerequisite to the older rollback sections and cross-link the catalog procedure. [Catalog rollback](/Volumes/sn850x/programming-2/foodle/.worktrees/feat-261207160849VEM9FC-ingredient-catalog-refresh/docs/prd/runtime-contract.md:87) · [Older rollback guidance](/Volumes/sn850x/programming-2/foodle/.worktrees/feat-261207160849VEM9FC-ingredient-catalog-refresh/docs/prd/runtime-contract.md:249)\n2. **P3 · Correct the player-facing language contract.** The runtime play section describes revealed button names as Korean. `/en` uses the stored revision’s English label when the mapping resolves, with the stored label as fallback. Update that section to describe the locale behavior and link to the existing version-aware display rule. [Runtime play section](/Volumes/sn850x/programming-2/foodle/.worktrees/feat-261207160849VEM9FC-ingredient-catalog-refresh/docs/prd/runtime-contract.md:173) · [Picker rendering](/Volumes/sn850x/programming-2/foodle/.worktrees/feat-261207160849VEM9FC-ingredient-catalog-refresh/src/_pages/play/ui/foodle-board.tsx:243)\n3. **P3 · Complete D001’s implementation evidence.** The ADR still says storage, recovery, play, and rollback evidence will be added. Replace that promise with links to the recorded checks, including the old-backup restore, prepared-batch resume, and v2-to-v1 activation verification. The task record already contains the verification summary. [D001](/Volumes/sn850x/programming-2/foodle/.worktrees/feat-261207160849VEM9FC-ingredient-catalog-refresh/docs/features/261207160849VEM9FC-ingredient-catalog-refresh/decisions.md:89) · [Task verification](/Volumes/sn850x/programming-2/foodle/.worktrees/feat-261207160849VEM9FC-ingredient-catalog-refresh/docs/features/261207160849VEM9FC-ingredient-catalog-refresh/tasks.md:124)\n\n### Independent reviewer evidence\n\n- Verified that migration `0031` adds a single nullable text column and that the Drizzle snapshot and journal match. Traced correction, saved batch replay, menu replacement, image repair, original restore, and KST publication through the pinned reservation. Resolved Compose locally and confirmed that web and worker receive the same value and depend on successful migration.\n- Exercised the saved v1 and v2 fixtures offline under unset, v1, v2, and invalid active settings. Each revision resolved 220 unique, order-independent cache keys. The fixed answer and distractor hashes matched, mismatched revisions failed lookup, hidden options exposed only ID, icon URL, and label length, and revealed English labels followed the saved revision. Reviewed the HTTP tests for owner-only replay and the archive disclosure boundary. The fixture labels, icon paths, and known hashes are literal expected values independent of the production builders.\n- Matched all 120 CSV entries against both manifests, checked all 125 committed asset paths, confirmed the v1 assets match the base, and inspected the five new transparent 256×256 WebPs and the committed sample sheet. Publication accepted the available files and rejected an absent asset root in both versions.\n- Reviewed all seven required documents, the onboarding and additional `NONE` declarations, and the comparison report. Found no catalog-specific README discrepancy or performance improvement claim. The exact range includes an earlier landing and cookbook feature. I recomputed its retained 24-run before and after maxima and HTTP 503 trade-off from the raw frames and confirmed they match its ADR and comparison HTML.\n\n**Parent and task worker evidence** covers the 272 unit tests, 176 PostgreSQL integration tests, production build, four genuine OpenAI v2 blueprints, eight source 512px WebPs, two measured English mobile variants, the live isolated v2 read and replay with v1 active in admin, and the worker Docker build and in-container asset validation. I did not rerun those checks.",
+  "targetSha": "ccd70a3c02c581a376a45bd4f60b02dd25b1a628",
+  "targetTree": "8dc30fd72fee56c0928f04082df45009ecb24b2c",
+  "findings": [
+    {
+      "severity": "P2",
+      "path": "docs/prd/runtime-contract.md",
+      "summary": "운영 롤백 경로 전체에 v2 카탈로그 읽기 호환 전제를 명시한다."
+    },
+    {
+      "severity": "P3",
+      "path": "docs/prd/runtime-contract.md",
+      "summary": "언어별 재료 공개와 영어 이름이 없을 때의 이름 규칙을 명시한다."
+    },
+    {
+      "severity": "P3",
+      "path": "docs/features/261207160849VEM9FC-ingredient-catalog-refresh/decisions.md",
+      "summary": "D001의 기존 배치·복구·활성 전환 근거를 연결한다."
+    }
+  ],
+  "remediation": {
+    "changedProductCode": false,
+    "remainingFindings": [],
+    "evidence": "../decisions.md#feature-리뷰-후속-조치"
+  }
+}

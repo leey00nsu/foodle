@@ -19,6 +19,7 @@ import { getAuthoringOpenAIModel, OpenAIRecipeClient, OpenAIRecipeError } from "
 import { getPuzzleReview } from "./puzzle-review-state";
 import { authoringDateSchema } from "./recipe-contract";
 import { isKoreanMenuName, normalizedMenuName, sourceNames } from "./recipe-source-names";
+import { getActiveIngredientCatalogVersion, isStaticIngredientCatalogVersion, type StaticIngredientCatalogVersion } from "./static-ingredient-catalog";
 
 const MENU_PLANNING_DATE_LOCK = "foodle:menu-planning-date";
 const categoriesPerBatch = 2;
@@ -157,14 +158,17 @@ function reservationsForDate(database: FoodleDatabase, date: string) {
   return readMenuReservations(database, { puzzleDate: date, rejectedDrafts: [] }, true);
 }
 
-function requestProposals(openai: MenuProposalClient, requests: readonly LlmMenuRequest[], signal?: AbortSignal) {
+function requestProposals(
+  openai: MenuProposalClient, requests: readonly LlmMenuRequest[], version: StaticIngredientCatalogVersion, signal?: AbortSignal,
+) {
   const timeout = AbortSignal.timeout(proposalTimeoutMs);
   return openai.proposeDailyMenus(getAuthoringOpenAIModel(), requests,
-    signal ? AbortSignal.any([signal, timeout]) : timeout);
+    signal ? AbortSignal.any([signal, timeout]) : timeout, version);
 }
 
 async function proposeAutomaticMenus(
-  database: FoodleDatabase, assigned: ReturnType<typeof assignments>, openai: MenuProposalClient, signal?: AbortSignal,
+  database: FoodleDatabase, assigned: ReturnType<typeof assignments>, openai: MenuProposalClient,
+  version: StaticIngredientCatalogVersion, signal?: AbortSignal,
 ) {
   const requests = await Promise.all(assigned.map(async (request) => ({
     ...request,
@@ -172,7 +176,7 @@ async function proposeAutomaticMenus(
   })));
   try {
     if (signal?.aborted) return new Map<string, LlmMenuSource>();
-    return await requestProposals(openai, requests, signal);
+    return await requestProposals(openai, requests, version, signal);
   } catch (error) {
     if (!(error instanceof OpenAIRecipeError)) throw error;
     return new Map<string, LlmMenuSource>();
@@ -226,8 +230,9 @@ export async function fillMenuPlanningHorizon(
   }
 
   // Commit each successful batch as it returns. Every save checks the latest name reservations.
+  const version = getActiveIngredientCatalogVersion();
   const counts = await Promise.all(batches.map(async (batch) => {
-    const sources = await proposeAutomaticMenus(database, batch, openai, budget);
+    const sources = await proposeAutomaticMenus(database, batch, openai, version, budget);
     let filled = 0;
     for (const { date } of batch) {
       if (budget.aborted) break;
@@ -248,7 +253,7 @@ export async function proposeAutomaticMenuForDate(
   database: FoodleDatabase, date: string, clock: () => Date, openai: MenuProposalClient,
 ) {
   const history = await planningHistory(database, clock());
-  const sources = await proposeAutomaticMenus(database, assignments([date], history), openai);
+  const sources = await proposeAutomaticMenus(database, assignments([date], history), openai, getActiveIngredientCatalogVersion());
   return saveAutomaticMenu(database, date, sources.get(date), clock);
 }
 
@@ -297,6 +302,8 @@ export async function proposeMenuEdit(
   const { date, revision, replaceStarted, reviewVersion, menuName } = input;
   if (menuName !== undefined && !isKoreanMenuName(menuName)) throw new MenuPlanningError("invalid_request");
   const { plan, job } = await assertMenuEdit(database, date, revision, now, replaceStarted, reviewVersion);
+  const version = job ? job.ingredientCatalogVersion : getActiveIngredientCatalogVersion();
+  if (!isStaticIngredientCatalogVersion(version)) throw new MenuPlanningError("authoring_started");
   const reserved = await reservationsForDate(database, date);
   const currentNames = menuName === undefined ? dateMenuNames(plan, job) : [];
   if (menuName !== undefined && reserved.isNameUsed(menuName)) {
@@ -307,7 +314,7 @@ export async function proposeMenuEdit(
     ...assignments([date], (await planningHistory(database, now)).filter((row) => row.date !== date))[0],
     excludedNames,
   } : { date, menuName, excludedNames };
-  const source = (await requestProposals(openai, [request])).get(date);
+  const source = (await requestProposals(openai, [request], version)).get(date);
   if (!source) throw new MenuPlanningError(menuName === undefined ? "recommendation_failed" : "recipe_not_eligible");
   if (reserved.isUsed(source) || sharesName(source, currentNames)) throw new MenuPlanningError("duplicate_menu");
   return source;

@@ -117,6 +117,8 @@ export async function getArchiveDetail(
       menuName: dailyPuzzles.menuName,
       menuNameEn: dailyPuzzles.menuNameEn,
       blueprint: dailyPuzzles.blueprint,
+      blueprintVersion: dailyPuzzles.blueprintVersion,
+      ingredientCatalogVersion: dailyPuzzles.ingredientCatalogVersion,
     }).from(dailyPuzzles).where(eq(dailyPuzzles.id, access.id));
     if (!dish) return null;
 

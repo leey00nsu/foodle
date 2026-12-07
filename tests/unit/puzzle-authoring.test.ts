@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { CookSelection } from "@/entities/puzzle/model/contracts";
 import { blueprintRecipeSources } from "@/server/authoring/blueprint-recipe-sources";
 import {
-  buildBlueprintRecipe, diagnoseDailyBlueprintResponse, diagnoseDailyPuzzleBlueprint, validateDailyPuzzleBlueprint,
+  buildBlueprintRecipe, diagnoseDailyBlueprintResponse, diagnoseDailyPuzzleBlueprint, resolvePuzzleIngredientCatalogVersion,
+  validateDailyPuzzleBlueprint,
   type DailyBlueprintDiagnostic,
 } from "@/server/authoring/daily-puzzle-blueprint";
 import { assembleBlueprintPrompt } from "@/server/generation/blueprint-prompt";
@@ -14,6 +15,9 @@ import {
 } from "@/server/authoring/openai-recipe";
 import { groundedRecipeSources } from "@/server/authoring/recipe-sources";
 import officialCatalog from "@/server/authoring/static-ingredient-manifest.json";
+import {
+  STATIC_INGREDIENT_CATALOG_VERSION, STATIC_INGREDIENT_CATALOG_V2_VERSION,
+} from "@/server/authoring/static-ingredient-catalog";
 import { scoreSelections } from "@/server/play/scoring";
 import {
   baseImagePrompt, composeFoodTagPrompt, composePuzzleFoodTagPrompt, normalizeFoodTag,
@@ -749,6 +753,46 @@ describe("daily puzzle blueprint", () => {
     });
     blueprint.baseIngredientKeys = ["butter_pat"];
     expect(validateDailyPuzzleBlueprint(blueprint, date, [source])).toEqual(blueprint);
+  });
+
+  it("corrects v2 against its own keys and requires its stored version in both seals", async () => {
+    vi.stubEnv("OPENAI_API_KEY", "unit-test-only");
+    try {
+      const version = STATIC_INGREDIENT_CATALOG_V2_VERSION;
+      const legacy = chineseBlueprint(date);
+      const payload = blueprintResponsePayload(legacy);
+      const retired = structuredClone(payload);
+      const eggIndex = payload.distractorIngredients.findIndex(({ canonicalKey }) => canonicalKey === "soft_boiled_egg");
+      payload.distractorIngredients[eggIndex] = {
+        canonicalKey: "celery", dishPromptEn: "Pale green celery crescents peek through the rice.",
+      };
+      const request = vi.fn<typeof fetch>()
+        .mockResolvedValueOnce(Response.json(completedRecipe(retired)))
+        .mockResolvedValueOnce(Response.json(completedRecipe(payload)));
+      const client = new OpenAIRecipeClient(request);
+      const signal = AbortSignal.timeout(5000);
+      const diagnostic = { stage: "schema", code: "invalid_value", fieldPath: ["distractorIngredients", eggIndex, "canonicalKey"] } as const;
+      await expect(client.createDailyBlueprint("test-model", date, [source], signal, version)).rejects.toMatchObject({ diagnostic });
+      const blueprint = await client.correctDailyBlueprint("test-model", date, source, diagnostic, signal, version);
+      expect(blueprint).toMatchObject({ ingredientCatalogVersion: version });
+      const [initial, corrected] = request.mock.calls.map(([, init]) => JSON.parse(String(init?.body)));
+      expect(corrected.store).toBe(false);
+      expect(initial.instructions).toContain("Use the egg key for yolks, fried eggs, or boiled eggs.");
+      expect(corrected.text.format).toEqual(initial.text.format);
+      expect(JSON.parse(corrected.input)).toEqual({ ...JSON.parse(initial.input), correction: diagnostic });
+      expect(diagnoseDailyBlueprintResponse(payload, date, [source])).toEqual({ success: false, diagnostic });
+      expect(validateDailyPuzzleBlueprint(blueprint, date, [source], version)).toEqual(blueprint);
+      expect(validateDailyPuzzleBlueprint({ ...blueprint, ingredientCatalogVersion: undefined }, date, [source], version))
+        .toBeUndefined();
+      expect(resolvePuzzleIngredientCatalogVersion({ ingredientCatalogVersion: version, blueprint })).toBe(version);
+      expect(resolvePuzzleIngredientCatalogVersion({ ingredientCatalogVersion: null, blueprint })).toBeUndefined();
+      expect(resolvePuzzleIngredientCatalogVersion({ ingredientCatalogVersion: version, blueprint: legacy })).toBeUndefined();
+      expect(resolvePuzzleIngredientCatalogVersion({ ingredientCatalogVersion: null, blueprint: legacy }))
+        .toBe(STATIC_INGREDIENT_CATALOG_VERSION);
+      expect(resolvePuzzleIngredientCatalogVersion({ ingredientCatalogVersion: null, blueprint: null })).toBeUndefined();
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("uses canonical key, Korean name and fixed icon relationships in the existing ingredient-pool representation", () => {

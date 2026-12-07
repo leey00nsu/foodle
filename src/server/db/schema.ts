@@ -16,7 +16,9 @@ import {
 import { sql } from "drizzle-orm";
 
 import { INGREDIENT_CANDIDATE_COUNT, MAX_ATTEMPTS, MAX_STARS } from "@/entities/puzzle/model/game-rules";
-import { LEGACY_PIXEL_INGREDIENT_LABEL_MAX_LENGTH, LEGACY_PIXEL_INGREDIENT_PROMPT_MAX_LENGTH } from "@/entities/puzzle/model/ingredient-catalog";
+import {
+  LEGACY_PIXEL_INGREDIENT_LABEL_MAX_LENGTH, LEGACY_PIXEL_INGREDIENT_PROMPT_MAX_LENGTH, type StaticIngredientCatalogVersion,
+} from "@/entities/puzzle/model/ingredient-catalog";
 import { LEADERBOARD_NICKNAME_LIMIT } from "@/entities/puzzle/model/leaderboard";
 import type { AuthoringStatus, DishNames, PuzzleReadiness } from "@/entities/puzzle/model/menu-calendar";
 import type { DailyPuzzleBlueprint } from "@/entities/puzzle/model/blueprint";
@@ -34,7 +36,6 @@ import type { AuthoredRecipe, ReviewEvidence } from "@/server/authoring/recipe-c
 import type { DAILY_PUZZLE_BLUEPRINT_VERSION, DailyBlueprintDiagnostic } from "@/server/authoring/daily-puzzle-blueprint";
 import type { LlmMenuSource } from "@/server/authoring/llm-menu-source";
 import type { BlueprintRecipeSource } from "@/server/authoring/blueprint-recipe-sources";
-import type { STATIC_INGREDIENT_CATALOG_VERSION } from "@/server/authoring/static-ingredient-catalog";
 import type { GroundedRecipeSource } from "@/server/authoring/recipe-sources";
 import type { IconFailure, IngredientIconJob } from "@/server/authoring/ingredient-icon-jobs";
 
@@ -58,6 +59,7 @@ export const dailyPuzzles = pgTable(
     combinationPrompts: jsonb("combination_prompts").$type<CombinationPromptMap>(),
     blueprintVersion: text("blueprint_version").$type<typeof DAILY_PUZZLE_BLUEPRINT_VERSION>(),
     blueprint: jsonb("blueprint").$type<DailyPuzzleBlueprint>(),
+    ingredientCatalogVersion: text("ingredient_catalog_version").$type<StaticIngredientCatalogVersion>(),
     basePromptEn: text("base_prompt_en"),
     fixedFoodTagsEn: jsonb("fixed_food_tags_en").$type<readonly string[]>(),
     generationSeed: integer("generation_seed").notNull(),
@@ -259,6 +261,7 @@ type RejectedAuthoringDraft = DishNames & {
   recipeSource?: GroundedRecipeSource | LlmMenuSource;
   blueprint?: DailyPuzzleBlueprint;
   blueprintVersion?: typeof DAILY_PUZZLE_BLUEPRINT_VERSION;
+  ingredientCatalogVersion?: StaticIngredientCatalogVersion;
   reason: string;
   rejectedAt: string;
 };
@@ -334,7 +337,7 @@ export const dailyPuzzleAuthoring = pgTable(
     menuNameEn: text("menu_name_en"),
     recipe: jsonb("recipe").$type<AuthoredRecipe>(),
     recipeSource: jsonb("recipe_source").$type<GroundedRecipeSource | BlueprintRecipeSource | LlmMenuSource>(),
-    ingredientCatalogVersion: text("ingredient_catalog_version").$type<typeof STATIC_INGREDIENT_CATALOG_VERSION>(),
+    ingredientCatalogVersion: text("ingredient_catalog_version").$type<StaticIngredientCatalogVersion>(),
     combinationPromptVersion: text("combination_prompt_version").$type<typeof COMBINATION_PROMPT_VERSION>(),
     combinationPrompts: jsonb("combination_prompts").$type<CombinationPromptMap>(),
     blueprintVersion: text("blueprint_version").$type<typeof DAILY_PUZZLE_BLUEPRINT_VERSION>(),
@@ -541,7 +544,8 @@ export const dailyPuzzleReviews = pgTable("daily_puzzle_reviews", {
 type JsonDates<T> = { [K in keyof T]: T[K] extends Date | null ? Exclude<T[K], Date> | string : T[K] };
 export type PuzzleReviewBackup = {
   job: JsonDates<DailyPuzzleAuthoring>;
-  puzzle: JsonDates<DailyPuzzle>;
+  puzzle: Omit<JsonDates<DailyPuzzle>, "ingredientCatalogVersion"> &
+    Partial<Pick<DailyPuzzle, "ingredientCatalogVersion">>;
   images: JsonDates<DailyPuzzleCombinationImage>[];
   cache: JsonDates<typeof imageCache.$inferSelect>[];
 };

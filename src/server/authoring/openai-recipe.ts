@@ -32,10 +32,13 @@ import {
   type BlueprintDecodeCode,
   type DailyBlueprintDiagnostic,
 } from "./daily-puzzle-blueprint";
-import type { DailyBlueprintSource } from "./blueprint-recipe-sources";
+import { blueprintIngredientEvidenceForCatalog, type DailyBlueprintSource } from "./blueprint-recipe-sources";
 import { createLlmMenuSource, llmMenuMetadataSchema, type LlmMenuRequest, type LlmMenuSource } from "./llm-menu-source";
 import { normalizedMenuName } from "./recipe-source-names";
-import { staticIngredientCatalog } from "./static-ingredient-catalog";
+import {
+  STATIC_INGREDIENT_CATALOG_VERSION, STATIC_INGREDIENT_CATALOG_V2_VERSION, staticIngredientCatalogForVersion,
+  type StaticIngredientCatalogVersion,
+} from "./static-ingredient-catalog";
 
 const OPENAI_RESPONSES_URL = "https://api.openai.com/v1/responses";
 const DEFAULT_OPENAI_MODEL = "gpt-6-luna";
@@ -147,20 +150,31 @@ Imagine replacing only that ingredient while the other two clues stay fixed. The
 The fixedFoodTagsEn phrases remain in every photo. Keep them and their close equivalents out of the choices.
 Exclude taste, aroma, hidden seasonings, camera, lighting, background, props, and dishware from foodTag.`;
 
-const blueprintRules = `Return exactly three correct ingredients in answerIngredients and nine plausible alternatives in distractorIngredients.
+function blueprintRules(version: StaticIngredientCatalogVersion) {
+  const ingredientNameGuidance = version === STATIC_INGREDIENT_CATALOG_V2_VERSION
+    ? `Prefer the catalog's English name or its ordinary plural and choose a key for the ingredient's identity.`
+    : `Prefer the catalog's English name or its ordinary plural and choose a key
+that matches the cooking state.`;
+  return `Return exactly three correct ingredients in answerIngredients and nine plausible alternatives in distractorIngredients.
 Each entry must contain only canonicalKey and dishPromptEn. Use twelve distinct keys from the supplied official catalog.
 Choose alternatives with visibly different shapes, colors or textures that still suit the dish.
 
 Write basePromptEn as the food that remains in every possible photo. Include the dish's defining food structure and keep all
 twelve choices and their synonyms out of the base. Write scenePromptEn as the fixed camera angle, framing, vessel, lighting
 and background. Keep food details out of the scene. Each short English dishPromptEn should name its own ingredient and portray
-its visible cooked state and placement in the dish. Prefer the catalog's English name or its ordinary plural and choose a key
-that matches the cooking state. Keep other ingredients, tableware, lighting, camera instructions and the menu name out of it.
+its visible cooked state and placement in the dish. ${ingredientNameGuidance} Keep other ingredients, tableware, lighting, camera instructions and the menu name out of it.
 Write ordinary English phrases or sentences. The server will combine the base, scene and any three descriptions.`;
+}
 
 const blueprintInstructions = `The supplied URL and recipe evidence identify the version of the real dish.
 Use the supplied ingredient evidence to select three visible answers faithful to that version and its cooking states.
 Ingredients outside the catalog may be used in the base when supported by the source.`;
+
+const revisedCatalogBlueprintRules = `Describe the visible thickness, cut, cooking state, and placement in dishPromptEn.
+Use the pork key for pork belly, braised pig's trotters, or chashu. Use the egg key for yolks, fried eggs, or boiled eggs.
+Preserve preparation when it defines a distinct catalog ingredient, such as breaded pork cutlet, bacon, or fried tofu pouch.
+Choose different ingredients when chopping or garnish obscures their
+identity, or when two candidates would look alike in this dish.`;
 
 const llmBlueprintInstructions = `Use a recognizable traditional or commonly prepared version of the real dish.
 Choose three visible, authentic answers for that version, all from the official catalog.
@@ -316,7 +330,10 @@ Never choose the soft-boiled egg key for a hard-boiled egg.`
     }
   }
 
-  async proposeDailyMenus(model: string, requests: readonly LlmMenuRequest[], signal: AbortSignal) {
+  async proposeDailyMenus(
+    model: string, requests: readonly LlmMenuRequest[], signal: AbortSignal,
+    version: StaticIngredientCatalogVersion = STATIC_INGREDIENT_CATALOG_VERSION,
+  ) {
     const entry = z.strictObject({
       date: z.enum(requests.map(({ date }) => date)),
       menu: llmMenuMetadataSchema.nullable(),
@@ -326,7 +343,7 @@ Never choose the soft-boiled egg key for a hard-boiled egg.`
       instructions: menuPlanningInstructions,
       input: {
         requests,
-        ingredientCatalog: staticIngredientCatalog.map(({ key, nameEn }) => ({ key, nameEn })),
+        ingredientCatalog: staticIngredientCatalogForVersion(version).map(({ key, nameEn }) => ({ key, nameEn })),
       },
       name: "daily_food_menu_proposals",
       schema: responseSchema(schema),
@@ -365,22 +382,25 @@ Never choose the soft-boiled egg key for a hard-boiled egg.`
 
   createDailyBlueprint(
     model: string, puzzleDate: string, sources: readonly DailyBlueprintSource[], signal: AbortSignal,
+    version: StaticIngredientCatalogVersion = STATIC_INGREDIENT_CATALOG_VERSION,
   ): Promise<DailyPuzzleBlueprint> {
-    return this.requestBlueprint(model, puzzleDate, sources, signal);
+    return this.requestBlueprint(model, puzzleDate, sources, signal, version);
   }
 
   correctDailyBlueprint(
     model: string, puzzleDate: string, source: DailyBlueprintSource, diagnostic: DailyBlueprintDiagnostic, signal: AbortSignal,
+    version: StaticIngredientCatalogVersion = STATIC_INGREDIENT_CATALOG_VERSION,
   ): Promise<DailyPuzzleBlueprint> {
-    return this.requestBlueprint(model, puzzleDate, [source], signal, diagnostic);
+    return this.requestBlueprint(model, puzzleDate, [source], signal, version, diagnostic);
   }
 
   private async requestBlueprint(
     model: string, puzzleDate: string, sources: readonly DailyBlueprintSource[], signal: AbortSignal,
+    version: StaticIngredientCatalogVersion,
     correction?: DailyBlueprintDiagnostic,
   ): Promise<DailyPuzzleBlueprint> {
     if (sources.length === 0) throw new OpenAIRecipeError("openai_invalid");
-    const schema = dailyBlueprintResponseSchema(sources);
+    const schema = dailyBlueprintResponseSchema(sources, version);
     const selection = sources.length === 1
       ? "Use the single supplied menu."
       : "Select one supplied menu candidate and return its sourceId.";
@@ -388,7 +408,8 @@ Never choose the soft-boiled egg key for a hard-boiled egg.`
     const instructions = [
       `Design one Korean daily food puzzle for the given puzzleDate. ${selection}`,
       sourceInstructions,
-      blueprintRules,
+      blueprintRules(version),
+      ...(version === STATIC_INGREDIENT_CATALOG_V2_VERSION ? [revisedCatalogBlueprintRules] : []),
       ...(correction ? [blueprintCorrectionInstructions] : []),
     ].join("\n\n");
     const diagnostic = correction && blueprintCorrectionDiagnostic(correction);
@@ -399,10 +420,11 @@ Never choose the soft-boiled egg key for a hard-boiled egg.`
         menuCandidates: sources.map((source) => ({
           sourceId: source.id, dishNameKo: source.menuName,
           ...("policy" in source ? { policy: source.policy, category: source.category } : {
-            sourceUrl: source.sourceUrl, baseDetailsEn: source.baseDetailsEn, ingredientEvidence: source.ingredientEvidence,
+            sourceUrl: source.sourceUrl, baseDetailsEn: source.baseDetailsEn,
+            ingredientEvidence: blueprintIngredientEvidenceForCatalog(source, version),
           }),
         })),
-        ingredientCatalog: staticIngredientCatalog.map(({ id, key, label, nameEn }) => ({
+        ingredientCatalog: staticIngredientCatalogForVersion(version).map(({ id, key, label, nameEn }) => ({
           id, canonicalKey: key, label, nameEn,
         })),
         ...(diagnostic && { correction: diagnostic }),
@@ -411,7 +433,7 @@ Never choose the soft-boiled egg key for a hard-boiled egg.`
       schema: responseSchema(schema),
     }, signal, invalidBlueprintResponse);
     const result = diagnoseDailyBlueprintResponse(
-      readStructuredResponse(response, true, invalidBlueprintResponse), puzzleDate, sources,
+      readStructuredResponse(response, true, invalidBlueprintResponse), puzzleDate, sources, version,
     );
     if (!result.success) throw new OpenAIBlueprintValidationError(result.diagnostic);
     return result.blueprint;
