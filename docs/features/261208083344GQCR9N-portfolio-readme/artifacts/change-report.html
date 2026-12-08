@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Foodle README 변경 전후</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;padding:36px 20px 56px;max-width:1040px;background:#fff8ee;color:#361f17;font:16px/1.6 system-ui,sans-serif}
+h1,h2,h3,p{margin:0 0 .55rem}h1{line-height:1.25}section{margin-top:1.5rem}a{color:#653510}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:16px}.card{background:#fffdf8;border:1px solid #e0c5ad;border-radius:16px;padding:16px;min-width:0}
+.preview{border:1px solid #e0c5ad;border-radius:10px;padding:15px;background:#fff}
+.center{text-align:center}.muted{color:#694c3d;font-size:.88rem}.badge{border-radius:4px;background:#643e2b;color:#fff;padding:3px 8px;display:inline-block;font-size:.8rem;margin:2px}
+.tree,pre{font: .89rem/1.6 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}footer{margin-top:1.5rem}
+@media(max-width:670px){.pair{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Foodle 저장소의 한국어·영어 README</h1>
+  <p>개인 블로그, lee-spec-kit, Leement의 README처럼 저장소 첫 화면에서 프로젝트와 실행 방법을 찾을 수 있게 합니다.</p>
+</header>
+<section aria-labelledby="entry">
+  <h2 id="entry">저장소 첫 화면</h2>
+  <div class="pair">
+    <article class="card">
+      <h3>현재 · 추적된 저장소 구조</h3>
+      <div class="preview">
+        <b>foodle / GitHub 저장소</b>
+        <pre class="tree">docs/
+  README.md        문서 가이드
+  prd/
+src/
+compose.yaml
+package.json</pre>
+        <p class="muted">루트에 소개용 README가 없습니다. 개발 문서에서 필요한 주소와 실행 방법을 찾아 이동합니다.</p>
+      </div>
+    </article>
+    <article class="card">
+      <h3>결과 · 루트 README 배치 스케치</h3>
+      <div class="preview">
+        <div class="center">
+          <img src="../../../../public/foodle-art/logo.webp" width="108" height="79" alt="Foodle 로고">
+          <h3>푸들 Foodle</h3>
+          <p>음식(Food)으로 즐기는 매일의 워들(Wordle)</p>
+          <p><span class="badge">Live Demo</span><span class="badge">Next.js</span><span class="badge">pnpm</span></p>
+          <p>Quick Start · 주요 기능 · 기술 스택</p>
+          <p>한국어 · English</p>
+        </div>
+        <hr>
+        <b>Quick Start</b>
+        <p class="muted">설치 → PostgreSQL → 마이그레이션·시드 → 로컬 홈</p>
+      </div>
+    </article>
+  </div>
+</section>
+<section aria-labelledby="setup">
+  <h2 id="setup">로컬 실행과 상세 문서</h2>
+  <div class="pair">
+    <article class="card"><h3>현재</h3><p>런타임 계약 안에 DB 시작과 시드, 배포, 출제 워커, 관리자 접근 안내가 있습니다.</p></article>
+    <article class="card"><h3>제안</h3><p>두 언어에서 같은 Quick Start로 레거시 비빔밥 샘플을 먼저 엽니다. 일일 출제와 어드민을 설정할 때 필요한 키 이름을 소개하고 기존 운영 문서를 연결합니다.</p></article>
+  </div>
+</section>
+<footer>
+  <p class="muted">비교 기준은 작업 전 Git 트리, 기존 포트폴리오 프로젝트 문서와 Foodle의 Compose·런타임 계약입니다. 오른쪽 화면은 배치 스케치입니다. US-1 · US-2 · FR-1 · FR-2</p>
+  <p>한·영 운영 홈 링크와 언어, 빈 PostgreSQL의 마이그레이션과 비빔밥 시드, 두 언어의 로컬 시작 화면을 확인했습니다.</p>
+  <a href="../../../../README.md">한국어 README</a> · <a href="../../../../README.en.md">English README</a> · <a href="../spec.md">기능 명세</a> · <a href="../../../prd/runtime-contract.md">런타임 계약</a>
+</footer>
+</body>
+</html>
