@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Foodle 도감 실패 카드 변경 전후</title>
+<style>
+*{box-sizing:border-box}
+body{max-width:46rem;margin:0 auto;padding:2rem 1rem;background:#fff8ee;color:#361f17;font:1rem/1.5 system-ui,sans-serif}
+h1,h2,p{margin:0 0 .5rem}
+a{color:#663719}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin:1.25rem 0}
+article{background:#fffdf8;border:1px solid #e0c5ad;border-radius:1rem;padding:1rem}
+.card{width:min(100%,14rem);margin:0 auto;background:#fff9ee;border:1px solid #e7c8ae;border-radius:.8rem;text-align:center;padding:.35rem}
+.card img{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:.6rem;margin-bottom:.25rem}
+.meta{color:#734a36;font-size:.81rem}
+.stars{color:#877364;font-size:1.1rem;letter-spacing:.08em}
+.failed{color:#872f24;font-size:.81rem;font-weight:bold}
+@media(max-width:450px){.pair{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+<h1>나의 요리 도감 · 최종 실패 카드</h1>
+<p>같은 기록 카드에서 별점 아래의 실패 문구를 제거합니다.</p>
+</header>
+<div class="pair">
+<article>
+<h2>현재</h2>
+<div class="card">
+<img src="../../../../public/fixture-target.svg" alt="">
+<p><strong>소고기 비빔밥</strong></p>
+<p class="meta">12월 9일 · 한식</p>
+<p class="stars" role="img" aria-label="별 0개">★★★</p>
+<p class="failed">실패</p>
+</div>
+</article>
+<article>
+<h2>제안</h2>
+<div class="card">
+<img src="../../../../public/fixture-target.svg" alt="">
+<p><strong>소고기 비빔밥</strong></p>
+<p class="meta">12월 9일 · 한식</p>
+<p class="stars" role="img" aria-label="별 0개">★★★</p>
+</div>
+</article>
+</div>
+<footer>
+<p>현재 카드 코드의 표시 조건을 바탕으로 그린 스케치입니다. 한·영 실패 카드의 문구와 별점을 비교하고 성공 카드와 미완료 카드를 확인합니다.</p>
+<a href="../spec.md">기능 명세</a>
+</footer>
+</body>
+</html>

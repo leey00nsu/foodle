@@ -205,7 +205,6 @@
     "error": "요리 도감을 불러오지 못했어요.",
     "reload": "요리 도감 다시 불러오기",
     "myStars": "내 별점 {count, number}개",
-    "failed": "실패",
     "dishCount": "{count, number}개",
     "categories": "요리 분류",
     "filter": "{category} ({count, number})",

@@ -85,7 +85,6 @@ function CookbookContents({ cards, tab }: {
                 </p>
                 <p className="text-[.76rem] text-[#734a36]">{t(category)}</p>
                 {stars !== null && <DishStars stars={stars} />}
-                {stars === 0 && <p className="text-[.76rem] font-bold text-[#872f24]">{t("failed")}</p>}
               </Card>
             </li>
           ))}

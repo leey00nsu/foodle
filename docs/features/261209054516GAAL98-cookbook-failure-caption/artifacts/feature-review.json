@@ -1,0 +1,15 @@
+{
+  "reviewRound": 1,
+  "baseSha": "4db91eb2a2963bd26048226c95da5f3fb99bd75d",
+  "targetSha": "ce676296fba3e70a5ade31dd03e40fb09a19cca6",
+  "targetTree": "894efef57c17feb681ec798f4e1b22d07ddf21de",
+  "decision": "approve",
+  "findings": [],
+  "reviewer": {
+    "agent": "Codex",
+    "id": "01a2595c-8b91-7d22-bf6e-5c5195a4a015",
+    "role": "feature_reviewer",
+    "requestedReasoningEffort": "high"
+  },
+  "review": "**Decision `approve` · Feature review Round 1**\n\n**Findings.** No actionable findings in the committed scope.\n\n- Independent React renders of the base and target covered both cookbook tabs in Korean and English. The target removed `실패` and `Failed` while preserving three unearned stars and the accessible labels `내 별점 0개` and `You earned 0 stars`. Successful cards retained their earned rating, and public cards without a completion had no rating. The caption was the only rendered difference in all four comparisons. [Cookbook renderer](/Volumes/sn850x/programming-2/foodle/.worktrees/feat-261209054516GAAL98-cookbook-failure-caption/src/_pages/cookbook/cookbook.tsx:28)\n- The locale diff removed only `Cookbook.failed` in each language. Calendar, play-result, and ranking failure indicators remain in their existing paths.\n- The PRD, runtime contract, and design system match the rendered behavior. Architecture and onboarding `NONE` are supported by the scope and existing documentation. Performance evidence is inapplicable to this copy change. [PRD](/Volumes/sn850x/programming-2/foodle/.worktrees/feat-261209054516GAAL98-cookbook-failure-caption/docs/prd/foodle-prd.md:26) · [Runtime contract](/Volumes/sn850x/programming-2/foodle/.worktrees/feat-261209054516GAAL98-cookbook-failure-caption/docs/prd/runtime-contract.md:161) · [Design system](/Volumes/sn850x/programming-2/foodle/.worktrees/feat-261209054516GAAL98-cookbook-failure-caption/docs/designs/design-system.md:63)\n\n**Verification.** All 272 unit tests passed. `pnpm build` passed, including TypeScript, from a temporary export of the target. The committed diff passed `git diff --check`. UI verification covered fixture-rendered markup. Browser interaction, live database behavior, and screen-reader output were outside that check. The review used committed `tasks.md` evidence because a local edit appeared during review. No repository or workflow state changes were made.\n\n- Base SHA `4db91eb2a2963bd26048226c95da5f3fb99bd75d`\n- Reviewed SHA `ce676296fba3e70a5ade31dd03e40fb09a19cca6`\n- Reviewed tree `894efef57c17feb681ec798f4e1b22d07ddf21de`"
+}

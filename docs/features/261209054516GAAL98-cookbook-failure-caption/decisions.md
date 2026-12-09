@@ -86,19 +86,10 @@ Status 값은 OPEN | RESOLVED | DELEGATED | DEFERRED입니다. OPEN은 Spec 결�
 
 ---
 
-## D001: cookbook-failure-caption 결정 (2026-12-09)
+## 도감 카드 변경 범위
 
-- **Context**: 문제 상황 또는 배경
-- **Constraints**: 제약 조건 (시간/기술/운영/호환성)
-- **Options**: 고려한 대안들
-- **Decision**: 최종 선택
-- **Rationale**: 선택 이유
-- **Trace**:
-  - **DOING 시작 시점**: 초기 판단/가설
-  - **DONE 전 확정 시점**: 선택 근거 최종화
-  - **머지 후 확인**: 실제 결과/영향
-- **Evidence**:
-  - **Commit**: 커밋 해시 또는 링크
-  - **PR**: PR 링크
-  - **Test/Log**: 테스트 결과/로그/스크린샷 경로
-- **Consequences**: 결과 및 영향 (선택사항)
+공통 도감 카드에는 결과를 알려주는 기존 별점 컴포넌트가 있다. 0개 획득 별점과 접근성 라벨을 사용하며, 별점 아래 별도로 붙은 실패 본문을 제거한다. [카드 변경 전후](artifacts/change-report.html)
+
+### 계획 검토 결과
+
+기존 단위 검사로 카드의 별점 데이터가 유지되는지 확인한다. 실제 문구 누락과 접근성 이름까지 확인하도록 양쪽 언어와 탭의 렌더링 검사를 추가했다. 검토 후 계획 해시가 바뀌었으며 이 조건은 구현 검증에서 확인한다. [독립 계획 검토](artifacts/plan-review.json)

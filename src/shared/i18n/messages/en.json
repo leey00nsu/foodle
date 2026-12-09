@@ -205,7 +205,6 @@
     "error": "Couldn’t load the cookbook.",
     "reload": "Reload cookbook",
     "myStars": "You earned {count, plural, one {# star} other {# stars}}",
-    "failed": "Failed",
     "dishCount": "{count, number}",
     "categories": "Dish categories",
     "filter": "{category} ({count, number})",

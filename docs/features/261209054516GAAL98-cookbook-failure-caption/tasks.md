@@ -23,22 +23,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: foodle
 - **브랜치**: `feat/261209054516GAAL98-cookbook-failure-caption`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: artifacts/feature-review.json
+- **Feature 리뷰 Decision**: 결정: approve · 한·영 도감 두 탭의 변경 전후 렌더링, 단위 테스트, 빌드 확인
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: ce676296fba3e70a5ade31dd03e40fb09a19cca6
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: 894efef57c17feb681ec798f4e1b22d07ddf21de
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -77,6 +77,24 @@
 
 ---
 
+- [DONE][PRD-FR-011] T-261209054516GAAL98-cookbook-failure-caption-01 요리 도감 실패 카드 문구 제거
+  - Date: 2026-12-09
+  - Acceptance:
+    - 한영 도감의 두 탭에서 실패 카드의 실패 문구를 제거하고 기존 0개 획득 별점과 접근성 라벨을 표시한다.
+    - 성공 카드와 미완료 공개 카드의 기존 표시와 도감 목록을 유지한다.
+  - Checklist:
+    - [x] 한영 번역의 참조와 완료 여부별 카드 렌더링을 검증한다.
+    - [x] PRD, 운영 계약, 디자인 시스템의 도감 카드 설명을 일치시킨다.
+  - Docs:
+    - docs:prd/foodle-prd.md
+    - docs:prd/runtime-contract.md
+    - docs:designs/design-system.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Repository Knowledge (완료 비차단)
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -89,9 +107,11 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+
+2026-12-09 KST 사용자 `A`로 요리 도감 실패 카드 문구 제거 구현(`ce67629`)을 승인했다.
 
 ### 테스트 실행 기록
 
@@ -100,6 +120,11 @@
 
 | 명령어                   | 마지막 실행(로컬, YYYY-MM-DD) | 결과               |
 | ------------------------ | ----------------------------- | ------------------ |
-| `{실행한 테스트 명령어}` | `-`                           | `{PASS/FAIL 요약}` |
+| `pnpm test` | 2026-12-09 | PASS · 단위 테스트 272개 |
+| `pnpm build` | 2026-12-09 | PASS · TypeScript 검사 포함 |
+| `pnpm exec vitest run --config .next/cookbook-caption-check/vitest.config.mts` | 2026-12-09 | PASS · 임시 React SSR 테스트 2개. 변경 전에는 실패 문구가 발견되어 모두 실패했다. 변경 후에는 한·영 두 탭의 실패 카드에서 문구 없음과 미획득 별 3개, 현지화된 0개 라벨을 확인했다. 성공 카드의 획득 별과 미완료 카드의 별점 영역 부재도 확인했다. |
+| `git diff --check` | 2026-12-09 | PASS |
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.
+
+<!-- lee-spec-kit:workflow-sync sha256:488dcafb661af275d6a644596e769ebfd1b759325154893b74983fc5e22a1095 -->
