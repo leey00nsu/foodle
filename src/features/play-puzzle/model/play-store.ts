@@ -29,7 +29,7 @@ export function createPlayStore() {
       if (recoveryMode === "lookup-only" && next.request) next.request.lookupOnly = true;
       const previous = current.source;
       if (previous?.date === source.date && previous.puzzleId === source.puzzleId
-        && previous.session === source.session && !today.progress.completed) {
+        && previous.session === source.session && previous.mode === source.mode && !today.progress.completed) {
         const feedbackId = confirmedId ?? current.attemptResultId;
         if (feedbackId === today.progress.attempts.at(-1)?.submissionId) next.attemptResultId = feedbackId;
       }

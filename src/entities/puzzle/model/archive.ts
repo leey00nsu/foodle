@@ -1,9 +1,12 @@
 import { blueprintCuisineCategories } from "@/shared/lib/blueprint-cuisine";
 
+import type { PlayMode } from "./contracts";
 import type { DailyLeaderboard } from "./leaderboard";
 
 export const cookbookDishCategories = [...blueprintCuisineCategories, "unclassified"] as const;
 export type CookbookDishCategory = typeof cookbookDishCategories[number];
+
+export type EligiblePublication = { puzzleId: string; date: string };
 
 type ArchivedDish = {
   date: string;
@@ -24,18 +27,29 @@ export type CookbookSnapshot = {
   dishes: CookbookDish[];
 };
 
-type ArchiveLeaderboard = Pick<DailyLeaderboard, "registeredCount" | "entries" | "myEntry">;
+type ArchiveSummary = {
+  stats: DailyLeaderboard["stats"];
+  leaderboard: Pick<DailyLeaderboard, "registeredCount" | "entries" | "myEntry">;
+};
 
 type RevealedArchiveDetail = ArchivedDish & {
   locked?: never;
+  playMode: PlayMode;
   ingredientLabels: string[];
   ingredientLabelsEn?: (string | null)[];
   ingredientIconUrls?: string[];
-  leaderboard: ArchiveLeaderboard;
 };
 
-export type ArchiveDetail = RevealedArchiveDetail | {
+export type ArchiveDetail = ArchiveSummary & (RevealedArchiveDetail | {
   date: string;
   locked: true;
-  leaderboard: ArchiveLeaderboard;
-};
+  imageUrl: string;
+  ready?: never;
+  remainingAttempts?: never;
+} | {
+  date: string;
+  locked: true;
+  imageUrl: string;
+  ready: boolean;
+  remainingAttempts: number;
+});

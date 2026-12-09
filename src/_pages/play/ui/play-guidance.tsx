@@ -39,8 +39,9 @@ function GuidanceClose() {
   );
 }
 
-export function HelpDialog({ puzzle, open, onOpenChange, onStart, returnFocus, children }: {
+export function HelpDialog({ puzzle, archive = false, open, onOpenChange, onStart, returnFocus, children }: {
   puzzle: DailyPuzzle;
+  archive?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onStart: () => void;
@@ -49,10 +50,11 @@ export function HelpDialog({ puzzle, open, onOpenChange, onStart, returnFocus, c
 }) {
   const t = useTranslations("Guide");
   const format = useFormatter();
+  const archiveCopy = useTranslations("Archive");
   const startButton = useRef<HTMLButtonElement>(null);
   const pixelMode = puzzle.ingredients?.some((ingredient) => "iconUrl" in ingredient);
   const steps = [
-    { title: t("observe"), image: "observe", description: t("observeDescription") },
+    { title: t("observe"), image: "observe", description: archive ? archiveCopy("observe") : t("observeDescription") },
     {
       title: t("choose"), image: "choose",
       description: pixelMode
@@ -83,7 +85,8 @@ export function HelpDialog({ puzzle, open, onOpenChange, onStart, returnFocus, c
           <div>
             <DialogTitle variant="foodle" className="text-[clamp(1.13rem,4.25vw,1.85rem)]/[1.2]">{t("welcome")}</DialogTitle>
             <DialogDescription className="wrap-anywhere">
-              {t.rich("welcomeDescription", { strong: (chunks) => <strong>{chunks}</strong>, br: () => <br /> })}
+              {archive ? archiveCopy("guide")
+                : t.rich("welcomeDescription", { strong: (chunks) => <strong>{chunks}</strong>, br: () => <br /> })}
             </DialogDescription>
           </div>
         </div>

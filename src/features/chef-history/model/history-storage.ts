@@ -21,13 +21,19 @@ function readJson(value: string | null): unknown {
 export function saveCompletedRecord(record: CompletedRecord) {
   if (record.date > toKstDate(new Date())) return;
   const key = recordPrefix + record.puzzleId;
+  const keepStored = (stored?: CompletedRecord) => {
+    if (!stored || stored.puzzleId !== record.puzzleId || stored.date !== record.date) return false;
+    // The anonymous cookie may expire independently from this browser's confirmed daily history.
+    if (record.playMode === "archive") return true;
+    return stored.playMode !== "archive";
+  };
   try {
     const stored = parseCompletedRecord(readJson(window.localStorage.getItem(key)));
-    if (stored?.puzzleId === record.puzzleId && stored.date === record.date) return;
+    if (keepStored(unsaved.get(record.puzzleId) ?? stored)) return;
     window.localStorage.setItem(key, JSON.stringify(record));
     unsaved.delete(record.puzzleId);
   } catch {
-    if (unsaved.has(record.puzzleId)) return;
+    if (keepStored(unsaved.get(record.puzzleId))) return;
     unsaved.set(record.puzzleId, record);
   }
   window.dispatchEvent(new Event(historyChanged));
@@ -43,7 +49,9 @@ export function readChefHistory(today: string) {
       const key = storage.key(index);
       if (!key?.startsWith(recordPrefix)) continue;
       const record = parseCompletedRecord(readJson(storage.getItem(key)));
-      if (record && key === recordPrefix + record.puzzleId) records.set(record.puzzleId, record);
+      if (record && key === recordPrefix + record.puzzleId && !records.has(record.puzzleId)) {
+        records.set(record.puzzleId, record);
+      }
     }
   } catch {
     // Storage may be unavailable even for reads.

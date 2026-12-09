@@ -235,9 +235,16 @@ export function deleteCombinationImages(database: FoodleDatabase, date: string) 
 }
 
 export async function combinationCacheMatches(
-  database: FoodleDatabase, puzzleId: string, assets: Map<string, ReadyImage>,
+  database: FoodleDatabase, puzzleId: string, assets: Map<string, ReadyImage>, { lock = true } = {},
 ) {
-  const cached = await database.select().from(imageCache).where(eq(imageCache.puzzleId, puzzleId)).for("share");
+  const query = database.select({
+    comboKey: imageCache.comboKey,
+    status: imageCache.status,
+    generationId: imageCache.generationId,
+    providerRequestId: imageCache.providerRequestId,
+    imageUrl: imageCache.imageUrl,
+  }).from(imageCache).where(eq(imageCache.puzzleId, puzzleId));
+  const cached = await (lock ? query.for("share") : query);
   return cached.length === assets.size && cached.every((row) => {
     const source = assets.get(row.comboKey);
     return source && row.status === "ready" && row.generationId === source.generationId &&

@@ -34,7 +34,7 @@ export async function getLeaderboard(
     with puzzle as (
       select id from ${dailyPuzzles} where puzzle_date = ${date} and status = 'published' for share
     ), completed_sessions as (
-      select s.id, s.token_hash, s.success, s.attempt_count, s.stars, s.updated_at
+      select s.id, s.token_hash, s.success, s.attempt_count, s.stars, s.updated_at, s.play_mode
       from ${gameSessions} s join puzzle p on p.id = s.puzzle_id
       where s.completed
     ), stats as (
@@ -49,6 +49,7 @@ export async function getLeaderboard(
         coalesce(a.submitted_at, a.created_at, s.updated_at) as accepted_at
       from completed_sessions s join ${leaderboardEntries} e on e.session_id = s.id
       left join ${cookAttempts} a on a.session_id = s.id and a.attempt_number = s.attempt_count
+      where s.play_mode = 'daily'
     ), ranked as (
       select rank() over (order by attempt_count, accepted_at)::int as rank,
         row_number() over (order by attempt_count, accepted_at, id)::int as position,
@@ -108,6 +109,7 @@ export async function registerForLeaderboard(
         eq(gameSessions.puzzleId, puzzle.id),
         eq(gameSessions.tokenHash, tokenHash),
         eq(gameSessions.completed, true),
+        eq(gameSessions.playMode, "daily"),
         eq(gameSessions.success, true),
         sql`${gameSessions.attemptCount} between 1 and ${MAX_ATTEMPTS} and ${gameSessions.stars} is not null`,
       ))

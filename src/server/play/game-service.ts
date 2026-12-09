@@ -1,10 +1,12 @@
-import { and, asc, eq, not } from "drizzle-orm";
+import { and, asc, eq, not, type SQL } from "drizzle-orm";
 
 import { FIXTURE_TARGET_IMAGE_PATH } from "@/server/play/fixture-image";
 import type {
+  ArchivePlayResponse,
   CookResult,
   CookSelection,
   PendingCook,
+  PlayMode,
   PuzzlePublicData,
   TodayPuzzleResponse,
 } from "@/entities/puzzle/model/contracts";
@@ -25,6 +27,8 @@ import {
   getLeesfieldAssetHost, isLeesfieldAssetUrl, PRECOMPUTED_IMAGE_MODE,
 } from "@/server/generation/image-profile";
 import { resolveIngredientSelections } from "@/server/ingredient-pool";
+import { archiveImagesReady } from "@/server/puzzle-archive/archive-images";
+import { archivePublication } from "@/server/puzzle-archive/publication";
 import { completedPuzzleRecipe, ingredientLabels, publicPuzzleOptions, publicPuzzleRecipe } from "@/server/public-puzzle-slots";
 import { puzzleDisplayNames } from "@/server/puzzle-display-names";
 import { hashSessionToken } from "@/server/session";
@@ -84,6 +88,7 @@ async function enforceIngredientHistory(
   tx: FoodleDatabase,
   sessionId: string,
   selections: CookSelection[],
+  playMode: PlayMode,
 ) {
   const attempts = await tx.query.cookAttempts.findMany({
     columns: { result: true },
@@ -92,9 +97,9 @@ async function enforceIngredientHistory(
   const selected = new Set(selections.map(({ optionId }) => optionId));
   if (attempts.some(({ result }) => result.slots.some(({ optionId, correct }) => selected.has(optionId) !== correct))) {
     throw new GameError(
-      "INVALID_REQUEST",
+      playMode === "archive" ? "STALE_SELECTIONS" : "INVALID_REQUEST",
       "이전에 맞힌 재료는 유지하고 틀린 재료는 제외해 주세요.",
-      { reloadToday: true },
+      { reloadToday: playMode === "daily" },
     );
   }
 }
@@ -157,7 +162,7 @@ function checkReplaySelections(stored: CookSelection[], supplied?: CookSelection
 async function findSubmission(
   tx: FoodleDatabase,
   submission: Submission,
-  selections?: CookSelection[],
+  { selections, dailyOnly }: { selections?: CookSelection[]; dailyOnly: boolean },
 ): Promise<CookResult | GameError | undefined> {
   const { puzzle, session, submissionId } = submission;
   const attempt = await tx.query.cookAttempts.findFirst({
@@ -167,10 +172,12 @@ async function findSubmission(
     ),
   });
   if (attempt) {
+    const stored = { ...attempt.result, playMode: attempt.result.playMode ?? "daily" };
+    if (dailyOnly && stored.playMode !== "daily") return undefined;
     checkReplaySelections(attempt.selections, selections);
-    return attempt.result.completed && puzzle.publicData.ingredientIcons && !attempt.result.recipe?.distractors
-      ? { ...attempt.result, recipe: completedPuzzleRecipe(puzzle.publicData, puzzle.answerRecipe) }
-      : attempt.result;
+    return stored.completed && puzzle.publicData.ingredientIcons && !stored.recipe?.distractors
+      ? { ...stored, recipe: completedPuzzleRecipe(puzzle.publicData, puzzle.answerRecipe) }
+      : stored;
   }
 
   const row = await findPending(tx, session.id, submissionId);
@@ -179,13 +186,13 @@ async function findSubmission(
   const { pending, cache } = row;
   checkReplaySelections(pending.selections, selections);
   const imageUrl = pendingImage(puzzle, row);
-  if (!imageUrl || session.completed || session.attemptCount >= MAX_ATTEMPTS) {
+  if (!imageUrl || session.playMode !== "daily" || session.completed || session.attemptCount >= MAX_ATTEMPTS) {
     await failPending(tx, pending.id);
     return imageUnavailable();
   }
 
   const slots = scoreSelections(pending.selections, publicPuzzleRecipe(puzzle.publicData, puzzle.answerRecipe));
-  const result = await recordAttempt(tx, submission, pending.selections, slots, imageUrl, pending.submittedAt);
+  const result = await recordAttempt(tx, submission, pending.selections, slots, imageUrl, pending.submittedAt, "daily");
   await countImageUse(tx, cache.id);
   await tx.delete(pendingCooks).where(eq(pendingCooks.id, pending.id));
   return result;
@@ -198,6 +205,7 @@ async function recordAttempt(
   slots: CookResult["slots"],
   imageUrl: string,
   submittedAt: Date | null,
+  playMode: PlayMode,
 ): Promise<CookResult> {
   const attemptNumber = session.attemptCount + 1;
   const success = slots.every((slot) => slot.correct);
@@ -206,6 +214,7 @@ async function recordAttempt(
   const catalogMenu = success ? findCookbookMenu(puzzle.internalMenuName, puzzle) : undefined;
   const labels = puzzle.publicData.ingredientIcons ? ingredientLabels(puzzle.publicData) : undefined;
   const result: CookResult = {
+    playMode,
     puzzleId: puzzle.id,
     submissionId,
     attemptNumber,
@@ -228,7 +237,7 @@ async function recordAttempt(
     submittedAt,
   });
   await tx.update(gameSessions)
-    .set({ attemptCount: attemptNumber, completed, success, stars, updatedAt: new Date() })
+    .set({ playMode, attemptCount: attemptNumber, completed, success, stars, updatedAt: new Date() })
     .where(eq(gameSessions.id, session.id));
 
   return result;
@@ -238,12 +247,12 @@ function sessionFilter(puzzleId: string, tokenHash: string) {
   return and(eq(gameSessions.puzzleId, puzzleId), eq(gameSessions.tokenHash, tokenHash));
 }
 
-export async function getTodayPuzzle(
+async function getPuzzleProgress(
   database: FoodleDatabase,
   sessionToken: string,
-  now = new Date(),
-  includeDisplayNames = false,
-): Promise<TodayPuzzleResponse> {
+  puzzleFilter: SQL | undefined,
+  includeDisplayNames: boolean,
+): Promise<Extract<ArchivePlayResponse, { status: "available" }> | undefined> {
   const rows = await database
     .select({
       puzzle: {
@@ -260,6 +269,7 @@ export async function getTodayPuzzle(
         ingredientCatalogVersion: dailyPuzzles.ingredientCatalogVersion,
       },
       session: {
+        playMode: gameSessions.playMode,
         attemptCount: gameSessions.attemptCount,
         completed: gameSessions.completed,
         success: gameSessions.success,
@@ -281,20 +291,19 @@ export async function getTodayPuzzle(
       eq(pendingCooks.sessionId, gameSessions.id),
       not(pendingCooks.failed),
     ))
-    .where(and(
-      eq(dailyPuzzles.puzzleDate, toKstDate(now)),
-      eq(dailyPuzzles.status, "published"),
-    ))
+    .where(puzzleFilter)
     .orderBy(asc(cookAttempts.attemptNumber))
     .for("share", { of: dailyPuzzles });
 
-  if (rows.length === 0) {
-    return { status: "unavailable" as const };
-  }
+  if (rows.length === 0) return undefined;
 
   const { puzzle, session, pending } = rows[0];
   const display = includeDisplayNames ? puzzleDisplayNames(puzzle) : undefined;
-  const attempts = rows.flatMap(({ attempt }) => attempt ? [display?.attempt(attempt.result) ?? attempt.result] : []);
+  const attempts = rows.flatMap(({ attempt }) => {
+    if (!attempt) return [];
+    const result = { ...attempt.result, playMode: attempt.result.playMode ?? "daily" };
+    return [display?.attempt(result) ?? result];
+  });
   const options = publicPuzzleOptions(puzzle.publicData);
   const recipe = session?.completed ? completedPuzzleRecipe(puzzle.publicData, puzzle.answerRecipe) : undefined;
   const attemptsUsed = session?.attemptCount ?? 0;
@@ -310,6 +319,7 @@ export async function getTodayPuzzle(
       ...(display?.options(options) ?? options),
     },
     progress: {
+      playMode: session?.playMode ?? "daily",
       attemptsUsed,
       remainingAttempts: MAX_ATTEMPTS - attemptsUsed,
       completed: session?.completed ?? false,
@@ -323,23 +333,57 @@ export async function getTodayPuzzle(
   };
 }
 
+export async function getTodayPuzzle(
+  database: FoodleDatabase,
+  sessionToken: string,
+  now = new Date(),
+  includeDisplayNames = false,
+): Promise<TodayPuzzleResponse> {
+  return await getPuzzleProgress(database, sessionToken, and(
+    eq(dailyPuzzles.puzzleDate, toKstDate(now)),
+    eq(dailyPuzzles.status, "published"),
+  ), includeDisplayNames) ?? { status: "unavailable" };
+}
+
+export async function getArchivePuzzle(
+  database: FoodleDatabase,
+  sessionToken: string,
+  date: string,
+  now = new Date(),
+  includeDisplayNames = false,
+): Promise<ArchivePlayResponse> {
+  return database.transaction(async (tx) => {
+    const data = await getPuzzleProgress(tx, sessionToken, archivePublication(date, now), includeDisplayNames);
+    if (!data) return { status: "unavailable" };
+    if (data.progress.completed) return data;
+
+    const puzzle = await tx.query.dailyPuzzles.findFirst({ where: eq(dailyPuzzles.id, data.puzzle.id) });
+    return puzzle && await archiveImagesReady(tx, puzzle) ? data : { status: "not-ready" };
+  });
+}
+
 export async function submitCook(
   database: FoodleDatabase,
   sessionToken: string,
   input: CookInput,
   now = new Date(),
   includeDisplayNames = false,
+  archiveDate?: string,
 ): Promise<CookResult> {
   const tokenHash = hashSessionToken(sessionToken);
+  const playMode = archiveDate === undefined ? "daily" : "archive";
 
   const result = await database.transaction(async (tx) => {
-    const [puzzle] = await tx.select().from(dailyPuzzles).where(eq(dailyPuzzles.id, input.puzzleId)).for("share");
+    const [puzzle] = await tx.select().from(dailyPuzzles).where(and(
+      eq(dailyPuzzles.id, input.puzzleId),
+      archiveDate === undefined ? undefined : archivePublication(archiveDate, now),
+    )).for("share");
     if (!puzzle || puzzle.status !== "published") {
       throw new GameError("PUZZLE_NOT_FOUND", "문제를 찾을 수 없습니다.");
     }
 
     const isToday = puzzle.puzzleDate === toKstDate(now);
-    if (isToday) {
+    if (isToday || playMode === "archive") {
       await tx.insert(gameSessions)
         .values({ puzzleId: puzzle.id, tokenHash })
         .onConflictDoNothing({ target: [gameSessions.puzzleId, gameSessions.tokenHash] });
@@ -348,7 +392,10 @@ export async function submitCook(
     const [session] = await tx.select().from(gameSessions)
       .where(sessionFilter(puzzle.id, tokenHash)).for("update");
     if (session) {
-      const existing = await findSubmission(tx, { puzzle, session, submissionId: input.submissionId }, input.selections);
+      const existing = await findSubmission(tx, { puzzle, session, submissionId: input.submissionId }, {
+        selections: input.selections,
+        dailyOnly: playMode === "daily",
+      });
       if (existing) {
         return includeDisplayNames && !(existing instanceof GameError)
           ? puzzleDisplayNames(puzzle).attempt(existing)
@@ -356,7 +403,7 @@ export async function submitCook(
       }
     }
 
-    if (!isToday) {
+    if (playMode === "daily" && (!isToday || session?.playMode === "archive")) {
       throw new GameError(
         "PUZZLE_EXPIRED",
         "오늘의 문제가 바뀌었습니다. 새 문제를 불러와 주세요.",
@@ -375,8 +422,12 @@ export async function submitCook(
       throw new GameError("COOK_PENDING", "진행 중인 제출을 먼저 확인해 주세요.");
     }
 
+    if (playMode === "archive" && !(await archiveImagesReady(tx, puzzle))) {
+      throw imageUnavailable();
+    }
+
     if (puzzle.publicData.ingredientPool && session.attemptCount > 0) {
-      await enforceIngredientHistory(tx, session.id, orderedSelections);
+      await enforceIngredientHistory(tx, session.id, orderedSelections, playMode);
     }
 
     const submission = { puzzle, session, submissionId: input.submissionId };
@@ -412,7 +463,7 @@ export async function submitCook(
     }
 
     if (active) await failPending(tx, active.pending.id);
-    const attempt = await recordAttempt(tx, submission, orderedSelections, slots, imageUrl, now);
+    const attempt = await recordAttempt(tx, submission, orderedSelections, slots, imageUrl, now, playMode);
     if (cacheId) await countImageUse(tx, cacheId);
     return includeDisplayNames ? puzzleDisplayNames(puzzle).attempt(attempt) : attempt;
   });
@@ -427,15 +478,16 @@ export async function getCookStatus(
   puzzleId: string,
   submissionId: string,
   includeDisplayNames = false,
+  archive?: { date: string; now: Date },
 ): Promise<CookResult> {
   const tokenHash = hashSessionToken(sessionToken);
   const result = await database.transaction(async (tx) => {
-    const [session] = await tx.select().from(gameSessions)
-      .where(sessionFilter(puzzleId, tokenHash)).for("update");
-    const puzzle = session && await tx.query.dailyPuzzles.findFirst({
-      where: eq(dailyPuzzles.id, puzzleId),
-    });
-    const cook = puzzle && await findSubmission(tx, { puzzle, session, submissionId });
+    const [puzzle] = await tx.select().from(dailyPuzzles).where(and(
+      eq(dailyPuzzles.id, puzzleId), archive && archivePublication(archive.date, archive.now),
+    )).for("share");
+    const [session] = puzzle ? await tx.select().from(gameSessions)
+      .where(sessionFilter(puzzleId, tokenHash)).for("update") : [];
+    const cook = puzzle && session && await findSubmission(tx, { puzzle, session, submissionId }, { dailyOnly: !archive });
     if (!cook) {
       throw new GameError("SUBMISSION_NOT_FOUND", "제출을 찾을 수 없습니다.");
     }

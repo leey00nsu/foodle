@@ -45,6 +45,8 @@ export const journalBodyClassName = "grid gap-[.9rem] p-[clamp(.75rem,2.6vw,1.3r
 export const journalCardClassName = "gap-0 rounded-[1.15rem] border-[#eed8c2] bg-(--foodle-cream) p-[clamp(.58rem,1.8vw,1rem)] text-(--lm-color-foreground-default) [box-shadow:inset_0_1px_white,0_.18rem_.28rem_#8e49241b]";
 
 export const archiveRetryClassName = "mt-[.35rem] grid justify-items-center gap-[.45rem] text-center [&>p]:text-[.85rem] [&>p]:text-[#734a36]";
+export const leaderboardPanelClassName = "min-w-0 rounded-[1.1rem] border p-[clamp(.72rem,2.2vw,1.1rem)] [box-shadow:inset_0_0_0_2px_#fff8ea,0_.21rem_.45rem_#8d49161a]";
+export const leaderboardHeadingClassName = "m-0 flex items-center gap-[.35em] font-brand text-[clamp(1rem,3.25vw,1.36rem)]/[1.25] font-[750] text-[#572c22] [&>svg]:size-[1.25em] [&>svg]:flex-none";
 export const leaderboardMessageClassName = "m-0 mt-[.44rem] text-[.89rem] text-[#6c4335]";
 
 export const foodleResultPanelClassName = "rounded-2xl border border-[#ecd2ba] bg-[#fffaf2] p-[clamp(.65rem,2vw,.95rem)] [box-shadow:inset_0_0_0_2px_#fffdf8,0_.21rem_.45rem_#8d49161a]";

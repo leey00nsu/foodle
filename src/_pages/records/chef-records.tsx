@@ -7,6 +7,7 @@ import {
 } from "reicon-react";
 import { useEffect, useRef, useState } from "react";
 
+import type { EligiblePublication } from "@/entities/puzzle/model/archive";
 import { LEADERBOARD_NICKNAME_LIMIT } from "@/entities/puzzle/model/leaderboard";
 import { readLeaderboardNickname } from "@/entities/puzzle/lib/leaderboard-nickname-storage";
 import { useArchiveRefresh } from "@/features/browse-puzzle-archive/use-archive-refresh";
@@ -74,6 +75,7 @@ function SuccessCalendar({ dates, today, publishedDates, retry, refreshing, init
   const [selection, setSelection] = useState<{ date: string; visit: number }>();
   const [archiveOpen, setArchiveOpen] = useState(false);
   const archiveTrigger = useRef<HTMLButtonElement>(null);
+  const archive = useTranslations("Archive");
   const published = new Set(publishedDates);
   const currentMonth = calendarMonth(today);
   const month = view ?? currentMonth;
@@ -120,7 +122,10 @@ function SuccessCalendar({ dates, today, publishedDates, retry, refreshing, init
                   const result = dates.get(date);
                   const outcome = result?.outcome;
                   const stars = result?.outcome === "success" ? result.stars : null;
-                  const statusLabel = outcome && (stars !== null ? t("successStars", { count: stars }) : t(outcome));
+                  const isArchive = result?.playMode === "archive";
+                  const outcomeLabel = outcome && (stars !== null ? t("successStars", { count: stars }) : t(outcome));
+                  const statusLabel = isArchive && outcomeLabel
+                    ? archive("recordOutcome", { outcome: outcomeLabel }) : outcomeLabel;
                   const fullDate = format.dateTime(new Date(date + "T00:00:00Z"), dateFormat);
                   const markers = (
                     <span className={calendarMarkersClassName} aria-hidden="true">
@@ -183,6 +188,7 @@ function SuccessCalendar({ dates, today, publishedDates, retry, refreshing, init
         <ArchiveDialog
           key={selection.visit}
           date={selection.date}
+          today={today}
           label={format.dateTime(new Date(selection.date + "T00:00:00Z"), dateFormat)}
           open={archiveOpen}
           onOpenChange={setArchiveOpen}
@@ -193,10 +199,10 @@ function SuccessCalendar({ dates, today, publishedDates, retry, refreshing, init
   );
 }
 
-function RecordsContent({ history, nickname, publishedDates, snapshotDate, retry, refreshing }: {
+function RecordsContent({ history, nickname, publications, snapshotDate, retry, refreshing }: {
   history: ReturnType<typeof useChefHistory>;
   nickname: string | null;
-  publishedDates: string[] | null;
+  publications: EligiblePublication[] | null;
   snapshotDate: string;
   retry: () => void;
   refreshing: boolean;
@@ -204,7 +210,7 @@ function RecordsContent({ history, nickname, publishedDates, snapshotDate, retry
   const nav = useTranslations("Navigation");
   const t = useTranslations("Records");
   const format = useFormatter();
-  const stats = history && recordStats(history.records, history.legacyClears, history.today);
+  const stats = history && publications && recordStats(history.records, history.legacyClears, history.today, publications);
   const distribution = stats?.distribution ?? [undefined, undefined, undefined];
   const wins = stats?.wins;
   const metrics = [
@@ -248,7 +254,7 @@ function RecordsContent({ history, nickname, publishedDates, snapshotDate, retry
         <SuccessCalendar
           dates={stats?.dates ?? emptyCalendarDates}
           today={history?.today ?? snapshotDate}
-          publishedDates={publishedDates}
+          publishedDates={publications?.map(({ date }) => date) ?? null}
           retry={retry}
           refreshing={refreshing}
           initializing={!history}
@@ -288,8 +294,8 @@ function RecordsContent({ history, nickname, publishedDates, snapshotDate, retry
   );
 }
 
-export function ChefRecords({ publishedDates, snapshotDate }: {
-  publishedDates: string[] | null;
+export function ChefRecords({ publications, snapshotDate }: {
+  publications: EligiblePublication[] | null;
   snapshotDate: string;
 }) {
   const nav = useTranslations("Navigation");
@@ -311,7 +317,7 @@ export function ChefRecords({ publishedDates, snapshotDate }: {
           </h1>
         </HistoryHeader>
         <main className={journalBodyClassName} aria-labelledby="records-title">
-          <RecordsContent history={history} nickname={nickname} publishedDates={publishedDates} snapshotDate={snapshotDate} retry={refresh} refreshing={loading} />
+          <RecordsContent history={history} nickname={nickname} publications={publications} snapshotDate={snapshotDate} retry={refresh} refreshing={loading} />
         </main>
       </div>
     </div>

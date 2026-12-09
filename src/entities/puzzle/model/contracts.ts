@@ -50,7 +50,11 @@ export type SlotResult = CookSelection & {
   labelEn?: string;
 };
 
+export type PlayMode = "daily" | "archive";
+
 export type CookResult = {
+  // Older persisted results and older servers can omit this field.
+  playMode?: PlayMode;
   puzzleId: string;
   submissionId: string;
   attemptNumber: number;
@@ -79,6 +83,7 @@ export type DailyPuzzle = {
 };
 
 export type PuzzleProgress = {
+  playMode?: PlayMode;
   attemptsUsed: number;
   remainingAttempts: number;
   completed: boolean;
@@ -97,3 +102,8 @@ export type TodayPuzzle = {
 };
 
 export type TodayPuzzleResponse = TodayPuzzle | { status: "unavailable" };
+
+export type ArchivePlayResponse =
+  | (TodayPuzzle & { progress: PuzzleProgress & { playMode: PlayMode } })
+  | { status: "not-ready" }
+  | { status: "unavailable" };

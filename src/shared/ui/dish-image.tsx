@@ -9,7 +9,7 @@ import { cn } from "../lib/utils";
 import { Skeleton } from "./skeleton";
 
 type DishPhotoProps = { src?: string | null; alt: string; priority?: boolean };
-type DishImageProps = (DishPhotoProps | { placeholder: "loading" | "locked" }) & {
+type DishImageProps = (DishPhotoProps | { placeholder: "loading" }) & {
   className?: string;
   emptyClassName?: string;
 };
@@ -79,14 +79,7 @@ export function DishImage({ className, emptyClassName, copy = koreanCopy, ...pro
   return (
     <span className={cn("foodle-dish-frame relative block aspect-square w-full min-w-0 overflow-hidden rounded-[.56rem] bg-[#f0d9c3]", className)}>
       {"placeholder" in props ? (
-        props.placeholder === "loading" ? (
-          <Skeleton as="span" className={dishLoadingClassName} aria-hidden="true" />
-        ) : (
-          <span
-            className="foodle-dish-cover absolute inset-0 grid place-items-center bg-[#f0d9c3] font-brand text-[clamp(3.5rem,13vw,6rem)]/none font-extrabold text-[#633425]"
-            aria-hidden="true"
-          >?</span>
-        )
+        <Skeleton as="span" className={dishLoadingClassName} aria-hidden="true" />
       ) : (
         <DishPhoto key={props.src ?? undefined} emptyClassName={emptyClassName} copy={copy} {...props} />
       )}

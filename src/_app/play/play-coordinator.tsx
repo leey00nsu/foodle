@@ -9,8 +9,8 @@ import { archiveDetailKey, invalidateArchiveDetail } from "@/entities/puzzle/api
 import { dailyLeaderboardKey } from "@/entities/puzzle/api/daily-leaderboard";
 import { completedPuzzleRecord } from "@/features/chef-history/model/history";
 import { saveCompletedRecord } from "@/features/chef-history/model/history-storage";
-import { cookMutationKey, submitCook, todayQuery, type TodayKey } from "@/features/play-puzzle/api/play-requests";
-import { PlayActionsContext, PlayStoreContext, TodayContext } from "@/features/play-puzzle/model/play-context";
+import { cookMutationKey, playQuery, submitCook, type ArchiveKey, type TodayKey } from "@/features/play-puzzle/api/play-requests";
+import { PlayActionsContext, PlayQueryContext, PlayStoreContext } from "@/features/play-puzzle/model/play-context";
 import { createPlayDraftStorage } from "@/features/play-puzzle/model/play-drafts";
 import { createPlayRuntime } from "@/features/play-puzzle/model/play-runtime";
 import { createPlayStore } from "@/features/play-puzzle/model/play-store";
@@ -18,8 +18,9 @@ import { WelcomeProvider } from "@/features/play-puzzle/model/welcome";
 import { useLocaleNavigation } from "@/shared/i18n/locale-navigation";
 import { getPathname } from "@/shared/i18n/navigation";
 import { readPublicRoute } from "@/shared/i18n/routing";
-import { FOODLE_HOME_PATH, FOODLE_PLAY_PATH, FOODLE_RESULT_PATH, FOODLE_RECORDS_PATH } from "@/shared/lib/foodle-routes";
+import { FOODLE_ARCHIVE_PLAY_PATH, FOODLE_ARCHIVE_RESULT_PATH, FOODLE_HOME_PATH, FOODLE_PLAY_PATH, FOODLE_RESULT_PATH, FOODLE_RECORDS_PATH } from "@/shared/lib/foodle-routes";
 import { msUntilNextKstDay, toKstDate } from "@/shared/lib/kst-date";
+import { usePrivateViewRevision } from "@/shared/lib/use-private-view-revision";
 
 function useTodayKey(enabled: boolean, visibleRoute: boolean) {
   const client = useQueryClient();
@@ -98,38 +99,59 @@ export function PlayCoordinator({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { switchingLocale } = useLocaleNavigation();
-  const page = readPublicRoute(pathname)?.path;
+  const route = useMemo(() => readPublicRoute(pathname), [pathname]);
+  const page = route?.path;
+  const archiveDate = route?.archiveDate;
   const client = useQueryClient();
   const observesToday = page === FOODLE_HOME_PATH || page === FOODLE_PLAY_PATH || page === FOODLE_RESULT_PATH;
   const showsRecords = page === FOODLE_RECORDS_PATH;
-  const [completedDate, setCompletedDate] = useState<string>();
+  const [completion, setCompletion] = useState<{ date: string; archive: boolean }>();
   const requestedResult = useRef<string>(undefined);
   const [observingToday, setObservingToday] = useState(observesToday);
   if (observesToday && !observingToday) setObservingToday(true);
   const { key, currentKey, returning, reloadToday } = useTodayKey(observingToday || showsRecords, observesToday);
-  const query = useQuery({ ...todayQuery(key), enabled: observingToday });
+  const query = useQuery({ ...playQuery(key), enabled: observingToday && !archiveDate });
+  const { visible, revision } = usePrivateViewRevision();
+  const [archiveReloads, setArchiveReloads] = useState(0);
+  const reloadArchive = useCallback(() => setArchiveReloads((current) => current + 1), []);
+  const instance = key[2];
+  const archiveKey = useMemo<ArchiveKey>(() => ["play", "archive", instance, archiveDate ?? "", revision + ":" + archiveReloads],
+    [archiveDate, archiveReloads, instance, revision]);
+  const archiveQuery = useQuery({ ...playQuery(archiveKey), enabled: Boolean(archiveDate && visible) });
+  const currentArchiveKey = useRef<ArchiveKey>(undefined);
+  useLayoutEffect(() => {
+    currentArchiveKey.current = archiveDate && visible ? archiveKey : undefined;
+  }, [archiveDate, archiveKey, visible]);
   const { mutateAsync: post } = useMutation({
     mutationFn: submitCook, mutationKey: cookMutationKey(key[2]), networkMode: "always", retry: false,
   });
   const [store] = useState(createPlayStore);
   const [runtime] = useState(() => createPlayRuntime({
-    client, store, drafts: createPlayDraftStorage(), reloadToday,
+    client, store, drafts: createPlayDraftStorage(), reloadToday, reloadArchive,
     currentToday() {
       const key = currentKey.current;
-      const snapshot = client.getQueryData(todayQuery(key).queryKey);
+      const snapshot = client.getQueryData(playQuery(key).queryKey);
       if (snapshot?.status === "available" && snapshot.source.date === toKstDate(new Date())) {
         return { key, snapshot };
       }
     },
-    onCompletion(puzzle, progress, origin) {
+    currentArchive() {
+      const key = currentArchiveKey.current;
+      if (!key) return;
+      const snapshot = client.getQueryData(playQuery(key).queryKey);
+      if (snapshot?.status === "available") return { key, snapshot };
+    },
+    onCompletion(puzzle, progress, origin, source) {
       const record = completedPuzzleRecord(puzzle, progress);
       if (record) saveCompletedRecord(record);
       if (origin !== "restored") {
-        const leaderboard = { queryKey: dailyLeaderboardKey(puzzle.date, puzzle.id) };
-        void client.cancelQueries(leaderboard).then(() => client.invalidateQueries(leaderboard));
+        if (progress.playMode !== "archive") {
+          const leaderboard = { queryKey: dailyLeaderboardKey(puzzle.date, puzzle.id) };
+          void client.cancelQueries(leaderboard).then(() => client.invalidateQueries(leaderboard));
+        }
         void invalidateArchiveDetail(client, puzzle.date);
       }
-      if (origin === "current") setCompletedDate(puzzle.date);
+      if (origin === "current") setCompletion({ date: puzzle.date, archive: source.mode === "archive" });
     },
     onSessionChange(source) {
       void client.resetQueries({ queryKey: dailyLeaderboardKey(source.date, source.puzzleId) });
@@ -139,19 +161,28 @@ export function PlayCoordinator({ children }: { children: ReactNode }) {
   const source = useStore(store, (state) => state.source);
   const request = useStore(store, (state) => state.request);
   const snapshot = query.data;
-  const todayValue = useMemo(() => ({ key, reloadToday }), [key, reloadToday]);
+  const archiveSnapshot = archiveQuery.data;
+  const screenValue = useMemo(() => archiveDate ? { key: archiveKey, reload: reloadArchive }
+    : { key, reload: reloadToday }, [archiveDate, archiveKey, key, reloadArchive, reloadToday]);
 
   useEffect(() => runtime.cancelStaleReads(key), [key, runtime]);
+  useEffect(() => runtime.cancelStaleReads(archiveKey), [archiveKey, runtime]);
   useEffect(() => {
     if (observingToday || showsRecords) runtime.recoverPrevious(key[2]);
   }, [key, observingToday, runtime, showsRecords]);
 
   useEffect(() => {
-    if (snapshot?.status !== "available" || key !== currentKey.current
+    if (archiveDate || snapshot?.status !== "available" || key !== currentKey.current
       || snapshot.source.date !== toKstDate(new Date())) return;
     runtime.sync(snapshot, page === FOODLE_PLAY_PATH
       || (page === FOODLE_RESULT_PATH && snapshot.today.progress.completed), returning);
-  }, [currentKey, key, page, returning, runtime, snapshot]);
+  }, [archiveDate, currentKey, key, page, returning, runtime, snapshot]);
+
+  useEffect(() => {
+    if (archiveSnapshot?.status === "available" && currentArchiveKey.current === archiveKey) {
+      runtime.sync(archiveSnapshot, true);
+    }
+  }, [archiveKey, archiveSnapshot, runtime]);
 
   useEffect(() => {
     if (switchingLocale) {
@@ -159,11 +190,13 @@ export function PlayCoordinator({ children }: { children: ReactNode }) {
       return;
     }
     if (window.location.pathname !== pathname) return;
-    const route = readPublicRoute(pathname);
-    if (completedDate) {
-      if (route?.path === FOODLE_PLAY_PATH && completedDate === toKstDate(new Date())) {
-        const href = getPathname({ href: FOODLE_RESULT_PATH, locale: route.locale });
-        // Retain the completion until navigation commits. A language switch can supersede the first push.
+    if (completion) {
+      const href = route?.path === FOODLE_ARCHIVE_PLAY_PATH && completion.archive && completion.date === route.archiveDate
+        ? getPathname({ href: { pathname: FOODLE_ARCHIVE_RESULT_PATH, params: { date: route.archiveDate } }, locale: route.locale })
+        : route?.path === FOODLE_PLAY_PATH && !completion.archive && completion.date === toKstDate(new Date())
+          ? getPathname({ href: FOODLE_RESULT_PATH, locale: route.locale }) : undefined;
+      if (href) {
+        // A language switch can supersede the first push.
         if (requestedResult.current !== href) {
           requestedResult.current = href;
           router.push(href);
@@ -171,30 +204,37 @@ export function PlayCoordinator({ children }: { children: ReactNode }) {
         return;
       }
       requestedResult.current = undefined;
-      setCompletedDate(undefined);
+      setCompletion(undefined);
+    }
+    if (route?.path === FOODLE_ARCHIVE_RESULT_PATH && archiveSnapshot?.status === "available"
+      && route.archiveDate === archiveKey[3] && !archiveSnapshot.today.progress.completed) {
+      const latest = client.getQueryData(playQuery(archiveKey).queryKey);
+      if (latest?.status === "available" && !latest.today.progress.completed) {
+        router.replace(getPathname({ href: { pathname: FOODLE_ARCHIVE_PLAY_PATH, params: { date: route.archiveDate } }, locale: route.locale }));
+      }
     }
     if (route?.path === FOODLE_RESULT_PATH && snapshot?.status === "available"
       && !snapshot.today.progress.completed && key === currentKey.current
       && snapshot.source.date === toKstDate(new Date())) {
       // Check the live cache in case a status check settled after this render.
-      const latest = client.getQueryData(todayQuery(key).queryKey);
+      const latest = client.getQueryData(playQuery(key).queryKey);
       if (latest?.status === "available" && !latest.today.progress.completed) {
         router.replace(getPathname({ href: FOODLE_PLAY_PATH, locale: route.locale }));
       }
     }
-  }, [client, completedDate, currentKey, key, pathname, router, snapshot, switchingLocale]);
+  }, [archiveKey, archiveSnapshot, client, completion, currentKey, key, pathname, route, router, snapshot, switchingLocale]);
 
   useEffect(() => {
     if (source && request) void runtime.run(source, request, post);
   }, [post, request, runtime, source]);
 
   return (
-    <TodayContext.Provider value={todayValue}>
+    <PlayQueryContext.Provider value={screenValue}>
       <PlayStoreContext.Provider value={store}>
         <PlayActionsContext.Provider value={runtime.dispatch}>
           <WelcomeProvider>{children}</WelcomeProvider>
         </PlayActionsContext.Provider>
       </PlayStoreContext.Provider>
-    </TodayContext.Provider>
+    </PlayQueryContext.Provider>
   );
 }

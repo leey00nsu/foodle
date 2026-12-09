@@ -1,7 +1,7 @@
 import type { CookSelection } from "@/entities/puzzle/model/contracts";
 import { parseCalendarDate } from "@/shared/lib/kst-date";
 
-import type { AvailableToday, CookTarget } from "../api/play-requests";
+import type { AvailableToday, CookTarget, PlaySource } from "../api/play-requests";
 import { isSubmissionId, parseDraft, type Draft } from "./play-state";
 
 const draftPrefix = "foodle:draft:";
@@ -17,8 +17,8 @@ type DraftOwner = {
 
 export type PreviousCook = CookTarget & Pick<DraftOwner, "attemptsUsed" | "targetImageUrl">;
 
-function suffix({ date, puzzleId }: { date: string; puzzleId: string }) {
-  return date + ":" + puzzleId;
+function suffix({ date, puzzleId, mode }: PlaySource) {
+  return (mode === "archive" ? "archive:" : "") + date + ":" + puzzleId;
 }
 
 function parseOwner(value: unknown): DraftOwner | undefined {
@@ -113,8 +113,8 @@ export function createPlayDraftStorage(storage = () => window.localStorage) {
       const cooks: PreviousCook[] = [];
       for (const key of keys) {
         if (!key.startsWith(ownerPrefix)) continue;
-        const [oldDate, puzzleId] = key.slice(ownerPrefix.length).split(":");
-        if (!puzzleId || !Number.isFinite(parseCalendarDate(oldDate)) || oldDate >= date) continue;
+        const [oldDate, puzzleId, extra] = key.slice(ownerPrefix.length).split(":");
+        if (extra !== undefined || !puzzleId || !Number.isFinite(parseCalendarDate(oldDate)) || oldDate >= date) continue;
         const owner = parseOwner(read(key));
         if (!owner || !isSubmissionId(owner.submissionId)) continue;
         cooks.push({ date: oldDate, puzzleId, session: owner.session, submissionId: owner.submissionId,

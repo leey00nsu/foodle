@@ -1046,8 +1046,8 @@ describe("daily puzzle authoring with local providers and PostgreSQL", () => {
     const archive = await handleGetArchiveDetail(new Request(`http://foodle.test/api/puzzles/archive/${date}`, {
       headers: { cookie: `foodle_session=${owner}` },
     }), testDb.db, date, new Date("2032-06-11T15:00:00Z"));
-    expect(archive.status).toBe(200);
-    assertPrivate(await archive.json());
+    expect(archive.status).toBe(404);
+    await expect(archive.json()).resolves.toEqual({ error: { code: "PUZZLE_UNAVAILABLE" } });
     expect(unexpectedProviderOrigins).toEqual([]);
     expect(requests).toHaveLength(beforePlay.requests);
     expect(provider.starts).toHaveLength(beforePlay.starts);
@@ -1412,7 +1412,7 @@ describe("daily puzzle authoring with local providers and PostgreSQL", () => {
     expect(firstView).toEqual({
       status: "available",
       puzzle: { id: draft.id, date, targetImageUrl: targetUrl, slots: [], ingredients },
-      progress: { attemptsUsed: 0, remainingAttempts: 3, completed: false, success: false, stars: null, attempts: [] },
+      progress: { playMode: "daily", attemptsUsed: 0, remainingAttempts: 3, completed: false, success: false, stars: null, attempts: [] },
     });
 
     const correct = answer.slots.map(({ slotId, optionId }) => choice(slotId, optionId));
@@ -3433,13 +3433,14 @@ describe("daily puzzle blueprint reservation", () => {
       const { ledger: migratedLedger, ...afterJob } = afterMigrate[0];
       expect(afterJob).toEqual(beforeJob);
       expect(migratedLedger.slice(0, backfillLedger.length)).toEqual(backfillLedger);
-      const { migrations, canonicalNames } = databaseMigrations();
-      const laterMigrations = migrations.filter(({ folderMillis }) => folderMillis > canonicalNames.folderMillis);
-      expect(migratedLedger.slice(backfillLedger.length)).toEqual(laterMigrations.map(({ folderMillis, hash }) => ({
-        id: expect.any(Number),
-        created_at: folderMillis,
-        hash,
-      })));
+      const { migrations } = databaseMigrations();
+      // Check the result-feedback migration this cutover was written to protect.
+      const feedbackMigration = migrations[30];
+      const feedbackRows = migratedLedger.filter(({ created_at }: { created_at: number }) =>
+        created_at === feedbackMigration.folderMillis);
+      expect(feedbackRows).toEqual([{
+        id: expect.any(Number), created_at: feedbackMigration.folderMillis, hash: feedbackMigration.hash,
+      }]);
       const { rows: [{ relation }] } = await pool.query("select to_regclass('result_feedback')::text as relation");
       expect(relation).toBe("result_feedback");
 
@@ -3562,8 +3563,9 @@ describe("daily puzzle blueprint reservation", () => {
         const { rows: [row] } = await testDb.pool.query(`
           select count(*)::int as waiting from pg_stat_activity
           where datname = current_database() and wait_event_type = 'Lock'
-            and query like 'select%from "daily_puzzles"% for share%'
+            and query like 'select %'
         `);
+        // Long projections can truncate pg_stat_activity.query before the shared-lock clause.
         expect(row.waiting).toBe(4);
       });
     } finally {

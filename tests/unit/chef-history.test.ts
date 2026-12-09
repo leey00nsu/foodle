@@ -36,6 +36,7 @@ describe("chef history", () => {
       attempts: [], recipe: { title: record.title, slots: [] }, catalogMenu: menu,
     };
     expect(completedPuzzleRecord(puzzle, progress)).toEqual(record);
+    expect(completedPuzzleRecord(puzzle, { ...progress, playMode: "archive" })).toEqual({ ...record, playMode: "archive" });
     expect(completedPuzzleRecord(puzzle, { ...progress, completed: false })).toBeUndefined();
     expect(completedPuzzleRecord(puzzle, { ...progress, recipe: undefined })).toBeUndefined();
 
@@ -59,7 +60,10 @@ describe("chef history", () => {
     ];
     const failure = { ...record, puzzleId: "puzzle-4", date: "2026-11-27", attempts: 3, success: false, stars: 0 };
     const legacy = ["2026-11-23", "2026-11-24", "2026-11-25", "2026-11-26", "2026-11-30", "bad"];
-    const stats = recordStats([...wins, failure], legacy, today);
+    const publications = [...wins, failure].map(({ date, puzzleId }) => ({ date, puzzleId }));
+    publications.push(...legacy.slice(0, 4).filter((date) => !publications.some((publication) => publication.date === date))
+      .map((date) => ({ date, puzzleId: "legacy-" + date })));
+    const stats = recordStats([...wins, failure], legacy, today, publications);
 
     expect(stats).toMatchObject({ current: 2, best: 4, total: 4, wins: 3, averageAttempts: 2, successRate: .75, distribution: [1, 1, 1] });
     expect(stats.dates).toEqual(new Map([
@@ -71,21 +75,32 @@ describe("chef history", () => {
       ["2026-11-28", { outcome: "success", stars: 1 }],
       ["2026-11-29", { outcome: "success", stars: 3 }],
     ]));
-    expect(recordStats(wins.slice(0, 2), legacy, today).current).toBe(1);
-    expect(recordStats([...wins.slice(0, 2), { ...failure, date: today }], legacy, today).current).toBe(0);
+    expect(recordStats(wins.slice(0, 2), legacy, today, publications).current).toBe(1);
+    expect(recordStats([...wins.slice(0, 2), { ...failure, date: today, puzzleId: "puzzle-3" }], legacy, today, publications).current).toBe(0);
   });
 
-  it("keeps the highest saved stars for a date regardless of record order", () => {
-    const oneStar = { ...record, puzzleId: "one-star", attempts: 3, stars: 1 };
-    const failed = { ...failure, puzzleId: "failed" };
-    const future = { ...record, puzzleId: "future", date: "2026-11-30" };
+  it("counts eligible personal archive outcomes and keeps daily streak gaps", () => {
+    const daily = { ...record, puzzleId: "daily", date: "2026-11-27", playMode: "daily" as const };
+    const archiveWin = { ...record, puzzleId: "archive-win", date: "2026-11-28", playMode: "archive" as const, attempts: 2, stars: 2 };
+    const archiveLoss = { ...failure, puzzleId: "archive-loss", date: "2026-11-24", playMode: "archive" as const };
+    const wrongPuzzle = { ...daily, puzzleId: "wrong", date: archiveWin.date };
+    const ineligible = { ...record, puzzleId: "old-format", date: "2026-11-26" };
+    const legacyOnly = "2026-11-23";
+    const publications = [daily, archiveWin, archiveLoss, record].map(({ date, puzzleId }) => ({ date, puzzleId }));
+    publications.push({ date: legacyOnly, puzzleId: "legacy" });
 
-    for (const results of [[failed, oneStar, record, future], [record, oneStar, failed, future]]) {
-      expect(recordStats(results, [], today).dates).toEqual(new Map([
-        [today, { outcome: "success", stars: 3 }],
-      ]));
-    }
-    expect(recordStats([failed], [today], today).dates.get(today)).toEqual({ outcome: "success", stars: null });
+    const stats = recordStats(
+      [daily, archiveWin, archiveWin, archiveLoss, wrongPuzzle, ineligible, record],
+      [legacyOnly, archiveLoss.date, ineligible.date, archiveWin.date], today, publications,
+    );
+    expect(stats).toMatchObject({ total: 4, wins: 3, current: 1, best: 1, distribution: [2, 1, 0] });
+    expect(stats.dates).toEqual(new Map([
+      [legacyOnly, { outcome: "success", stars: null }],
+      [archiveLoss.date, { outcome: "failure", playMode: "archive" }],
+      [daily.date, { outcome: "success", stars: 3 }],
+      [archiveWin.date, { outcome: "success", stars: 2, playMode: "archive" }],
+      [today, { outcome: "success", stars: 3 }],
+    ]));
   });
 
   it("keeps one card per catalog menu and keeps the best stars", () => {
@@ -128,6 +143,21 @@ describe("chef history", () => {
     saveCompletedRecord({ ...record, title: "다른 이름" });
     expect(storage.setItem).toHaveBeenCalledTimes(2);
     expect(readChefHistory(today)).toEqual({ today, records: [record, second], legacyClears: ["2026-11-26"] });
+
+    const lateFailure: CompletedRecord = { ...failure, playMode: "archive" };
+    saveCompletedRecord(lateFailure);
+    expect(storage.setItem).toHaveBeenCalledTimes(2);
+    const records = readChefHistory(today).records;
+    expect(records).toEqual([record, second]);
+    expect(recordStats(records, [], today, [{ date: today, puzzleId: record.puzzleId }]))
+      .toMatchObject({ total: 1, wins: 1, current: 1, best: 1 });
+
+    const archive = { ...record, puzzleId: "archive-only", playMode: "archive" as const };
+    saveCompletedRecord(archive);
+    expect(readChefHistory(today).records).toContainEqual(archive);
+    const daily = { ...archive, playMode: "daily" as const };
+    saveCompletedRecord(daily);
+    expect(readChefHistory(today).records).toEqual([record, second, daily]);
   });
 
   it("keeps a completion in memory when storage throws", () => {
@@ -175,8 +205,8 @@ describe("cookbook completion cards", () => {
     const cards = cookbookCards({ ...cookbookSnapshot, dishes: [pastDish, olderDish, unplayed] }, {
       today,
       records: [
-        { ...record, puzzleId: olderDish.puzzleId, date: olderDish.date },
-        { ...failure, puzzleId: pastDish.puzzleId, date: pastDish.date },
+        { ...record, puzzleId: olderDish.puzzleId, date: olderDish.date, playMode: "archive" },
+        { ...failure, puzzleId: pastDish.puzzleId, date: pastDish.date, playMode: "archive" },
         { ...record, puzzleId: "unpublished", date: pastDish.date },
         { ...record, puzzleId: unplayed.puzzleId, date: olderDish.date },
       ],

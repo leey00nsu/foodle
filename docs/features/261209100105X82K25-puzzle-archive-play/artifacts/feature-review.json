@@ -1,0 +1,50 @@
+{
+  "reviewRound": 1,
+  "baseSha": "4db91eb2a2963bd26048226c95da5f3fb99bd75d",
+  "targetSha": "63e17fbf0dbbfc521d634bf8ef7a5d1e01a2de4d",
+  "targetTree": "a96f81ab82c6b1ec09f20bd707ef372ee5ddb2fd",
+  "decision": "changes_requested",
+  "reviewer": {
+    "agent": "Codex",
+    "id": "01a25a64-8d30-7242-b761-b428b8dd36e3",
+    "role": "feature_reviewer",
+    "requestedReasoningEffort": "high"
+  },
+  "review": "Euclid의 완료 알림에 기록된 읽기 전용 Round 1. 필수 문서 8개와 비교 HTML, 커밋 코드·검사 및 SHA/tree를 검토하고 git diff --check와 세 가지 인메모리 재현을 실행했다. 단위 273개, PostgreSQL 181개, 빌드, 390px 한·영 흐름은 주 에이전트 결과를 확인했으며 독립 재실행하지 않았다.",
+  "findings": [
+    {
+      "severity": "P2",
+      "path": "src/features/chef-history/model/history-storage.ts",
+      "summary": "쿠키가 바뀐 뒤 아카이브 실패가 기존 일일 승리를 덮어써 개인 승리·현재 및 최고 연속 기록이 1에서 0으로 감소"
+    },
+    {
+      "severity": "P2",
+      "path": "src/_app/play/play-coordinator.tsx",
+      "summary": "숨김 중 종료 응답은 previous, 복원은 restored로 분류되어 원래 날짜의 결과 주소 전환 누락"
+    },
+    {
+      "severity": "P2",
+      "path": "src/server/play/game-service.ts",
+      "summary": "다른 창에서 채점한 뒤 잠금 규칙에 어긋나는 오래된 아카이브 선택이 거절되면 당일 경로에서만 받던 갱신 신호가 사라짐"
+    },
+    {
+      "severity": "P3",
+      "path": "docs/prd/runtime-contract.md",
+      "summary": "아카이브 경로·메타데이터 예외·기록 분류·의견 범위의 상위 문서 불일치와 보호된 한·영 README 보류 기록 누락"
+    }
+  ],
+  "remediation": {
+    "changedProductCode": true,
+    "remainingFindings": [],
+    "freshReviewAfterRemediation": false,
+    "scope": [
+      "같은 회차의 기존 일일 기록 보존",
+      "숨은 탭에서 돌아올 때 서버와 대조한 완료의 결과 화면 전환",
+      "이전 선택이 바뀌었을 때 날짜별 새로고침",
+      "한·영 URL 메타데이터 및 결과 의견 유지",
+      "상위 문서·README 보류 근거"
+    ],
+    "evidence": "../tasks.md#테스트-실행-기록",
+    "verification": "단위 275개, PostgreSQL 통합 181개, 빌드, 두 언어의 canonical/alternate 및 아카이브 결과 의견 모달 확인."
+  }
+}

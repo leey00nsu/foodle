@@ -218,6 +218,7 @@ export function applyCookResponse(
 
   const progress: PuzzleProgress = {
     attempts: [...session.progress.attempts, response],
+    ...(response.playMode && { playMode: response.playMode }),
     attemptsUsed: response.attemptNumber,
     remainingAttempts: response.remainingAttempts,
     completed: response.completed,

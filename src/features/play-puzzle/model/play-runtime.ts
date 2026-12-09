@@ -6,7 +6,7 @@ import { JsonHttpError } from "@/shared/api/request-json";
 import { toKstDate } from "@/shared/lib/kst-date";
 
 import {
-  cookFeedbackKey, cookStatusKey, readCookStatus, type AvailableToday, type CookTarget, type PlaySource, type TodayKey,
+  cookFeedbackKey, cookStatusKey, readCookStatus, type AvailableToday, type CookTarget, type PlaySource, type PlayKey,
   type submitCook,
 } from "../api/play-requests";
 import type { PlayIntent } from "./play-context";
@@ -17,14 +17,14 @@ import {
 } from "./play-state";
 import type { PlayStore } from "./play-store";
 
-type ActiveToday = { key: TodayKey; snapshot: AvailableToday };
+type ActivePlay = { key: PlayKey; snapshot: AvailableToday };
 type PendingRequest = NonNullable<PlaySession["request"]>;
 type PuzzleIdentity = Pick<DailyPuzzle, "id" | "date" | "targetImageUrl">;
 
 const uncertain = (session: PlaySession) => applyCookError(session, { kind: "uncertain", messageKey: "uncertain" });
 
 function sameSource(a: PlaySource | undefined, b: PlaySource) {
-  return a?.date === b.date && a.puzzleId === b.puzzleId && a.session === b.session;
+  return a?.date === b.date && a.puzzleId === b.puzzleId && a.session === b.session && a.mode === b.mode;
 }
 
 function matchesResult(target: CookTarget, data: unknown): data is CookResult {
@@ -35,7 +35,7 @@ function resultProgress(result: CookResult): PuzzleProgress {
   return {
     attempts: [result], attemptsUsed: result.attemptNumber, remainingAttempts: result.remainingAttempts,
     completed: result.completed, success: result.success, stars: result.stars,
-    recipe: result.recipe, catalogMenu: result.catalogMenu,
+    recipe: result.recipe, catalogMenu: result.catalogMenu, playMode: result.playMode,
   };
 }
 
@@ -43,20 +43,22 @@ const MAX_PREVIOUS_SUBMISSION_READS = 3;
 const LEGACY_COOK_PENDING_HTTP_STATUS = 202;
 
 export function createPlayRuntime({
-  client, store, drafts, currentToday, reloadToday, onCompletion, onSessionChange,
+  client, store, drafts, currentToday, currentArchive, reloadToday, reloadArchive, onCompletion, onSessionChange,
   date = () => toKstDate(new Date()), submissionId = () => window.crypto.randomUUID(),
 }: {
   client: QueryClient;
   store: PlayStore;
   drafts: PlayDraftStorage;
-  currentToday: () => ActiveToday | undefined;
+  currentToday: () => ActivePlay | undefined;
+  currentArchive?: () => ActivePlay | undefined;
   reloadToday: () => void;
-  onCompletion: (puzzle: PuzzleIdentity, progress: PuzzleProgress, origin: "current" | "previous" | "restored") => void;
+  reloadArchive?: () => void;
+  onCompletion: (puzzle: PuzzleIdentity, progress: PuzzleProgress, origin: "current" | "previous" | "restored", source: PlaySource) => void;
   onSessionChange: (source: PlaySource) => void;
   date?: () => string;
   submissionId?: () => string;
 }) {
-  const running = new Map<string, { target: CookTarget; key: TodayKey; method: PendingRequest["method"] }>();
+  const running = new Map<string, { target: CookTarget; key: PlayKey; method: PendingRequest["method"] }>();
   const previousChecks = new Set<string>();
   const previousInFlight = new Set<string>();
   const previousReadAttempts = new Map<string, number>();
@@ -64,11 +66,12 @@ export function createPlayRuntime({
   let reconcile: { target: CookTarget; checkedStatus: boolean } | undefined;
 
   function current(source: PlaySource) {
-    const active = currentToday();
-    return active?.snapshot.source === source && source.date === date() ? active : undefined;
+    const archive = source.mode === "archive";
+    const active = archive ? currentArchive?.() : currentToday();
+    return active?.snapshot.source === source && (archive || source.date === date()) ? active : undefined;
   }
 
-  function update(active: ActiveToday, transition: (session: PlaySession) => PlaySession, save = true) {
+  function update(active: ActivePlay, transition: (session: PlaySession) => PlaySession, save = true) {
     const { snapshot } = active;
     const next = store.transition(snapshot.source, snapshot.today.progress, transition);
     if (next) {
@@ -78,9 +81,9 @@ export function createPlayRuntime({
     return next;
   }
 
-  function cancelStaleReads(key: TodayKey) {
+  function cancelStaleReads(key: PlayKey) {
     for (const { target, key: started, method } of running.values()) {
-      if (method === "GET" && started !== key && target.date === key[3]) {
+      if (method === "GET" && started !== key && started[1] === key[1] && target.date === key[3]) {
         void client.cancelQueries({ queryKey: cookStatusKey(started[2], target), exact: true });
       }
     }
@@ -103,7 +106,7 @@ export function createPlayRuntime({
     const finalId = today.progress.attempts.at(-1)?.submissionId;
     const draft = drafts.restore(snapshot);
     const retainedId = today.progress.pending?.submissionId ?? draft.recovery?.submissionId;
-    const returningToPlay = returning && sameSource(state.source, source);
+    const returningToPlay = (returning || source.mode === "archive") && sameSource(state.source, source);
     const checked = sameSubmission && pending.checkedStatus && retainedId === pending.target.submissionId;
     const waitingForPlayer = returningToPlay && state.recovery && state.recovery.submissionId === retainedId && !state.request;
     const settledOnReturn = returningToPlay && source.session && state.request && finalId === state.recovery?.submissionId;
@@ -113,7 +116,7 @@ export function createPlayRuntime({
     client.setQueryData(cookFeedbackKey(active.key[2], source), restored?.error ?? null);
     drafts.save(snapshot, store.getState());
     if (today.progress.completed) {
-      onCompletion(today.puzzle, today.progress, settledSubmission ? "current" : "restored");
+      onCompletion(today.puzzle, today.progress, settledSubmission ? "current" : "restored", source);
     }
   }
 
@@ -147,12 +150,12 @@ export function createPlayRuntime({
   }
 
   function finishPrevious(target: PreviousCook, result: CookResult) {
-    const session = (currentToday()?.snapshot.source ?? lastScope)?.session;
+    const session = (currentArchive?.()?.snapshot.source ?? currentToday()?.snapshot.source ?? lastScope)?.session;
     if (session && target.session && session !== target.session) return;
-    if (result.attemptNumber <= target.attemptsUsed) return;
+    if (result.attemptNumber <= target.attemptsUsed || (!target.mode && result.playMode === "archive")) return;
     if (result.completed) {
       onCompletion({ id: target.puzzleId, date: target.date, targetImageUrl: target.targetImageUrl },
-        resultProgress(result), "previous");
+        resultProgress(result), "previous", target);
     }
     drafts.retire(target);
     previousChecks.add(target.submissionId);
@@ -189,7 +192,7 @@ export function createPlayRuntime({
     const target = { ...source, submissionId: recovery.submissionId };
     running.set(target.submissionId, { target, key, method: request.method });
 
-    function settlingToday() {
+    function settlingPlay() {
       const state = store.getState();
       if (!state.source || state.recovery?.submissionId !== target.submissionId) return;
       if (state.source === source && state.request === request) return current(source);
@@ -198,14 +201,15 @@ export function createPlayRuntime({
         && state.request?.lookupOnly) return current(state.source);
     }
 
-    function reload(latest: ActiveToday, clearRecovery = false) {
+    function reload(latest: ActivePlay, clearRecovery = false) {
       if (clearRecovery) {
         update(latest, (state) => ({ ...state, recovery: undefined, request: undefined }));
       } else {
         update(latest, uncertain);
         reconcile = { target, checkedStatus: request.method === "GET" };
       }
-      reloadToday();
+      if (source.mode === "archive") reloadArchive?.();
+      else reloadToday();
     }
 
     try {
@@ -214,15 +218,22 @@ export function createPlayRuntime({
         : await readCookStatus(client, key[2], target);
       const responseScope = headers.get(PLAY_SCOPE_HEADER);
       if (responseScope && source.session && responseScope !== source.session) {
-        const latest = settlingToday();
+        const latest = settlingPlay();
         if (latest) reload(latest);
         return;
       }
-      if (status !== LEGACY_COOK_PENDING_HTTP_STATUS && matchesResult(target, data) && source.date < date()) {
+      const latest = settlingPlay();
+      const detached = source.mode === "archive"
+        ? !latest && currentArchive?.()?.snapshot.source.date !== source.date
+        : source.date < date();
+      if (status !== LEGACY_COOK_PENDING_HTTP_STATUS && matchesResult(target, data) && detached) {
+        if (source.mode === "archive" && data.completed) {
+          // A hidden board can restore this exact completion when its session is verified again.
+          reconcile = { target, checkedStatus: request.method === "GET" };
+        }
         finishPrevious({ ...target, attemptsUsed: progress.attemptsUsed, targetImageUrl: puzzle.targetImageUrl }, data);
         return;
       }
-      const latest = settlingToday();
       if (!latest) return;
       if (status === LEGACY_COOK_PENDING_HTTP_STATUS || !matchesResult(target, data)) {
         update(latest, uncertain);
@@ -244,10 +255,10 @@ export function createPlayRuntime({
       } else {
         client.setQueryData(latest.key, settled);
         drafts.save(settled, next);
-        if (next.progress.completed) onCompletion(puzzle, next.progress, "current");
+        if (next.progress.completed) onCompletion(puzzle, next.progress, "current", source);
       }
     } catch (error) {
-      const latest = settlingToday();
+      const latest = settlingPlay();
       if (!latest || isCancelledError(error)) return;
       if (!(error instanceof JsonHttpError)) {
         update(latest, uncertain);
@@ -256,10 +267,10 @@ export function createPlayRuntime({
 
       const { code } = error;
       const responseScope = error.headers.get(PLAY_SCOPE_HEADER);
-      if (code === "SUBMISSION_CONFLICT" || (code === "INVALID_REQUEST" && error.reloadToday)) {
+      if (code === "SUBMISSION_CONFLICT" || code === "STALE_SELECTIONS" || (code === "INVALID_REQUEST" && error.reloadToday)) {
         reload(latest, true);
       } else if ((responseScope && source.session && responseScope !== source.session)
-        || error.reloadToday || code === "COOK_PENDING" || code === "GAME_COMPLETED"
+        || error.reloadToday || code === "SESSION_REQUIRED" || code === "COOK_PENDING" || code === "GAME_COMPLETED"
         || code === "PUZZLE_NOT_FOUND") {
         reload(latest);
       } else {
@@ -285,7 +296,7 @@ export function createPlayRuntime({
       }
     } finally {
       running.delete(target.submissionId);
-      if (source.date < date()) recoverPrevious(key[2]);
+      if (!source.mode && source.date < date()) recoverPrevious(key[2]);
       const next = store.getState();
       // A replacement snapshot may have queued a lookup while the old network request was still running.
       if (next.source && next.source !== source && next.request && next.recovery?.submissionId === target.submissionId) {

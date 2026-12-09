@@ -37,7 +37,7 @@ export function LocaleNavigationProvider({ children }: { children: ReactNode }) 
     const { pathname, search, hash } = window.location;
     const route = readPublicRoute(pathname);
     if (!route || route.locale === nextLocale) return;
-    const href = getPathname({ href: route.path, locale: nextLocale }) + search;
+    const href = getPathname({ href: route.href, locale: nextLocale }) + search;
     pendingLocation.current = { href, hash };
     startLocaleSwitch(() => router.push(href, { scroll: false }));
   }

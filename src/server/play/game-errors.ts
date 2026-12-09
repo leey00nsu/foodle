@@ -1,5 +1,7 @@
 export type GameErrorCode =
   | "INVALID_REQUEST"
+  | "STALE_SELECTIONS"
+  | "INVALID_DATE"
   | "SESSION_REQUIRED"
   | "PUZZLE_NOT_FOUND"
   | "PUZZLE_EXPIRED"
@@ -11,6 +13,8 @@ export type GameErrorCode =
 
 const statusByCode: Record<GameErrorCode, number> = {
   INVALID_REQUEST: 400,
+  STALE_SELECTIONS: 409,
+  INVALID_DATE: 400,
   SESSION_REQUIRED: 428,
   PUZZLE_NOT_FOUND: 404,
   PUZZLE_EXPIRED: 409,

@@ -19,7 +19,8 @@ export function archiveDetailQuery(date: string, revision: string) {
         const { data } = await requestJson<ArchiveDetail>(`/api/puzzles/archive/${date}`, {
           headers: { [PUZZLE_DISPLAY_NAMES_HEADER]: "1" }, signal, timeoutMs: ARCHIVE_REQUEST_TIMEOUT_MS,
         });
-        if (data?.date !== date || !Array.isArray(data.leaderboard?.entries) ||
+        if (data?.date !== date || typeof data.imageUrl !== "string" ||
+            !data.stats?.distribution || !Array.isArray(data.leaderboard?.entries) ||
             (data.locked !== true && !Array.isArray(data.ingredientLabels))) {
           throw new Error("Invalid archive detail");
         }

@@ -3,10 +3,13 @@
 import { useLocale, useTranslations } from "next-intl";
 import { displayName } from "@/shared/i18n/display-name";
 import { useQuery } from "@tanstack/react-query";
-import { Refresh, X } from "reicon-react";
+import { Play, Refresh, X } from "reicon-react";
 import { useRef, type RefObject } from "react";
 
 import { archiveDetailQuery } from "@/entities/puzzle/api/archive-detail";
+import { MAX_ATTEMPTS } from "@/entities/puzzle/model/game-rules";
+import { Link } from "@/shared/i18n/navigation";
+import { FOODLE_ARCHIVE_PLAY_PATH, FOODLE_ARCHIVE_RESULT_PATH, FOODLE_PLAY_PATH, FOODLE_RESULT_PATH } from "@/shared/lib/foodle-routes";
 import { usePrivateViewRevision } from "@/shared/lib/use-private-view-revision";
 import { cn } from "@/shared/lib/utils";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/shared/ui/dialog";
@@ -16,13 +19,15 @@ import { archiveRetryClassName, foodleLoadingRegionClassName, leaderboardMessage
 import { IngredientSprite } from "@/shared/ui/ingredient-sprite";
 import { Spinner } from "@/shared/ui/spinner";
 import { LeaderboardTable } from "@/widgets/leaderboard-table/leaderboard-table";
+import { PlayStatsCard } from "@/widgets/play-stats/play-stats-card";
 
 const archivePanelClassName = "min-w-0 rounded-2xl border border-[#ecd1b6] bg-[#fffaf1] p-[.65rem]";
 const archiveHeadingClassName = "m-0 font-brand text-[1.12rem]/[1.2] font-extrabold text-[#633425]";
 const archiveImageClassName = "mx-auto max-w-56 rounded-[.6rem]";
 
-export function ArchiveDialog({ date, label, open, onOpenChange, returnFocus }: {
+export function ArchiveDialog({ date, today, label, open, onOpenChange, returnFocus }: {
   date: string;
+  today: string;
   label: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -41,14 +46,15 @@ export function ArchiveDialog({ date, label, open, onOpenChange, returnFocus }: 
         <DialogTitle variant="foodle" className="m-0 mr-10 block min-h-11 content-center text-[clamp(1.1rem,5vw,1.68rem)]/[1.2]" ref={heading} tabIndex={-1} aria-label={t("title", { date: label })}>
           {t.rich("dateTitle", { date: label, time: (chunks) => <time dateTime={date}>{chunks}</time> })}
         </DialogTitle>
-        {open && <ArchiveDetailContent key={date} date={date} label={label} heading={heading} />}
+        {open && <ArchiveDetailContent key={date} date={date} today={today} label={label} heading={heading} />}
       </DialogContent>
     </Dialog>
   );
 }
 
-function ArchiveDetailContent({ date, label, heading }: {
+function ArchiveDetailContent({ date, today, label, heading }: {
   date: string;
+  today: string;
   label: string;
   heading: RefObject<HTMLHeadingElement | null>;
 }) {
@@ -68,10 +74,15 @@ function ArchiveDetailContent({ date, label, heading }: {
       {(loading || detail) && (
         <>
           <div className={cn("foodle-archive-dish", archivePanelClassName)}>
-            {dish ? (
-              <PublicDishImage className={archiveImageClassName} src={dish.imageUrl} alt={t("targetPhoto", { title: dish.title })} priority />
-            ) : (
-              <PublicDishImage className={archiveImageClassName} placeholder={loading ? "loading" : "locked"} />
+            {loading ? (
+              <PublicDishImage className={archiveImageClassName} placeholder="loading" />
+            ) : detail && (
+              <PublicDishImage
+                className={archiveImageClassName}
+                src={detail.imageUrl}
+                alt={dish ? t("targetPhoto", { title: dish.title }) : t("target")}
+                priority={Boolean(dish)}
+              />
             )}
             {dish && (
               <>
@@ -89,10 +100,37 @@ function ArchiveDetailContent({ date, label, heading }: {
                     })}
                   </ul>
                 )}
+                <FoodleButton appearance="cocoa" className="mt-[.65rem]" asChild>
+                  <Link href={date === today ? FOODLE_RESULT_PATH : { pathname: FOODLE_ARCHIVE_RESULT_PATH, params: { date } }}>
+                    {play("openResult")}
+                  </Link>
+                </FoodleButton>
               </>
             )}
-            {detail?.locked === true && (
-              <p className="sr-only">{t("locked")}</p>
+            {detail?.locked && date === today && (
+              <div className="mt-[.7rem] flex justify-center">
+                <FoodleButton appearance="gold" asChild>
+                  <Link href={FOODLE_PLAY_PATH}>
+                    <Play weight="Filled" aria-hidden="true" />
+                    {t("startToday")}
+                  </Link>
+                </FoodleButton>
+              </div>
+            )}
+            {detail?.locked && date < today && detail.remainingAttempts !== undefined && (
+              <div className="mt-[.7rem] grid justify-items-center gap-[.4rem] text-center">
+                {detail.ready && detail.remainingAttempts > 0 ? (
+                  <>
+                    <FoodleButton appearance={detail.remainingAttempts === MAX_ATTEMPTS ? "gold" : "cocoa"} asChild>
+                      <Link href={{ pathname: FOODLE_ARCHIVE_PLAY_PATH, params: { date } }}>
+                        <Play weight="Filled" aria-hidden="true" />
+                        {t(detail.remainingAttempts === MAX_ATTEMPTS ? "start" : "resume")}
+                      </Link>
+                    </FoodleButton>
+                    {detail.remainingAttempts < MAX_ATTEMPTS && <p className="text-sm">{t("remaining", { count: detail.remainingAttempts })}</p>}
+                  </>
+                ) : <p className={leaderboardMessageClassName} role="status">{t("notReady")}</p>}
+              </div>
             )}
           </div>
           <section className={cn(archivePanelClassName, "min-h-[8.5rem]")} aria-labelledby="foodle-archive-rank-title">
@@ -109,6 +147,7 @@ function ArchiveDetailContent({ date, label, heading }: {
               </div>
             )}
           </section>
+          <PlayStatsCard variant="archive" state={detail ? { status: "ready", stats: detail.stats } : { status: "loading" }} />
         </>
       )}
       {detail === null && (

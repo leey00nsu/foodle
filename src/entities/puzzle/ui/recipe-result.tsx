@@ -30,12 +30,13 @@ const koreanCopy = {
   incorrect: "틀림",
 };
 
-export function PublicRecipeResult(props: RecipeResultProps) {
+export function PublicRecipeResult({ archived, ...props }: RecipeResultProps & { archived?: boolean }) {
   const t = useTranslations("Result");
   const common = useTranslations("Common");
+  const archive = useTranslations("Archive");
   const locale = useLocale();
   const copy = {
-    recipe: t("recipe"), distractors: t("distractors"), answer: t("answer"),
+    recipe: archived ? archive("recipe") : t("recipe"), distractors: t("distractors"), answer: t("answer"),
     correct: common("correct"), incorrect: common("incorrect"),
   };
   return <RecipeResult {...props} locale={locale} copy={copy} />;

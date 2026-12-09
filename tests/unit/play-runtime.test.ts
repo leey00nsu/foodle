@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { CookResult, PuzzleProgress } from "@/entities/puzzle/model/contracts";
 import { PLAY_SCOPE_HEADER } from "@/entities/puzzle/model/play-scope";
-import { submitCook, type AvailableToday, type TodayKey } from "@/features/play-puzzle/api/play-requests";
+import { submitCook, type ArchiveKey, type AvailableToday, type TodayKey } from "@/features/play-puzzle/api/play-requests";
 import { createPlayDraftStorage } from "@/features/play-puzzle/model/play-drafts";
 import { createPlayRuntime } from "@/features/play-puzzle/model/play-runtime";
 import { createPlayStore } from "@/features/play-puzzle/model/play-store";
@@ -49,18 +49,26 @@ function harness() {
   let clock = date;
   let revision = 0;
   let key: TodayKey;
+  let archiveKey: ArchiveKey | undefined;
   const onCompletion = vi.fn();
   const onSessionChange = vi.fn();
+  const reloadToday = vi.fn();
+  const reloadArchive = vi.fn();
   const runtime = createPlayRuntime({
     client, store, drafts, date: () => clock, submissionId: () => submissionId,
     currentToday: () => {
       const snapshot = key && client.getQueryData<AvailableToday>(key);
       return snapshot && { key, snapshot };
     },
-    reloadToday: vi.fn(), onCompletion, onSessionChange,
+    currentArchive: () => {
+      if (!archiveKey) return;
+      const snapshot = client.getQueryData<AvailableToday>(archiveKey);
+      return snapshot && { key: archiveKey, snapshot };
+    },
+    reloadToday, reloadArchive, onCompletion, onSessionChange,
   });
   return {
-    client, store, entries, drafts, runtime, onCompletion, onSessionChange,
+    client, store, entries, drafts, runtime, onCompletion, onSessionChange, reloadToday, reloadArchive,
     load(next: AvailableToday, restore = true, returning = false) {
       clock = next.source.date;
       key = ["play", "today", "test-instance", clock, revision++];
@@ -68,7 +76,21 @@ function harness() {
       runtime.cancelStaleReads(key);
       runtime.sync(next, restore, returning);
     },
+    loadArchive(next: AvailableToday) {
+      archiveKey = ["play", "archive", "test-instance", next.source.date, String(revision++)];
+      client.setQueryData(archiveKey, next);
+      runtime.cancelStaleReads(archiveKey);
+      runtime.sync(next, true);
+    },
+    advanceDaily(next: AvailableToday) {
+      clock = next.source.date;
+      key = ["play", "today", "test-instance", clock, revision++];
+      client.setQueryData(key, next);
+      runtime.cancelStaleReads(key);
+    },
     current: () => client.getQueryData<AvailableToday>(key),
+    hideArchive() { archiveKey = undefined; },
+    currentArchive: () => archiveKey && client.getQueryData<AvailableToday>(archiveKey),
     send(post = submitCook) {
       const { source, request } = store.getState();
       return runtime.run(source!, request!, post);
@@ -105,6 +127,76 @@ describe("play store and submission recovery", () => {
     first.load(snapshot(date, "scope-b"));
     expect(first.store.getState().selections).toEqual([]);
     expect(first.onSessionChange).toHaveBeenCalledOnce();
+  });
+
+  it("keeps archive drafts and a pending response on their original date when the daily puzzle rolls over", async () => {
+    const h = harness();
+    const past = "2026-12-03";
+    const historical = snapshot(past);
+    historical.source.mode = "archive";
+    h.loadArchive(historical);
+    h.runtime.dispatch(historical.source, { type: "chooseIngredients", ids: ["rice", "beef", "spinach"] });
+    h.runtime.dispatch(historical.source, { type: "submit" });
+
+    let respond!: (response: Awaited<ReturnType<typeof submitCook>>) => void;
+    const post = vi.fn(() => new Promise<Awaited<ReturnType<typeof submitCook>>>((resolve) => { respond = resolve; }));
+    const inFlight = h.send(post);
+    h.advanceDaily(snapshot(tomorrow));
+    expect(h.store.getState().selections).toEqual(selections);
+    const archiveResult: CookResult = { ...result, playMode: "archive" };
+    respond({ data: archiveResult, status: 200, headers: new Headers({ [PLAY_SCOPE_HEADER]: session }) });
+    await inFlight;
+
+    expect(post).toHaveBeenCalledExactlyOnceWith({ ...historical.source, submissionId, selections });
+    expect(h.currentArchive()?.today.progress).toMatchObject({ completed: true, playMode: "archive" });
+    expect(h.current()?.today).toMatchObject({ puzzle: { date: tomorrow }, progress: empty });
+    expect(h.onCompletion).toHaveBeenCalledExactlyOnceWith(
+      historical.today.puzzle, expect.objectContaining({ playMode: "archive" }), "current", historical.source,
+    );
+  });
+
+  it("opens the dated result when a hidden archive board restores its completed submission", async () => {
+    const h = harness();
+    const historical = snapshot("2026-12-03");
+    historical.source.mode = "archive";
+    h.loadArchive(historical);
+    h.runtime.dispatch(historical.source, { type: "chooseIngredients", ids: ["rice", "beef", "spinach"] });
+    h.runtime.dispatch(historical.source, { type: "submit" });
+    let respond!: (response: Awaited<ReturnType<typeof submitCook>>) => void;
+    const post = vi.fn(() => new Promise<Awaited<ReturnType<typeof submitCook>>>((resolve) => { respond = resolve; }));
+    const inFlight = h.send(post);
+    h.hideArchive();
+    const archivedResult: CookResult = { ...result, playMode: "archive" };
+    respond({ data: archivedResult, status: 200, headers: new Headers({ [PLAY_SCOPE_HEADER]: session }) });
+    await inFlight;
+
+    const restored = snapshot(historical.source.date);
+    restored.source.mode = "archive";
+    restored.today.progress = {
+      ...empty, attempts: [archivedResult], completed: true, attemptsUsed: 1, remainingAttempts: 2,
+      success: true, stars: 3, playMode: "archive",
+    };
+    h.loadArchive(restored);
+    expect(h.onCompletion.mock.calls.map(([, , origin]) => origin)).toEqual(["previous", "current"]);
+    expect(h.onCompletion).toHaveBeenLastCalledWith(
+      restored.today.puzzle, restored.today.progress, "current", restored.source,
+    );
+  });
+
+  it("reloads the same archive after another tab invalidates the selected ingredients", async () => {
+    const h = harness();
+    const historical = snapshot("2026-12-03");
+    historical.source.mode = "archive";
+    h.loadArchive(historical);
+    vi.stubGlobal("fetch", vi.fn(async () => cookReply({ error: { code: "STALE_SELECTIONS" } }, 409)));
+    h.runtime.dispatch(historical.source, { type: "chooseIngredients", ids: ["rice", "beef", "spinach"] });
+    h.runtime.dispatch(historical.source, { type: "submit" });
+    await h.send();
+
+    expect(h.reloadArchive).toHaveBeenCalledOnce();
+    expect(h.reloadToday).not.toHaveBeenCalled();
+    expect(h.store.getState().recovery).toBeUndefined();
+    expect(h.currentArchive()?.today.progress.attemptsUsed).toBe(0);
   });
 
   it("sends one POST on duplicate clicks and GETs the same ID after a legacy 202", async () => {
@@ -202,7 +294,7 @@ describe("play store and submission recovery", () => {
     if (returnedScope === session) {
       expect(h.current()?.today.progress.attempts).toEqual([result]);
       expect(h.onCompletion).toHaveBeenCalledExactlyOnceWith(revalidated.today.puzzle,
-        expect.objectContaining({ completed: true }), "current");
+        expect.objectContaining({ completed: true }), "current", revalidated.source);
     } else {
       expect(h.current()?.today.progress).toEqual(empty);
       expect(h.onCompletion).not.toHaveBeenCalled();

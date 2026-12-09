@@ -7,10 +7,10 @@ import {
 import { cva } from "class-variance-authority";
 import Image from "next/image";
 import { MotionConfig, motion } from "motion/react";
-import { useLocale, useTranslations } from "next-intl";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { displayName } from "@/shared/i18n/display-name";
 import { Link, useRouter } from "@/shared/i18n/navigation";
-import { FOODLE_HOME_PATH, FOODLE_PLAY_PATH, FOODLE_RESULT_PATH } from "@/shared/lib/foodle-routes";
+import { FOODLE_ARCHIVE_RESULT_PATH, FOODLE_HOME_PATH, FOODLE_PLAY_PATH, FOODLE_RECORDS_PATH, FOODLE_RESULT_PATH } from "@/shared/lib/foodle-routes";
 import { useReducedMotionPreference } from "@/shared/lib/use-reduced-motion-preference";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode, type RefObject } from "react";
 
@@ -19,8 +19,8 @@ import { LEGACY_FIVE_SLOT_COUNT, LEGACY_THREE_SLOT_COUNT } from "@/entities/puzz
 import { slotIcon } from "@/entities/puzzle/ui/recipe-slot-icon";
 import { HeaderBrand, PageControls } from "@/widgets/foodle-navigation/ui/foodle-navigation";
 import { LocaleMenu } from "@/widgets/foodle-navigation/ui/locale-menu";
-import type { AvailableToday, TodayScreen } from "@/features/play-puzzle/api/play-requests";
-import { useCookNetwork, usePlayActions, usePlayStore, useTodayScreen } from "@/features/play-puzzle/model/play-context";
+import type { AvailableToday, PlayScreen } from "@/features/play-puzzle/api/play-requests";
+import { useCookNetwork, usePlayActions, usePlayStore, usePlayScreen } from "@/features/play-puzzle/model/play-context";
 import { correctSelections, missedIngredientIds, requiredSelectionCount, type CookFailure, type PlaySession } from "@/features/play-puzzle/model/play-state";
 import { useWelcomeActions, useWelcomePending } from "@/features/play-puzzle/model/welcome";
 import { useResultFeedback } from "@/features/result-feedback/model/use-result-feedback";
@@ -153,19 +153,29 @@ function AttemptsMeter({ progress }: { progress: PuzzleProgress }) {
 
 const playSurfaceClassName = "bg-transparent bg-[radial-gradient(ellipse_at_10%_10%,#fff8ee,#fff2e4)]";
 
-function PlayHeader({ help, result, loading = false }: {
+function PlayHeader({ help, result, archiveDate, loading = false }: {
   help?: ReactNode;
   result?: boolean;
+  archiveDate?: string;
   loading?: boolean;
 }) {
   const t = useTranslations("Play");
+  const archive = useTranslations("Archive");
+  const format = useFormatter();
   const Header = loading ? "header" : Reveal;
   return (
     <Header className={foodleHeaderClassName}>
       <HeaderBrand plain={loading} />
       <span className={foodlePageTitleClassName}>
         {result ? <Check weight="Filled" color="#fff" aria-hidden="true" /> : <ChefHat weight="Filled" aria-hidden="true" />}
-        {t(result ? "result" : "today")}
+        {archiveDate ? (
+          <span className="grid gap-px">
+            <span>{archive(result ? "resultTitle" : "boardTitle")}</span>
+            <time className="text-[.76em]" dateTime={archiveDate}>{format.dateTime(
+              new Date(archiveDate + "T00:00:00Z"), { dateStyle: "medium", timeZone: "UTC" },
+            )}</time>
+          </span>
+        ) : t(result ? "result" : "today")}
       </span>
       {!loading && (
         <div className={foodleHeaderControlsClassName}>
@@ -394,8 +404,10 @@ function LegacySlotPicker({ puzzle, session, choose }: {
   );
 }
 
-function DishPolaroid({ imageUrl, latest }: { imageUrl?: string | null; latest?: CookResult }) {
+function DishPolaroid({ imageUrl, latest, archive }: { imageUrl?: string | null; latest?: CookResult; archive: boolean }) {
   const t = useTranslations("Play");
+  const archiveCopy = useTranslations("Archive");
+  const target = archive ? archiveCopy("target") : t("target");
   return (
     <figure className="relative m-0 rounded-[clamp(.72rem,2.5vw,1.35rem)] border-2 border-[#fffdf7] bg-[#fff8ed] p-[clamp(.3rem,1.15vw,.68rem)] [box-shadow:0_.17rem_#e9c6ae,0_.31rem_.6rem_#71401c24]">
       <figcaption className={cn(
@@ -408,14 +420,14 @@ function DishPolaroid({ imageUrl, latest }: { imageUrl?: string | null; latest?:
         {latest ? (
           <><User weight="Filled" aria-hidden="true" /> {t("myDish")} <small className="text-[.78em] text-[#744335]">{t("attemptNumber", { count: latest.attemptNumber })}</small></>
         ) : (
-          <><Crown weight="Filled" aria-hidden="true" /> {t("target")}</>
+          <><Crown weight="Filled" aria-hidden="true" /> {target}</>
         )}
       </figcaption>
       <PublicDishImage
         className="rounded-[clamp(.46rem,1.75vw,.9rem)]"
         key={latest?.submissionId ?? imageUrl}
         src={imageUrl}
-        alt={latest ? t("attemptPhoto", { count: latest.attemptNumber }) : t("target")}
+        alt={latest ? t("attemptPhoto", { count: latest.attemptNumber }) : target}
         priority={!latest}
       />
     </figure>
@@ -430,6 +442,7 @@ const unavailableTitleClassName = "m-0 font-brand text-[1.3rem]";
 function GameBoard({ today: { puzzle, progress }, source }: AvailableToday) {
   const t = useTranslations("Play");
   const router = useRouter();
+  const archive = source.mode === "archive";
   const { completeWelcome, deferWelcome } = useWelcomeActions();
   const ingredientMode = Boolean(puzzle.ingredients);
   const selectionCount = requiredSelectionCount(puzzle);
@@ -480,11 +493,11 @@ function GameBoard({ today: { puzzle, progress }, source }: AvailableToday) {
   }
 
   return (
-    <HelpDialog puzzle={puzzle} open={manualHelp} onOpenChange={changeHelpOpen}
+    <HelpDialog puzzle={puzzle} archive={archive} open={manualHelp} onOpenChange={changeHelpOpen}
       onStart={() => { completeWelcome(); setManualHelp(false); }} returnFocus={() => helpButton.current ?? true}
     >
       <main className={cn(foodlePageClassName, playSurfaceClassName)}>
-        <PlayHeader help={<HelpTrigger buttonRef={helpButton} />} />
+        <PlayHeader help={<HelpTrigger buttonRef={helpButton} />} archiveDate={archive ? source.date : undefined} />
         <section className="grid gap-[clamp(.85rem,2vw,1.2rem)] px-[clamp(.55rem,2.1vw,1.3rem)] pt-[clamp(.65rem,2vw,1.15rem)] pb-[.9rem]" aria-labelledby="play-title">
           <Reveal className="grid justify-items-center gap-[.4rem]" order={1}>
             <div className={cn(
@@ -498,13 +511,13 @@ function GameBoard({ today: { puzzle, progress }, source }: AvailableToday) {
             <AttemptsMeter progress={progress} />
           </Reveal>
           <Reveal className={cn("relative justify-self-center", latest ? "grid w-full grid-cols-2 gap-[clamp(.64rem,2.5vw,1.25rem)]" : "w-[min(100%,29rem)]")} order={2}>
-            <DishPolaroid imageUrl={puzzle.targetImageUrl} />
+            <DishPolaroid archive={archive} imageUrl={puzzle.targetImageUrl} />
             {latest && (
               <>
                 <span className="pointer-events-none absolute top-1/2 left-1/2 z-2 grid aspect-square w-[clamp(1.4rem,5vw,2.6rem)] -translate-1/2 place-items-center rounded-[50%] border border-[#fffdf5] bg-[linear-gradient(#fffaf3,#f6e2cb)] text-[#763e2d] [box-shadow:0_.15rem_.38rem_#5c2e1940]" aria-hidden="true">
                   <ArrowSwapHorizontal className="h-auto w-[62%]" weight="Filled" />
                 </span>
-                <DishPolaroid imageUrl={latest.imageUrl} latest={latest} />
+                <DishPolaroid archive={archive} imageUrl={latest.imageUrl} latest={latest} />
               </>
             )}
           </Reveal>
@@ -521,7 +534,8 @@ function GameBoard({ today: { puzzle, progress }, source }: AvailableToday) {
         <Reveal className="grid justify-items-center gap-[.35rem] px-[.9rem] pt-3 pb-[.7rem] text-center" order={3 + pickerReveals}>
           {error && !failureOpen && <p className={cn(playActionMessageClassName, "rounded-[.65rem] bg-[#ffe4df] px-[.7rem] py-2 text-[#862121]")} role="alert">{t(error.messageKey)}</p>}
           {progress.completed ? (
-            <FoodleButton ref={resultButton} appearance="cocoa" size="large" className={playActionButtonClassName} onClick={() => router.push(FOODLE_RESULT_PATH)}>
+            <FoodleButton ref={resultButton} appearance="cocoa" size="large" className={playActionButtonClassName} onClick={() => router.push(archive
+              ? { pathname: FOODLE_ARCHIVE_RESULT_PATH, params: { date: source.date } } : FOODLE_RESULT_PATH)}>
               {t("openResult")} <ArrowRight weight="Filled" aria-hidden="true" />
             </FoodleButton>
           ) : recovery && !cooking ? (
@@ -580,35 +594,38 @@ function GameBoard({ today: { puzzle, progress }, source }: AvailableToday) {
   );
 }
 
-function PuzzleLoadFailure({ reload }: { reload: () => void }) {
+function PuzzleLoadFailure({ reload, archive }: { reload: () => void; archive: boolean }) {
   const t = useTranslations("Play");
   const [open, setOpen] = useState(true);
+  const archiveCopy = useTranslations("Archive");
   const retryButton = useRef<HTMLButtonElement>(null);
 
   return (
     <>
       <Card className={unavailableCardClassName}>
         <h1 className={unavailableTitleClassName}>{t("loadTitle")}</h1>
-        <p role={open ? undefined : "alert"}>{t("loadError")}</p>
+        <p role={open && !archive ? undefined : "alert"}>{archive ? archiveCopy("loadError") : t("loadError")}</p>
         <FoodleButton ref={retryButton} appearance="cream" onClick={reload}><RotateRight weight="Filled" aria-hidden="true" /> {t("reload")}</FoodleButton>
       </Card>
-      <FailureDialog
+      {!archive && <FailureDialog
         failure={{ kind: "load", messageKey: "loadError" }}
         open={open}
         onDismiss={() => setOpen(false)}
         action={{ label: t("reload"), run: reload }}
         returnFocus={() => retryButton.current ?? true}
-      />
+      />}
     </>
   );
 }
 
-function BoardFallback({ page, screen, reload }: {
+function BoardFallback({ page, screen, reload, archiveDate }: {
   page: "home" | "game" | "result";
-  screen: Exclude<TodayScreen, AvailableToday>;
+  screen: Exclude<PlayScreen, AvailableToday>;
+  archiveDate?: string;
   reload: () => void;
 }) {
   const t = useTranslations("Play");
+  const archive = useTranslations("Archive");
   return (
     <main className={cn(foodlePageClassName, playSurfaceClassName, "flex min-h-[21rem] flex-col")}>
       {page === "home" ? (
@@ -616,19 +633,30 @@ function BoardFallback({ page, screen, reload }: {
           <HeaderBrand plain />
         </header>
       ) : (
-        <PlayHeader result={page === "result"} loading={screen.status === "loading"} />
+        <PlayHeader result={page === "result"} archiveDate={archiveDate} loading={screen.status === "loading"} />
       )}
       {screen.status === "loading" ? (
         <div className={`${foodleLoadingRegionClassName} flex-1`}>
-          <Spinner label={t("loading")} size="lg" />
+          <Spinner label={archiveDate ? archive("loadingPlay") : t("loading")} size="lg" />
         </div>
-      ) : screen.status === "error" ? <PuzzleLoadFailure reload={reload} /> : (
+      ) : screen.status === "error" ? <PuzzleLoadFailure reload={reload} archive={Boolean(archiveDate)} /> : (
         <Card className={unavailableCardClassName}>
           <Image src="/foodle-art/chef-retry.webp" alt="" width={100} height={108} />
-          <h1 className={unavailableTitleClassName}>{t("unavailableTitle")}</h1>
-          <p role="status">{t("unavailable")}</p>
-          <FoodleButton appearance="cream" onClick={reload}><RotateRight weight="Filled" aria-hidden="true" /> {t("reload")}</FoodleButton>
+          {archiveDate ? (
+            <h1 className={unavailableTitleClassName}>{archive(screen.status === "not-ready" ? "notReady" : "playUnavailable")}</h1>
+          ) : (
+            <>
+              <h1 className={unavailableTitleClassName}>{t("unavailableTitle")}</h1>
+              <p role="status">{t("unavailable")}</p>
+              <FoodleButton appearance="cream" onClick={reload}><RotateRight weight="Filled" aria-hidden="true" /> {t("reload")}</FoodleButton>
+            </>
+          )}
         </Card>
+      )}
+      {archiveDate && screen.status !== "loading" && (
+        <FoodleButton appearance="cream" className="mx-auto mb-5" asChild>
+          <Link href={FOODLE_RECORDS_PATH}>{archive("back")}</Link>
+        </FoodleButton>
       )}
     </main>
   );
@@ -676,34 +704,34 @@ function HomeStart({ puzzle, completed }: { puzzle: DailyPuzzle; completed: bool
 }
 
 export function FoodleHome() {
-  const { screen, reloadToday } = useTodayScreen();
+  const { screen, reload, archiveDate } = usePlayScreen();
 
   return (
     <FoodleRouteFrame>
       {screen.status === "available"
         ? <HomeStart key={screen.today.puzzle.id} puzzle={screen.today.puzzle} completed={screen.today.progress.completed} />
-        : <BoardFallback page="home" screen={screen} reload={reloadToday} />}
+        : <BoardFallback page="home" screen={screen} reload={reload} archiveDate={archiveDate} />}
     </FoodleRouteFrame>
   );
 }
 
 export function FoodleGamePage() {
-  const { screen, reloadToday } = useTodayScreen();
+  const { screen, reload, archiveDate } = usePlayScreen();
   const ready = usePlayStore((state) => screen.status === "available" && screen.source === state.source);
-  if (screen.status !== "available") return <BoardFallback page="game" screen={screen} reload={reloadToday} />;
-  if (!ready) return <BoardFallback page="game" screen={{ status: "loading" }} reload={reloadToday} />;
+  if (screen.status !== "available") return <BoardFallback page="game" screen={screen} reload={reload} archiveDate={archiveDate} />;
+  if (!ready) return <BoardFallback page="game" screen={{ status: "loading" }} reload={reload} archiveDate={archiveDate} />;
   return <GameBoard key={screen.source.puzzleId + ":" + screen.source.session} {...screen} />;
 }
 
 export function FoodleResultPage() {
   const router = useRouter();
-  const { screen, reloadToday } = useTodayScreen();
+  const { screen, reload, archiveDate } = usePlayScreen();
   const feedback = useResultFeedback(screen.status === "available" && screen.today.progress.completed
     ? { puzzleId: screen.today.puzzle.id, playScope: screen.source.session }
     : undefined);
-  if (screen.status !== "available") return <BoardFallback page="result" screen={screen} reload={reloadToday} />;
+  if (screen.status !== "available") return <BoardFallback page="result" screen={screen} reload={reload} archiveDate={archiveDate} />;
   const { puzzle, progress } = screen.today;
-  if (!progress.completed) return <BoardFallback page="result" screen={{ status: "loading" }} reload={reloadToday} />;
+  if (!progress.completed) return <BoardFallback page="result" screen={{ status: "loading" }} reload={reload} archiveDate={archiveDate} />;
 
   return (
     <FinalResult
@@ -711,10 +739,11 @@ export function FoodleResultPage() {
       puzzle={puzzle}
       progress={progress}
       playScope={screen.source.session}
-      reloadToday={reloadToday}
+      reloadToday={reload}
+      archived={Boolean(archiveDate)}
       feedback={feedback}
-      header={<PlayHeader result />}
-      onBack={() => router.push(FOODLE_PLAY_PATH)}
+      header={<PlayHeader result archiveDate={archiveDate} />}
+      onBack={() => router.push(archiveDate ? FOODLE_RECORDS_PATH : FOODLE_PLAY_PATH)}
     />
   );
 }

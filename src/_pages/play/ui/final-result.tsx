@@ -80,10 +80,11 @@ function NextDishCountdown({ date }: { date: string }) {
   );
 }
 
-export function FinalResult({ puzzle, progress, header, onBack, playScope, reloadToday, feedback }: {
+export function FinalResult({ puzzle, progress, header, onBack, playScope, reloadToday, feedback, archived }: {
   puzzle: DailyPuzzle;
   progress: PuzzleProgress;
   header: ReactNode;
+  archived: boolean;
   onBack: () => void;
   playScope: string | null;
   reloadToday: () => void;
@@ -92,6 +93,7 @@ export function FinalResult({ puzzle, progress, header, onBack, playScope, reloa
   const t = useTranslations("Result");
   const locale = useLocale();
   const play = useTranslations("Play");
+  const archive = useTranslations("Archive");
   const title = useRef<HTMLHeadingElement>(null);
   const { success, stars, attemptsUsed, recipe } = progress;
   const latest = progress.attempts.at(-1);
@@ -113,7 +115,7 @@ export function FinalResult({ puzzle, progress, header, onBack, playScope, reloa
         <Reveal>
           <div className={cn(resultRibbonClassName, "mx-auto mb-[.4rem] [@media(max-width:520px)]:mb-[.7rem]", !success && "[--ribbon-tail:linear-gradient(#6e3d2e,#a3684d)]")}>
             <h1 id="foodle-final-title" className={cn(resultRibbonTitleClassName, !success && "border-[#c99378] bg-[linear-gradient(#9a6247,#663a2b)]")} tabIndex={-1} ref={title}>
-              {t(success ? "successTitle" : "failureTitle")}
+              {archived ? archive(success ? "successTitle" : "failureTitle") : t(success ? "successTitle" : "failureTitle")}
             </h1>
           </div>
           <div className="relative grid grid-cols-[minmax(4rem,.85fr)_minmax(0,2.4fr)] items-center gap-[clamp(.25rem,1.5vw,.8rem)]">
@@ -133,7 +135,7 @@ export function FinalResult({ puzzle, progress, header, onBack, playScope, reloa
                   className="rounded-[clamp(.54rem,1.65vw,.95rem)]"
                   emptyClassName="[@media(max-width:520px)]:px-[.2rem] [@media(max-width:520px)]:text-[.59rem]"
                   src={success ? puzzle.targetImageUrl : latest?.imageUrl}
-                  alt={success ? play("target") : t("lastPhoto")}
+                  alt={success ? archived ? archive("target") : play("target") : t("lastPhoto")}
                   priority
                 />
                 {!success && (
@@ -145,20 +147,27 @@ export function FinalResult({ puzzle, progress, header, onBack, playScope, reloa
               <div className="grid min-w-0 justify-items-start gap-[clamp(.19rem,.65vw,.4rem)]">
                 {recipe?.title && <h2 className="m-0 wrap-anywhere font-brand text-[clamp(1rem,3.7vw,1.72rem)]/[1.23] font-bold text-[#723425]">{displayName(locale, recipe.title, recipe.titleEn)}</h2>}
                 <Stars count={stars ?? 0} />
-                <p className="m-0 wrap-anywhere text-[clamp(.76rem,2.5vw,1.15rem)]/[1.35] font-[750] text-[#57362a]">{success ? t("solved", { count: attemptsUsed }) : t("failed")}</p>
+                <p className="m-0 wrap-anywhere text-[clamp(.76rem,2.5vw,1.15rem)]/[1.35] font-[750] text-[#57362a]">{success ? t("solved", { count: attemptsUsed }) : archived ? archive("failed") : t("failed")}</p>
                 {!success && <small className="text-[clamp(.68rem,1.9vw,.88rem)] font-bold text-[#725243]">{t("attemptsUsed", { count: attemptsUsed })}</small>}
               </div>
             </div>
           </div>
         </Reveal>
-        <DailyLeaderboardResult key={puzzle.id} puzzle={puzzle} progress={progress} playScope={playScope} reloadToday={reloadToday}
-          countdown={<Reveal order={2}><NextDishCountdown date={puzzle.date} /></Reveal>}
-        />
-        {recipe && <Reveal order={3}><PublicRecipeResult recipe={recipe} options={puzzle} matched={matched} /></Reveal>}
+        {archived && progress.playMode === "daily" && (
+          <p className="m-0 text-center text-sm font-bold text-[#725243]">
+            {archive("savedDaily")}
+          </p>
+        )}
+        {!archived && (
+          <DailyLeaderboardResult key={puzzle.id} puzzle={puzzle} progress={progress} playScope={playScope} reloadToday={reloadToday}
+            countdown={<Reveal order={2}><NextDishCountdown date={puzzle.date} /></Reveal>}
+          />
+        )}
+        {recipe && <Reveal order={3}><PublicRecipeResult recipe={recipe} options={puzzle} matched={matched} archived={archived} /></Reveal>}
         <Reveal className="grid w-full max-w-[34rem] grid-cols-2 justify-self-center gap-[.72rem]" order={4}>
           <ResultShareActions puzzle={puzzle} progress={progress} className="col-span-full" />
           <FoodleButton appearance="cream" className="px-2" onClick={onBack}>
-            <ArrowLeft weight="Filled" aria-hidden="true" /> <span className="min-w-0 text-balance">{t("back")}</span>
+            <ArrowLeft weight="Filled" aria-hidden="true" /> <span className="min-w-0 text-balance">{archived ? archive("back") : t("back")}</span>
           </FoodleButton>
           <ResultFeedbackDialog feedback={feedback} />
         </Reveal>

@@ -26,6 +26,7 @@ import type { PuzzleAssetCheck } from "@/entities/puzzle/model/puzzle-review";
 import type {
   CookResult,
   CookSelection,
+  PlayMode,
   PuzzlePublicData,
   RecipeAnswer,
 } from "@/entities/puzzle/model/contracts";
@@ -90,6 +91,7 @@ export const gameSessions = pgTable(
       .notNull()
       .references(() => dailyPuzzles.id, { onDelete: "cascade" }),
     tokenHash: varchar("token_hash", { length: SHA256_HEX_LENGTH }).notNull(),
+    playMode: text("play_mode").$type<PlayMode>().notNull().default("daily"),
     attemptCount: integer("attempt_count").notNull().default(0),
     completed: boolean("completed").notNull().default(false),
     success: boolean("success").notNull().default(false),
@@ -107,6 +109,7 @@ export const gameSessions = pgTable(
       table.tokenHash,
     ),
     index("game_sessions_token_idx").on(table.tokenHash),
+    check("game_sessions_play_mode_check", sql`${table.playMode} in ('daily', 'archive')`),
     check(
       "game_sessions_attempt_count_check",
       sql`${table.attemptCount} between 0 and ${sql.raw(String(MAX_ATTEMPTS))}`,

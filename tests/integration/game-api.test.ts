@@ -22,9 +22,10 @@ import { PUZZLE_DISPLAY_NAMES_HEADER, type CookResult, type CookSelection } from
 import { PLAY_SCOPE_HEADER } from "@/entities/puzzle/model/play-scope";
 import { dailyPuzzles } from "@/server/db/schema";
 import { buildIngredientPool } from "@/server/ingredient-pool";
-import { DEFAULT_DAILY_IMAGE_MODEL, DEFAULT_LEESFIELD_MODEL } from "@/server/generation/image-profile";
+import { DAILY_IMAGE_OUTPUT, DEFAULT_DAILY_IMAGE_MODEL, DEFAULT_LEESFIELD_MODEL } from "@/server/generation/image-profile";
 import { toKstDate } from "@/shared/lib/kst-date";
 import { hashSessionToken } from "@/server/session";
+import { seedArchivePuzzle } from "../fixtures/archive-puzzle";
 import { versionedPuzzle } from "../fixtures/versioned-puzzle";
 import { fakeApiKey, fakeAssetHost, startFakeLeesfield } from "./fake-leesfield";
 import { applyLegacyMigrations } from "./migration-fixture";
@@ -335,6 +336,7 @@ beforeAll(async () => {
     { ...fixtureOptionPrompts, base: { ...fixtureOptionPrompts.base, noodle: "  thin  wheat noodles  " } },
     puzzleId,
   ]);
+  await databasePool.query("update daily_puzzles set generation_output = $1 where id = $2", [DAILY_IMAGE_OUTPUT, puzzleId]);
   provider = await startFakeLeesfield();
   appDirectory = await mkdtemp(join(tmpdir(), "foodle-http-"));
   await Promise.all(["src", "public", "package.json", "tsconfig.json", "next-env.d.ts", "next.config.ts"].map(
@@ -510,9 +512,9 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
     const publicImage = "/public-cookbook-yesterday.webp";
     const { rows: [yesterday] } = await databasePool.query<{ id: string; date: string }>(`
       insert into daily_puzzles (puzzle_date, status, target_image_url, public_data, answer_recipe,
-        internal_menu_name, generation_prompt, generation_seed, menu_name, menu_name_en)
+        internal_menu_name, generation_prompt, generation_seed, menu_name, menu_name_en, generation_output)
       select puzzle_date - 1, 'published', $1, public_data, $2,
-        internal_menu_name, generation_prompt, generation_seed, '어제의 요리', 'Public cookbook dish yesterday'
+        internal_menu_name, generation_prompt, generation_seed, '어제의 요리', 'Public cookbook dish yesterday', generation_output
       from daily_puzzles where id = $3
       returning id, puzzle_date::text as date
     `, [publicImage, { ...fixtureRecipe, title: publicTitle }, puzzleId]);
@@ -541,6 +543,49 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
         [fixtureRecipe, puzzleId],
       );
       await databasePool.query("delete from daily_puzzles where id = $1", [yesterday.id]);
+    }
+  });
+
+  it("routes archive play, cook and date-scoped retry through Next without calling the image provider", async () => {
+    const { createDatabase } = await import("@/server/db/client");
+    const { db, pool } = createDatabase(testDatabaseUrl);
+    const date = "2000-01-03";
+    const fixture = await seedArchivePuzzle(db, date, { assetHost: fakeAssetHost });
+    const root = `${baseUrl}/api/puzzles/archive/${date}`;
+    const calls = [provider.starts.length, provider.polls.length, provider.batchStarts.length];
+    try {
+      const play = await fetch(`${root}/play`);
+      expect(play.status).toBe(200);
+      const cookie = play.headers.get("set-cookie")!.split(";", 1)[0];
+      const scope = play.headers.get(PLAY_SCOPE_HEADER)!;
+      expect(await play.json()).toMatchObject({ status: "available", puzzle: { id: fixture.puzzleId, date } });
+      const headers = { cookie, [PLAY_SCOPE_HEADER]: scope, [PUZZLE_DISPLAY_NAMES_HEADER]: "1" };
+      const submissionId = randomUUID();
+      const cook = await fetch(`${root}/cook`, {
+        method: "POST", headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify({ puzzleId: fixture.puzzleId, submissionId, selections: fixture.correct }),
+      });
+      expect(cook.status).toBe(200);
+      const result = await cook.json();
+      expect(result).toMatchObject({ puzzleId: fixture.puzzleId, playMode: "archive", imageUrl: fixture.targetImageUrl });
+      const retryUrl = `${baseUrl}/api/cook/${submissionId}?puzzleId=${fixture.puzzleId}`;
+      expect((await fetch(retryUrl, { headers })).status).toBe(404);
+      const replay = await fetch(`${retryUrl}&date=${date}`, { headers });
+      expect(replay.headers.get(PLAY_SCOPE_HEADER)).toBe(scope);
+      expect(await replay.json()).toStrictEqual(result);
+      const detail = await fetch(root);
+      expect(detail.status).toBe(200);
+      expect(detail.headers.get("cache-control")).toBe("private, no-store");
+      expect(await detail.json()).toStrictEqual({
+        date, locked: true, imageUrl: fixture.targetImageUrl, ready: true, remainingAttempts: 3,
+        stats: { completed: 1, successRate: 100, distribution: { firstTry: 1, secondTry: 0, thirdTry: 0, failed: 0 } },
+        leaderboard: { registeredCount: 0, entries: [], myEntry: null },
+      });
+      expect([provider.starts.length, provider.polls.length, provider.batchStarts.length]).toEqual(calls);
+    } finally {
+      await pool.query("delete from daily_puzzle_authoring where puzzle_date = $1", [date]);
+      await pool.query("delete from daily_puzzles where id = $1", [fixture.puzzleId]);
+      await pool.end();
     }
   });
 
@@ -669,7 +714,7 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
       await submit(cookie, correctSelections, submissionId, fixture.id),
     ]) {
       expect(reply.response.status).toBe(200);
-      expect(reply.body).toEqual(result);
+      expect(reply.body).toEqual({ ...result, playMode: "daily" });
       expect(reply.body).not.toHaveProperty("imageUrl");
     }
   });
@@ -766,7 +811,8 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
         });
         expect(locked.headers.get("cache-control")).toBe("private, no-store");
         expect(await locked.json()).toStrictEqual({
-          date: owner.body.puzzle.date, locked: true,
+          date: owner.body.puzzle.date, locked: true, imageUrl: owner.body.puzzle.targetImageUrl,
+          stats: expect.objectContaining({ completed: expect.any(Number), distribution: expect.any(Object) }),
           leaderboard: expect.objectContaining({ entries: expect.any(Array), myEntry: null }),
         });
         const cookbook = await fetch(`${baseUrl}${locale === "ko" ? "" : "/en"}/cookbook`, {
@@ -1387,7 +1433,7 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
     const pendingId = randomUUID();
     const tables = ["daily_puzzles", "image_cache", "game_sessions", "cook_attempts", "pending_cooks", "leaderboard_entries"];
     const snapshot = () => Promise.all(tables.map(async (table) => (
-      await pool.query(`select to_jsonb(t) - 'menu_name' - 'menu_name_en' - 'ingredient_catalog_version' as row
+      await pool.query(`select to_jsonb(t) - 'menu_name' - 'menu_name_en' - 'ingredient_catalog_version' - 'play_mode' as row
         from ${table} t order by row`)
     ).rows));
 
@@ -1444,6 +1490,7 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
         .toEqual([{ ingredient_catalog_version: null }]);
       expect((await pool.query("select to_regclass('public.generation_limit_buckets') as table_name")).rows)
         .toEqual([{ table_name: null }]);
+      expect((await pool.query("select distinct play_mode from game_sessions")).rows).toEqual([{ play_mode: "daily" }]);
       expect(await snapshot()).toEqual(rowsBefore);
 
       const status = (submissionId: string, sessionToken: string) => handleCookStatus(
@@ -1451,7 +1498,7 @@ describe("Foodle HTTP and PostgreSQL contract", () => {
           headers: { cookie: `foodle_session=${sessionToken}` },
         }), db, submissionId,
       );
-      expect(await (await status(completedId, token)).json()).toEqual(result);
+      expect(await (await status(completedId, token)).json()).toEqual({ ...result, playMode: "daily" });
       const late = await status(pendingId, pendingToken);
       expect(late.status).toBe(502);
       expect(await late.json()).toMatchObject({ error: { code: "IMAGE_GENERATION_FAILED" } });

@@ -4,6 +4,10 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { INGREDIENT_SELECTION_COUNT } from "@/entities/puzzle/model/game-rules";
 import { getPathname } from "@/shared/i18n/navigation";
 import type { PublicLocale, PublicPathname } from "@/shared/i18n/routing";
+import { FOODLE_ARCHIVE_PLAY_PATH, FOODLE_ARCHIVE_RESULT_PATH } from "@/shared/lib/foodle-routes";
+
+type ArchivePathname = typeof FOODLE_ARCHIVE_PLAY_PATH | typeof FOODLE_ARCHIVE_RESULT_PATH;
+type PublicHref = PublicPathname | { pathname: ArchivePathname; params: { date: string } };
 
 const pages = {
   "/": "home",
@@ -11,17 +15,19 @@ const pages = {
   "/play/result": "result",
   "/records": "records",
   "/cookbook": "cookbook",
-} as const satisfies Record<PublicPathname, string>;
+  [FOODLE_ARCHIVE_PLAY_PATH]: "archivePlay",
+  [FOODLE_ARCHIVE_RESULT_PATH]: "archiveResult",
+} as const satisfies Record<PublicPathname | ArchivePathname, string>;
 
 const openGraphLocales = { ko: "ko_KR", en: "en_US" } satisfies Record<PublicLocale, string>;
 
-export async function publicMetadata(pathname: PublicPathname): Promise<Metadata> {
+export async function publicMetadata(href: PublicHref): Promise<Metadata> {
   const locale = await getLocale() as PublicLocale;
   const t = await getTranslations("Metadata");
-  const page = pages[pathname];
+  const page = pages[typeof href === "string" ? href : href.pathname];
   const title = t(`${page}Title`);
   const description = t(`${page}Description`, { count: INGREDIENT_SELECTION_COUNT });
-  const canonical = getPathname({ href: pathname, locale });
+  const canonical = getPathname({ href, locale });
   const image = { url: "/foodle-og.png", alt: t("imageAlt") };
 
   return {
@@ -30,8 +36,8 @@ export async function publicMetadata(pathname: PublicPathname): Promise<Metadata
     alternates: {
       canonical,
       languages: {
-        ko: getPathname({ href: pathname, locale: "ko" }),
-        en: getPathname({ href: pathname, locale: "en" }),
+        ko: getPathname({ href, locale: "ko" }),
+        en: getPathname({ href, locale: "en" }),
       },
     },
     openGraph: {

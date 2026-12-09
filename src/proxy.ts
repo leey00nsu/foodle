@@ -25,7 +25,7 @@ export function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     "/admin/:path*", "/api/admin/:path*",
-    "/", "/play", "/play/result", "/records", "/cookbook",
-    "/(en|ko)", "/(en|ko)/play", "/(en|ko)/play/result", "/(en|ko)/records", "/(en|ko)/cookbook",
+    "/", "/play", "/play/result", "/play/archive/:date", "/play/archive/:date/result", "/records", "/cookbook",
+    "/(en|ko)", "/(en|ko)/play", "/(en|ko)/play/result", "/(en|ko)/play/archive/:date", "/(en|ko)/play/archive/:date/result", "/(en|ko)/records", "/(en|ko)/cookbook",
   ],
 };

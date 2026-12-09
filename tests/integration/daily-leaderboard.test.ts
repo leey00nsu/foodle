@@ -112,7 +112,7 @@ async function legacyState() {
         - 'blueprint_version' - 'blueprint' - 'image_mode' - 'menu_name' - 'menu_name_en'
         - 'ingredient_catalog_version' order by p.id)
         from daily_puzzles p) as puzzles,
-      (select jsonb_agg(to_jsonb(s) order by s.id) from game_sessions s) as sessions,
+      (select jsonb_agg(to_jsonb(s) - 'play_mode' order by s.id) from game_sessions s) as sessions,
       (select jsonb_agg(to_jsonb(c) - 'submitted_at' order by c.id) from pending_cooks c) as pending,
       (select jsonb_agg(to_jsonb(a) - 'submitted_at' order by a.id) from cook_attempts a) as attempts,
       (select jsonb_agg(to_jsonb(e) order by e.session_id) from leaderboard_entries e) as registrations
@@ -179,6 +179,7 @@ beforeAll(async () => {
   await migrateDishNames(databaseUrl.toString(), { apply: true });
   await migrateDatabase(databaseUrl.toString());
   expect(await legacyState()).toEqual(original);
+  expect((await pool.query("select distinct play_mode from game_sessions")).rows).toEqual([{ play_mode: "daily" }]);
   const { rows: converted } = await pool.query(`
     select id from daily_puzzles
     where combination_prompt_version is not null or combination_prompts is not null

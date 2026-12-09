@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Foodle · 지난 요리 아카이브</title>
+<style>
+:root{font:1rem/1.55 system-ui,sans-serif;color:#402419;background:#fff7ed}
+*{box-sizing:border-box}
+body{max-width:68rem;margin:auto;padding:clamp(1rem,3vw,2.5rem)}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(1.65rem,4vw,2.5rem);line-height:1.2}
+h2{font-size:1.15rem}
+h3{font-size:1.05rem}
+p+p{margin-top:.45rem}
+header>p{margin-top:.55rem;color:#6e4635}
+.compare,.details{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin:1.35rem 0}
+.screen,.details section{min-width:0;padding:1rem;border:1px solid #e7c5a8;border-radius:1.05rem;background:#fffdfa}
+.panel{display:grid;gap:.65rem;margin-top:.8rem;padding:.85rem;border-radius:.9rem;background:#fff3e4;border:1px solid #edcfb1}
+.photo{display:block;width:min(100%,9.5rem);aspect-ratio:1;object-fit:cover;margin:auto;background:#ffe5c8;border-radius:.7rem}
+.row,.ingredients{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem}
+.tag,.pill{padding:.18rem .55rem;border:1px solid #e7c5a8;border-radius:3rem;background:#fffaf2;font-size:.84rem}
+.pill{font-weight:750}
+.cta{display:block;border:1px solid #b56b19;border-radius:3rem;background:#ffcf49;color:#492c10;text-align:center;padding:.5rem .75rem;font-weight:800;text-decoration:none}
+.small{font-size:.87rem;color:#624437}
+.ranking{padding:.55rem .65rem;border:1px solid #edcfb1;border-radius:.62rem;background:#fffaf2}
+.steps{margin:.65rem 0 0;padding:0 0 0 1.3rem}
+.steps li+li{margin-top:.35rem}
+.note{margin-top:1rem;padding:.85rem;border-radius:.75rem;background:#ffeedb}
+a{color:#673615}
+code{overflow-wrap:anywhere}
+table{width:100%;border-collapse:collapse;margin-top:.55rem;text-align:left}
+th,td{padding:.45rem;border-bottom:1px solid #edcfb1;vertical-align:top}
+.data{margin:1rem 0;padding:1rem;border:1px solid #e7c5a8;border-radius:.9rem;background:#fffdfa}
+@media(max-width:675px){.compare,.details{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+<h1>달력에서 지난 요리 다시 만나기</h1>
+<p>같은 미완료 날짜의 달력 상세와 이후 흐름을 비교한 목업입니다. 날짜와 음식은 설명용 예시입니다.</p>
+</header>
+<main>
+<div class="compare">
+  <article class="screen">
+    <h2>현재 · 달력 상세</h2>
+    <div class="panel">
+      <h3>12월 6일의 요리</h3>
+      <img class="photo" src="../../../../public/fixture-target.svg" width="152" height="152" alt="예시 목표 요리">
+      <strong>비빔밥</strong>
+      <div class="ingredients" aria-label="공개된 정답 재료 예시">
+        <span class="tag">밥</span><span class="tag">소고기</span><span class="tag">계란</span>
+      </div>
+      <div class="ranking">12월 6일 공개 순위</div>
+    </div>
+    <p class="small">지난 날짜를 누르면 정답을 바로 볼 수 있고 조리 화면으로 이어지지 않습니다.</p>
+  </article>
+  <article class="screen">
+    <h2>제안 · 달력 상세</h2>
+    <div class="panel">
+      <div class="row"><h3>12월 6일의 요리</h3><span class="pill">아카이브</span></div>
+      <img class="photo" src="../../../../public/fixture-target.svg" width="152" height="152" alt="예시 목표 요리">
+      <a class="cta" href="#play">지난 요리 도전하기</a>
+      <p class="small">완료하면 요리명과 정답 재료를 볼 수 있어요.</p>
+      <div class="ranking">12월 6일 공개 순위</div>
+    </div>
+    <p class="small">이전 시도가 있으면 버튼이 ‘이어서 도전하기’로 바뀌고 남은 기회를 보여 줍니다.</p>
+  </article>
+</div>
+<div class="details">
+  <section id="play">
+    <h2>제안 · 아카이브 플레이</h2>
+    <div class="panel">
+      <div class="row"><span class="pill">아카이브 · 12월 6일</span><strong>남은 기회 3회</strong></div>
+      <img class="photo" src="../../../../public/fixture-target.svg" width="152" height="152" alt="예시 목표 요리">
+      <div class="row" aria-label="선택할 재료 자리 예시"><span class="tag">재료 선택</span><span class="tag">재료 선택</span><span class="tag">재료 선택</span></div>
+      <span class="cta">요리하기</span>
+    </div>
+    <ol class="steps"><li>출제 당시 후보와 사진으로 플레이합니다.</li><li>완료하면 해당 날짜의 결과를 보고 달력으로 돌아갑니다.</li></ol>
+  </section>
+  <section>
+    <h2>제안 · 완료 예시</h2>
+    <div class="panel">
+      <span class="pill">아카이브 · 12월 6일</span>
+      <strong>비빔밥 · 2회 성공 · 별 2개</strong>
+      <div class="row"><span class="tag">밥</span><span class="tag">소고기</span><span class="tag">계란</span></div>
+      <span class="cta">달력으로 돌아가기</span>
+    </div>
+    <p class="small">개인 달력과 도감에 완료 기록을 표시합니다. 일일 랭킹, 연속 성공, 오늘의 함정 집계는 완료 전과 같습니다.</p>
+  </section>
+</div>
+<section class="data" aria-labelledby="record-start">
+<h2 id="record-start">기록 시작점 · 실제 운영 목표 사진</h2>
+<table>
+<thead><tr><th scope="col">회차</th><th scope="col">이미지 크기</th><th scope="col">현재</th><th scope="col">제안</th></tr></thead>
+<tbody>
+<tr><th scope="row">12월 4일 BLT 피자</th><td>256×256</td><td>공개 상세</td><td>기록 제외</td></tr>
+<tr><th scope="row">12월 5일 양저우 볶음밥</th><td>512×512</td><td>공개 상세</td><td>기록 유지 · 미완료 시 도전</td></tr>
+</tbody>
+</table>
+<p class="small">운영 목표 파일에서 읽은 규격입니다. 512×512 출제로 확인된 회차만 달력·도감·개인 집계와 아카이브에 표시합니다.</p>
+</section>
+<section class="data" aria-labelledby="today-preview">
+<h2 id="today-preview">오늘의 미완료 회차 · 달력 상세</h2>
+<div class="compare">
+  <article class="screen">
+    <h3>기존 미리보기</h3>
+    <div class="panel"><strong>오늘의 요리</strong><div class="photo" role="img" aria-label="가려진 목표 사진">?</div></div>
+  </article>
+  <article class="screen">
+    <h3>변경 제안</h3>
+    <div class="panel"><strong>오늘의 요리</strong><img class="photo" src="../../../../public/fixture-target.svg" width="152" height="152" alt="예시 목표 사진"><span class="cta">도전하기</span></div>
+  </article>
+</div>
+<p class="small">달력에서 오늘을 열면 게임판과 같은 목표 사진을 표시합니다. 도전하기를 누르면 오늘 게임판으로 이동하며 요리명과 정답 재료는 완료 후 공개합니다.</p>
+</section>
+<section class="data" aria-labelledby="performance-by-day">
+<h2 id="performance-by-day">달력 상세의 성적과 순위</h2>
+<p class="small">같은 날짜를 하루에 한 명은 일일 모드로 성공하고 나중에 한 명은 아카이브에서 실패했으며 두 사람 다 닉네임을 등록하지 않은 예시입니다.</p>
+<div class="compare">
+  <article class="screen">
+    <h3>기존 미리보기</h3>
+    <div class="panel"><strong>셰프 순위</strong><p>이날 순위에 등록한 셰프가 없어요.</p></div>
+  </article>
+  <article class="screen">
+    <h3>변경 제안</h3>
+    <div class="panel">
+      <strong>다른 셰프들의 성적은?</strong>
+      <div class="row"><span class="pill">참여한 셰프 2명</span><span class="pill">전체 성공률 50%</span></div>
+      <div class="ranking">1회 성공 50% · 2회 0% · 3회 0% · 실패 50%</div>
+    </div>
+    <div class="panel"><strong>셰프 순위</strong><p>이날 순위에 등록한 셰프가 없어요.</p></div>
+  </article>
+</div>
+</section>
+<p class="note">기록 대상이지만 조리 이미지가 부족하면 준비 안내와 공개 순위를 보여 줍니다. 오늘은 오늘의 플레이를 사용하고, 미래 또는 미게시 회차는 열 수 없습니다.</p>
+<section class="data" aria-labelledby="validated">
+<h2 id="validated">기능 브랜치에서 확인한 결과</h2>
+<ul class="steps">
+<li>격리 브라우저에서 지난 날짜의 도전과 이어하기, 한·영 전환 중 선택 보존, 성공과 3회 실패, 완료 결과 복원을 확인했습니다.</li>
+<li>테스트 DB에서 256×256 기록 제외, 512×512 회차 유지, 이미지가 부족한 날짜의 안내, 기존 랭킹과 연속 기록의 분리를 확인했습니다.</li>
+</ul>
+<p class="small">상단 화면은 구현 전후를 보여 주는 설명용 목업입니다. 검증 범위는 <a href="../tasks.md#테스트-실행-기록">테스트 실행 기록</a>에 있습니다.</p>
+</section>
+</main>
+<footer class="note">
+<p>현재 화면의 구성과 데이터는 <code>src/_pages/records/archive-dialog.tsx</code>, <code>src/server/puzzle-archive/archive-service.ts</code>, 제출 날짜 확인은 <code>src/server/play/game-service.ts</code>를 기준으로 정리했습니다.</p>
+<p><a href="../spec.md">FR-1 달력 · FR-2 플레이 · FR-3 집계 · FR-4 기록 시작점</a></p>
+</footer>
+</body>
+</html>

@@ -1,16 +1,16 @@
 "use client";
 
-import { useIsFetching, useIsMutating, useQuery } from "@tanstack/react-query";
+import { skipToken, useIsFetching, useIsMutating, useQuery } from "@tanstack/react-query";
 import { createContext, useContext, useMemo } from "react";
 import { useStore } from "zustand";
 
 import { toKstDate } from "@/shared/lib/kst-date";
 
-import { cookFeedbackKey, cookMutationKey, cookStatusKey, todayQuery, type CookCommand, type PlaySource, type TodayKey, type TodayScreen } from "../api/play-requests";
+import { cookFeedbackKey, cookMutationKey, cookStatusKey, playQuery, type CookCommand, type PlaySource, type PlayKey, type PlayScreen } from "../api/play-requests";
 import type { CookFailure } from "./play-state";
 import type { PlayStore } from "./play-store";
 
-export const TodayContext = createContext<{ key: TodayKey; reloadToday: () => void } | null>(null);
+export const PlayQueryContext = createContext<{ key: PlayKey; reload: () => void } | null>(null);
 export const PlayStoreContext = createContext<PlayStore | null>(null);
 
 export type PlayIntent =
@@ -20,15 +20,17 @@ export type PlayIntent =
 
 export const PlayActionsContext = createContext<((source: PlaySource, intent: PlayIntent) => void) | null>(null);
 
-export function useTodayScreen(): { screen: TodayScreen; reloadToday: () => void } {
-  const context = useContext(TodayContext);
-  if (!context) throw new Error("Missing today query coordinator");
-  const query = useQuery({ ...todayQuery(context.key), enabled: false });
+export function usePlayScreen(): { screen: PlayScreen; reload: () => void; archiveDate?: string } {
+  const context = useContext(PlayQueryContext);
+  if (!context) throw new Error("Missing play query coordinator");
+  const query = useQuery({ ...playQuery(context.key), enabled: false });
+  const archiveDate = context.key[1] === "archive" ? context.key[3] : undefined;
   return {
-    screen: context.key[3] === toKstDate(new Date())
+    archiveDate,
+    screen: archiveDate || context.key[3] === toKstDate(new Date())
       ? query.data ?? { status: query.isError ? "error" : "loading" }
       : { status: "loading" },
-    reloadToday: context.reloadToday,
+    reload: context.reload,
   };
 }
 
@@ -51,16 +53,16 @@ export function usePlayActions(source: PlaySource) {
 }
 
 export function useCookNetwork(source: PlaySource, submissionId?: string) {
-  const context = useContext(TodayContext);
-  if (!context) throw new Error("Missing today query coordinator");
+  const context = useContext(PlayQueryContext);
+  if (!context) throw new Error("Missing play query coordinator");
   const instance = context.key[2];
-  const failures = useQuery<CookFailure | null>({ queryKey: cookFeedbackKey(instance, source), enabled: false });
+  const failures = useQuery<CookFailure | null>({ queryKey: cookFeedbackKey(instance, source), queryFn: skipToken });
   const posts = useIsMutating({
     mutationKey: cookMutationKey(instance),
     predicate: ({ state }) => {
       const command = state.variables as CookCommand | undefined;
       return command?.submissionId === submissionId && command?.date === source.date
-        && command?.puzzleId === source.puzzleId && command?.session === source.session;
+        && command?.puzzleId === source.puzzleId && command?.session === source.session && command?.mode === source.mode;
     },
   });
   const reads = useIsFetching({

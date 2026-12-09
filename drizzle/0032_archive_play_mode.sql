@@ -1,0 +1,2 @@
+ALTER TABLE "game_sessions" ADD COLUMN "play_mode" text DEFAULT 'daily' NOT NULL;--> statement-breakpoint
+ALTER TABLE "game_sessions" ADD CONSTRAINT "game_sessions_play_mode_check" CHECK ("game_sessions"."play_mode" in ('daily', 'archive'));
