@@ -1,0 +1,70 @@
+{
+  "batchId": "24ae16b7-6953-4fd0-b5ec-905777e631e3",
+  "modelKey": "modal-z-image-turbo-t2i",
+  "seed": 624750261,
+  "requestedAt": "2026-12-10T07:17:12.507Z",
+  "images": [
+    {
+      "label": "match-3",
+      "width": 512,
+      "height": 512,
+      "advanced__steps": 8,
+      "advanced__cfg": 1,
+      "advanced__quality": 80,
+      "seed": 624750261,
+      "prompt": "A generous mound of steamed short-grain rice forms the base, lightly glossed with sesame oil. Neat, modest sections of blanched, seasoned spinach, soybean sprouts, and tender braised fernbrake remain arranged over it, with toasted sesame seeds and a spoonful of red chili paste visible. A sunny-side-up egg rests at the center.\nA modest section of thin, browned, sesame-seasoned beef strips sits among the toppings.\nA small section of finely julienned carrot, lightly sautéed and still distinctly orange, sits among the toppings.\nA small section of thinly sliced, browned shiitake mushrooms sits among the toppings.\nServe in a wide Korean ceramic bowl. Use a slightly elevated three-quarter view with the entire bowl in frame, soft natural light, and a simple neutral background."
+    },
+    {
+      "label": "match-2",
+      "width": 512,
+      "height": 512,
+      "advanced__steps": 8,
+      "advanced__cfg": 1,
+      "advanced__quality": 80,
+      "seed": 624750261,
+      "prompt": "A generous mound of steamed short-grain rice forms the base, lightly glossed with sesame oil. Neat, modest sections of blanched, seasoned spinach, soybean sprouts, and tender braised fernbrake remain arranged over it, with toasted sesame seeds and a spoonful of red chili paste visible. A sunny-side-up egg rests at the center.\nA small section of finely julienned carrot, lightly sautéed and still distinctly orange, sits among the toppings.\nA modest section of thin, browned, sesame-seasoned pork strips sits among the toppings.\nA small section of thinly sliced, browned shiitake mushrooms sits among the toppings.\nServe in a wide Korean ceramic bowl. Use a slightly elevated three-quarter view with the entire bowl in frame, soft natural light, and a simple neutral background."
+    },
+    {
+      "label": "match-1",
+      "width": 512,
+      "height": 512,
+      "advanced__steps": 8,
+      "advanced__cfg": 1,
+      "advanced__quality": 80,
+      "seed": 624750261,
+      "prompt": "A generous mound of steamed short-grain rice forms the base, lightly glossed with sesame oil. Neat, modest sections of blanched, seasoned spinach, soybean sprouts, and tender braised fernbrake remain arranged over it, with toasted sesame seeds and a spoonful of red chili paste visible. A sunny-side-up egg rests at the center.\nA modest section of thin, browned chicken breast strips sits among the toppings.\nA modest section of thin, browned, sesame-seasoned pork strips sits among the toppings.\nA small section of thinly sliced, browned shiitake mushrooms sits among the toppings.\nServe in a wide Korean ceramic bowl. Use a slightly elevated three-quarter view with the entire bowl in frame, soft natural light, and a simple neutral background."
+    },
+    {
+      "label": "match-0",
+      "width": 512,
+      "height": 512,
+      "advanced__steps": 8,
+      "advanced__cfg": 1,
+      "advanced__quality": 80,
+      "seed": 624750261,
+      "prompt": "A generous mound of steamed short-grain rice forms the base, lightly glossed with sesame oil. Neat, modest sections of blanched, seasoned spinach, soybean sprouts, and tender braised fernbrake remain arranged over it, with toasted sesame seeds and a spoonful of red chili paste visible. A sunny-side-up egg rests at the center.\nA modest section of thin, browned chicken breast strips sits among the toppings.\nA modest section of thin, browned, sesame-seasoned pork strips sits among the toppings.\nA modest section of thin, browned smoked duck slices sits among the toppings.\nServe in a wide Korean ceramic bowl. Use a slightly elevated three-quarter view with the entire bowl in frame, soft natural light, and a simple neutral background."
+    }
+  ],
+  "results": [
+    {
+      "label": "match-3",
+      "url": "https://assets.leey00nsu.com/cmjwsuzk20002qm2d42ck1x2j/cmxh868bd024n2irycr9u36xb-512x512-webp.webp",
+      "requestId": "c5720ba5-d440-4bd3-846f-877b24c4aafe"
+    },
+    {
+      "label": "match-2",
+      "url": "https://assets.leey00nsu.com/cmjwsuzk20002qm2d42ck1x2j/cmxh868bc024k2iry0b2e7g14-512x512-webp.webp",
+      "requestId": "d60b60e0-7f8c-4306-a291-5c3c2720e2d1"
+    },
+    {
+      "label": "match-1",
+      "url": "https://assets.leey00nsu.com/cmjwsuzk20002qm2d42ck1x2j/cmxh868bd024l2iry951x5j7h-512x512-webp.webp",
+      "requestId": "83902fee-8e6c-4486-be8a-3011573849a0"
+    },
+    {
+      "label": "match-0",
+      "url": "https://assets.leey00nsu.com/cmjwsuzk20002qm2d42ck1x2j/cmxh868bd024m2iryfy1f12b8-512x512-webp.webp",
+      "requestId": "7f3c0995-9a4c-4c68-9cbe-1d01851d6096"
+    }
+  ]
+}

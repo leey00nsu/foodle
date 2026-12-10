@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Foodle 비빔밥 출제 비교</title>
+<style>
+:root{color-scheme:light;--ink:#3e271e;--muted:#654a3d;--edge:#e5d2c3;--page:#fbf2e7;--card:#fffaf4;--focus:#884128}
+*{box-sizing:border-box} body{margin:0;background:var(--page);color:var(--ink);font-family:system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif;line-height:1.6}
+main{max-width:1080px;margin:auto;padding:clamp(1rem,4vw,3rem)} h1,h2,h3,p{margin:0} h1{font-size:clamp(1.8rem,4vw,2.65rem);line-height:1.2} h2{font-size:1.48rem;margin-bottom:.72rem}
+section{margin-top:2rem} p{color:var(--muted)} header>p{margin-top:.65rem} a{color:#78351f;text-underline-offset:.18em}
+.compare{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(.75rem,2.4vw,1.5rem);align-items:start}
+figure,.flow,.finding{margin:0;background:var(--card);border:1px solid var(--edge);border-radius:1rem;overflow:hidden}
+figure img{display:block;width:100%;height:auto;aspect-ratio:1;object-fit:cover;background:#ece3db}
+figcaption,.flow,.finding{padding:clamp(.72rem,2vw,1.12rem)} figcaption strong,.labels{display:block}.labels{margin:.14rem 0 .3rem;color:#78351f;font-weight:700}
+details{margin-top:.65rem}summary{cursor:pointer;color:#78351f}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.85rem;background:#f8ecdf;padding:.8rem;border-radius:.5rem}
+.finding{margin-top:.9rem;border-left:.28rem solid #cf784d}.flow h3{font-size:1.05rem;margin-bottom:.25rem}.flow p+p{margin-top:.45rem}
+a:focus-visible,summary:focus-visible{outline:2px solid var(--focus);outline-offset:2px}footer{margin-top:1.5rem;font-size:.92rem;color:var(--muted)}
+@media(max-width:640px){.compare{grid-template-columns:1fr}}
+</style>
+</head>
+<body><main>
+<header>
+<h1>비빔밥의 정체성을 공통 베이스에 남기기</h1>
+<p>모든 신규 메뉴에 적용할 출제 구조를 12월 10일 운영 비빔밥으로 비교합니다. 첫 비교는 직접 작성한 설계도로, 자동 보정 비교는 GPT-6 Luna가 수정한 설계도로 생성했습니다. 두 비교 모두 운영과 같은 Leesfield 모델, 시드 624750261, 512×512 WebP 품질 80을 사용했습니다.</p>
+</header>
+<section aria-labelledby="review-materiality">
+<h2 id="review-materiality">정답 사진과 조합 비교의 보완 기준</h2>
+<div class="compare">
+<div class="flow"><h3>기존 판정 사례</h3><p>돈코츠 라멘의 차슈 장수가 사진별로 달라졌고, 메추리알을 닭 달걀과 구분하기 어려워 보완 판정을 받았습니다.</p></div>
+<div class="flow"><h3>보강할 기준</h3><p>차슈 장수 차이는 메뉴와 선택 단서에 영향이 없으면 허용합니다. 선택 단서가 실제로 누락됐거나 다른 음식처럼 보이는 근거가 있으면 보완합니다. 재료를 보는 모델의 판단이 불확실하더라도 메뉴와 비교가 성립하면 참고만 남기고 통과합니다. 예를 들어 돈코츠 라멘 시안의 사진 중앙에 작은 갓과 긴 줄기가 보이는 경우, 팽이버섯이 확실히 없다고 판단해서 막지 않습니다.</p></div>
+</div><p>FR-2 및 FR-4 · 기존 보완 대상의 같은 사진에 적용해 판정이 바뀐 이유를 날짜별로 남깁니다.</p>
+</section>
+<section aria-labelledby="position-collision">
+<h2 id="position-collision">한 자리에 비슷한 재료 세 개를 고른 경우</h2>
+<div class="compare">
+<div class="flow"><h3>현재 구현 후보 · 대표 사진 4장</h3><p>정답 → 한 재료 교체 → 두 재료 교체 → 세 재료 교체를 비교합니다. 시각적 역할이 서로 다른 조합에서는 각 재료가 자기 자리에 놓입니다. 같은 위치를 가진 세 재료를 고르는 조합은 네 장에 포함되지 않을 수 있습니다.</p><p>비빔밥에서 고기 세 종류에 같은 위치를 명시하자 일부 재료가 이동하고 서로 경계가 붙었습니다.</p></div>
+<div class="flow"><h3>제안 · 대표 사진 4장과 위치 충돌 사진 1장</h3><p>고기 세 종류가 한 위치에 몰리면 같은 그릇에서 각 단면을 볼 수 있는 세 곳에 나눠 담습니다. 대표 네 장과 이 사진이 확인되면 나머지 215장을 생성합니다.</p><p>검수 자료는 날짜마다 정답과 2·1·0개 일치 사진을 한 줄에 보여 주고, 운영 보유 자산인지 미리보기인지 표시합니다.</p></div>
+</div><p>FR-1–4 · 같은 조합 키와 시드로 배치·사진·검수·재개를 확인합니다. 이 중 5장 검수 단계는 명세 보강안입니다.</p>
+</section>
+<section aria-labelledby="serving-first">
+<h2 id="serving-first">요리명과 서빙 형태를 앞에 쓴 비빔밥</h2>
+<p>새 사진은 Leesfield의 같은 모델과 시드 624750261, 512×512 WebP 품질 80으로 만들었습니다. 사진 아래에서 실제 전송한 문장을 볼 수 있습니다.</p>
+<div class="compare"><figure><img width="512" height="512" src="bibimbap/current-answer.webp" alt="기존 운영 목표"><figcaption><strong>기존 운영 목표</strong><span class="labels">소고기 · 당근 · 시금치</span></figcaption></figure><figure><img width="512" height="512" src="bibimbap/serving-first-auto/new-match-3.webp" alt="새 자동 출제 목표"><figcaption><strong>새 자동 출제 목표</strong><span class="labels">소고기 · 당근 · 계란</span><details><summary>전송한 전체 영문 프롬프트</summary><pre>Bibimbap is served in a wide, shallow Korean bowl, with warm rice beneath colorful seasoned namul arranged in distinct sections. Spinach, soybean sprouts, shiitake mushrooms, and napa cabbage kimchi provide familiar contrasting greens, pale sprouts, earthy browns, and vivid red. A glossy spoonful of gochujang, sesame oil, and sesame seeds completes the ready-to-mix serving.
+Thin, tender strips of lightly browned seasoned beef form a modest section among the toppings.
+A modest section of softly sautéed, fine orange carrot matchsticks rests among the toppings.
+A single sunny-side-up fried egg with a softly set white and glossy yolk rests near the center.
+Use a slightly elevated three-quarter view with the entire bowl centered and comfortably framed. Soft, even natural light and a plain warm-gray background.</pre></details></figcaption></figure></div>
+<div class="finding"><strong>새 자동 설계의 대표 사진 검수 · 탈락</strong>
+<p>첫 사진은 비빔밥으로서 그릇과 밥, 나물·버섯·김치의 구성이 자연스럽고 완성된 한 끼 분량으로 보입니다. 목표 재료인 소고기, 당근채, 달걀도 각각 식별 가능합니다. 다만 2·3번 사진에는 고추장 한 숟가락이 분명하게 보이지 않아 고정 구성과의 비교가 깨지고, 4번 사진에서는 닭가슴살·돼지고기·훈제오리 세 재료가 서로 구별되는 단면으로 확인되지 않습니다. 특히 훈제오리는 다른 고기와 구별할 단서가 부족합니다. 전체적으로 모든 사진과 재료 교체 비교가 기준을 충족하지 못합니다.</p><a href="bibimbap/serving-first-auto/verdict.json">판정 기록</a></div>
+<details><summary>새 자동 설계의 나머지 대표 조합 3장</summary><div class="compare"><figure><img width="512" height="512" src="bibimbap/serving-first-auto/new-match-2.webp" alt="새 자동 설계 · 정답 2개"><figcaption><strong>새 자동 설계 · 정답 2개</strong><span class="labels">당근 · 계란 · 돼지고기</span><details><summary>전송한 전체 영문 프롬프트</summary><pre>Bibimbap is served in a wide, shallow Korean bowl, with warm rice beneath colorful seasoned namul arranged in distinct sections. Spinach, soybean sprouts, shiitake mushrooms, and napa cabbage kimchi provide familiar contrasting greens, pale sprouts, earthy browns, and vivid red. A glossy spoonful of gochujang, sesame oil, and sesame seeds completes the ready-to-mix serving.
+A modest section of softly sautéed, fine orange carrot matchsticks rests among the toppings.
+A single sunny-side-up fried egg with a softly set white and glossy yolk rests near the center.
+Thin, lightly browned strips of cooked pork form a modest section among the toppings.
+Use a slightly elevated three-quarter view with the entire bowl centered and comfortably framed. Soft, even natural light and a plain warm-gray background.</pre></details></figcaption></figure>
+<figure><img width="512" height="512" src="bibimbap/serving-first-auto/new-match-1.webp" alt="새 자동 설계 · 정답 1개"><figcaption><strong>새 자동 설계 · 정답 1개</strong><span class="labels">닭가슴살 · 계란 · 돼지고기</span><details><summary>전송한 전체 영문 프롬프트</summary><pre>Bibimbap is served in a wide, shallow Korean bowl, with warm rice beneath colorful seasoned namul arranged in distinct sections. Spinach, soybean sprouts, shiitake mushrooms, and napa cabbage kimchi provide familiar contrasting greens, pale sprouts, earthy browns, and vivid red. A glossy spoonful of gochujang, sesame oil, and sesame seeds completes the ready-to-mix serving.
+Tender, lightly browned strips of cooked chicken breast form a modest section among the toppings.
+A single sunny-side-up fried egg with a softly set white and glossy yolk rests near the center.
+Thin, lightly browned strips of cooked pork form a modest section among the toppings.
+Use a slightly elevated three-quarter view with the entire bowl centered and comfortably framed. Soft, even natural light and a plain warm-gray background.</pre></details></figcaption></figure>
+<figure><img width="512" height="512" src="bibimbap/serving-first-auto/new-match-0.webp" alt="새 자동 설계 · 정답 0개"><figcaption><strong>새 자동 설계 · 정답 0개</strong><span class="labels">닭가슴살 · 돼지고기 · 훈제오리</span><details><summary>전송한 전체 영문 프롬프트</summary><pre>Bibimbap is served in a wide, shallow Korean bowl, with warm rice beneath colorful seasoned namul arranged in distinct sections. Spinach, soybean sprouts, shiitake mushrooms, and napa cabbage kimchi provide familiar contrasting greens, pale sprouts, earthy browns, and vivid red. A glossy spoonful of gochujang, sesame oil, and sesame seeds completes the ready-to-mix serving.
+Tender, lightly browned strips of cooked chicken breast form a modest section among the toppings.
+Thin, lightly browned strips of cooked pork form a modest section among the toppings.
+Thin, warm slices of smoked duck form a modest section among the toppings.
+Use a slightly elevated three-quarter view with the entire bowl centered and comfortably framed. Soft, even natural light and a plain warm-gray background.</pre></details></figcaption></figure></div></details>
+<h3>정답 재료 3개를 그대로 두고 돌솥으로 비교</h3>
+<p>두 사진은 소고기·당근·표고버섯의 프롬프트와 생성 설정을 공유합니다. 오른쪽은 비빔밥 이름과 검은 돌솥으로 시작하고 고사리와 나물의 외형을 구체화한 비교용 프롬프트로 만들었습니다.</p>
+<div class="compare"><figure><img width="512" height="512" src="bibimbap/complete-dish/new-match-3.webp" alt="직전 설계 · 도자기 그릇"><figcaption><strong>직전 설계 · 도자기 그릇</strong><span class="labels">소고기 · 당근 · 표고버섯</span><details><summary>전송한 전체 영문 프롬프트</summary><pre>A generous mound of steamed short-grain rice forms the base, lightly glossed with sesame oil. Neat, modest sections of blanched, seasoned spinach, soybean sprouts, and tender braised fernbrake remain arranged over it, with toasted sesame seeds and a spoonful of red chili paste visible. A sunny-side-up egg rests at the center.
+A modest section of thin, browned, sesame-seasoned beef strips sits among the toppings.
+A small section of finely julienned carrot, lightly sautéed and still distinctly orange, sits among the toppings.
+A small section of thinly sliced, browned shiitake mushrooms sits among the toppings.
+Serve in a wide Korean ceramic bowl. Use a slightly elevated three-quarter view with the entire bowl in frame, soft natural light, and a simple neutral background.</pre></details></figcaption></figure><figure><img width="512" height="512" src="bibimbap/serving-first-control/new-match-3.webp" alt="비교용 설계 · 검은 돌솥"><figcaption><strong>비교용 설계 · 검은 돌솥</strong><span class="labels">소고기 · 당근 · 표고버섯</span><details><summary>전송한 전체 영문 프롬프트</summary><pre>Traditional Korean bibimbap served sizzling in a wide black stone pot (dolsot), with wisps of steam. Steamed short-grain white rice is ringed by neat sections of dark glossy spinach, pale bean sprouts with yellow tips, and slender olive-brown fernbrake stems with curled tips. A sunny-side-up egg with a glossy yolk sits in the center beside a spoonful of vivid red gochujang, with toasted sesame scattered over the bowl.
+A modest section of thin, browned, sesame-seasoned beef strips sits among the toppings.
+A small section of finely julienned carrot, lightly sautéed and still distinctly orange, sits among the toppings.
+A small section of thinly sliced, browned shiitake mushrooms sits among the toppings.
+Use a slightly elevated three-quarter view with the entire bowl in frame, soft natural light, and a simple neutral background.</pre></details></figcaption></figure></div>
+</section>
+<section aria-labelledby="complete-dish"><h2 id="complete-dish">완성 요리 우선 설계로 다시 만든 목표 사진</h2>
+<div class="compare"><figure><img width="512" height="512" src="bibimbap/current-answer.webp" alt="기존 운영 목표 사진"><figcaption><strong>기존 운영 목표 사진</strong><span class="labels">소고기 · 당근 · 시금치</span></figcaption></figure>
+<figure><img width="512" height="512" src="bibimbap/complete-dish/new-match-3.webp" alt="완성 요리 우선 · 정답 3개 · 소고기 · 당근 · 표고버섯"><figcaption><strong>완성 요리 우선 · 정답 3개</strong><span class="labels">소고기 · 당근 · 표고버섯</span><details><summary>전송한 전체 영문 프롬프트</summary><pre>A generous mound of steamed short-grain rice forms the base, lightly glossed with sesame oil. Neat, modest sections of blanched, seasoned spinach, soybean sprouts, and tender braised fernbrake remain arranged over it, with toasted sesame seeds and a spoonful of red chili paste visible. A sunny-side-up egg rests at the center.
+A modest section of thin, browned, sesame-seasoned beef strips sits among the toppings.
+A small section of finely julienned carrot, lightly sautéed and still distinctly orange, sits among the toppings.
+A small section of thinly sliced, browned shiitake mushrooms sits among the toppings.
+Serve in a wide Korean ceramic bowl. Use a slightly elevated three-quarter view with the entire bowl in frame, soft natural light, and a simple neutral background.</pre></details></figcaption></figure></div>
+<div class="finding"><strong>목표 사진 구성 검수 탈락 · 대표 4장 전체 탈락</strong><p>서빙 판단: 사진만 보면 밥, 달걀, 고추장과 여러 나물이 갖춰져 있어 비빔밥 한 그릇으로 그럴듯하고 완성도도 있습니다. 단서 판단: 소고기는 갈색의 가는 고기 조각, 당근은 주황색 채, 표고버섯은 갈색 갓과 밝은 속살로 각각 잘 구별됩니다. 다만 의도된 고정 재료인 고사리가 보이지 않아 구성 점검에는 실패합니다.</p><p>전체적으로 네 사진 모두 비빔밥으로 알아볼 수 있고, 밥·달걀·고추장과 주요 채소의 고정 구성이 대체로 유지됩니다. 하지만 의도된 고정 재료인 고사리가 어느 사진에서도 분명히 보이지 않습니다. 또한 두 번째 사진은 돼지고기 단서가 보이지 않고, 세 번째와 네 번째 사진은 지정된 육류들이 서로 구분되어 보이지 않아 재료 교체 비교가 성립하지 않습니다.</p><a href="bibimbap/complete-dish/verdict.json">GPT-6 Luna 판정 기록</a></div>
+<details><summary>같은 설계의 정답 2·1·0개 조합</summary><div class="compare"><figure><img width="512" height="512" src="bibimbap/complete-dish/new-match-2.webp" alt="완성 요리 우선 · 정답 2개 · 당근 · 돼지고기 · 표고버섯"><figcaption><strong>완성 요리 우선 · 정답 2개</strong><span class="labels">당근 · 돼지고기 · 표고버섯</span><details><summary>전송한 전체 영문 프롬프트</summary><pre>A generous mound of steamed short-grain rice forms the base, lightly glossed with sesame oil. Neat, modest sections of blanched, seasoned spinach, soybean sprouts, and tender braised fernbrake remain arranged over it, with toasted sesame seeds and a spoonful of red chili paste visible. A sunny-side-up egg rests at the center.
+A small section of finely julienned carrot, lightly sautéed and still distinctly orange, sits among the toppings.
+A modest section of thin, browned, sesame-seasoned pork strips sits among the toppings.
+A small section of thinly sliced, browned shiitake mushrooms sits among the toppings.
+Serve in a wide Korean ceramic bowl. Use a slightly elevated three-quarter view with the entire bowl in frame, soft natural light, and a simple neutral background.</pre></details></figcaption></figure>
+<figure><img width="512" height="512" src="bibimbap/complete-dish/new-match-1.webp" alt="완성 요리 우선 · 정답 1개 · 닭가슴살 · 돼지고기 · 표고버섯"><figcaption><strong>완성 요리 우선 · 정답 1개</strong><span class="labels">닭가슴살 · 돼지고기 · 표고버섯</span><details><summary>전송한 전체 영문 프롬프트</summary><pre>A generous mound of steamed short-grain rice forms the base, lightly glossed with sesame oil. Neat, modest sections of blanched, seasoned spinach, soybean sprouts, and tender braised fernbrake remain arranged over it, with toasted sesame seeds and a spoonful of red chili paste visible. A sunny-side-up egg rests at the center.
+A modest section of thin, browned chicken breast strips sits among the toppings.
+A modest section of thin, browned, sesame-seasoned pork strips sits among the toppings.
+A small section of thinly sliced, browned shiitake mushrooms sits among the toppings.
+Serve in a wide Korean ceramic bowl. Use a slightly elevated three-quarter view with the entire bowl in frame, soft natural light, and a simple neutral background.</pre></details></figcaption></figure>
+<figure><img width="512" height="512" src="bibimbap/complete-dish/new-match-0.webp" alt="완성 요리 우선 · 정답 0개 · 닭가슴살 · 돼지고기 · 훈제오리"><figcaption><strong>완성 요리 우선 · 정답 0개</strong><span class="labels">닭가슴살 · 돼지고기 · 훈제오리</span><details><summary>전송한 전체 영문 프롬프트</summary><pre>A generous mound of steamed short-grain rice forms the base, lightly glossed with sesame oil. Neat, modest sections of blanched, seasoned spinach, soybean sprouts, and tender braised fernbrake remain arranged over it, with toasted sesame seeds and a spoonful of red chili paste visible. A sunny-side-up egg rests at the center.
+A modest section of thin, browned chicken breast strips sits among the toppings.
+A modest section of thin, browned, sesame-seasoned pork strips sits among the toppings.
+A modest section of thin, browned smoked duck slices sits among the toppings.
+Serve in a wide Korean ceramic bowl. Use a slightly elevated three-quarter view with the entire bowl in frame, soft natural light, and a simple neutral background.</pre></details></figcaption></figure></div></details>
+</section>
+<section aria-labelledby="complete-dish-revision"><h2 id="complete-dish-revision">같은 메뉴의 자동 보정 결과</h2>
+<div class="compare"><figure><img width="512" height="512" src="bibimbap/complete-dish/new-match-3.webp" alt="보정 전 목표 사진"><figcaption><strong>보정 전 목표 사진</strong></figcaption></figure>
+<figure><img width="512" height="512" src="bibimbap/complete-dish-revision/new-match-3.webp" alt="자동 보정 · 정답 3개 · 소고기 · 당근 · 표고버섯"><figcaption><strong>자동 보정 · 정답 3개</strong><span class="labels">소고기 · 당근 · 표고버섯</span><details><summary>전송한 전체 영문 프롬프트</summary><pre>A bed of steamed short-grain rice, lightly glossed with sesame oil, remains visible beneath modest, separate portions of seasoned spinach, soybean sprouts, and dark, tender fernbrake. A sunny-side-up egg sits at the center, with a small mound of red chili paste and a light sprinkle of toasted sesame seeds completing the bowl.
+A modest section of thin, browned, sesame-seasoned beef strips rests at the lower left of the rice.
+A modest section of finely julienned, lightly sautéed carrot rests at the upper right of the rice, its orange color and slender cut distinct.
+A modest section of thin, browned shiitake slices rests at the lower right of the rice, showing their dark caps and pale interiors.
+Serve in a wide, shallow Korean ceramic bibimbap bowl. Use a slightly elevated three-quarter view with the whole bowl comfortably framed, soft natural light, and a plain neutral background.</pre></details></figcaption></figure></div>
+<div class="finding"><strong>목표 사진 구성 검수 탈락 · 대표 4장 전체 탈락</strong><p>서빙 판단: 사진만 보면 밥과 나물·고기·달걀·고추장이 담긴 그럴듯하고 완성된 비빔밥이며, 그릇과 담음새도 적절합니다. 단서 평가: 소고기는 갈색으로 볶은 조각, 당근은 선명한 주황색 채, 표고버섯은 어두운 갓과 밝은 속살이 보여 세 재료를 알아볼 수 있습니다. 다만 의도된 고정 구성인 고사리나물이 사진에서 확인되지 않아 의도된 조합으로는 실패입니다.</p><p>네 사진 모두 비빔밥으로 알아볼 수 있어 메뉴명 자체에는 부합합니다. 다만 의도된 고정 구성인 고사리나물이 네 사진 모두에서 보이지 않고, 3·4번은 지정된 애호박도 확인되지 않습니다. 특히 2→3번의 당근→애호박 교체가 사진에서 성립하지 않아 전체 비교가 통과하기 어렵습니다.</p><a href="bibimbap/complete-dish-revision/verdict.json">GPT-6 Luna 판정 기록</a></div>
+<details><summary>같은 설계의 정답 2·1·0개 조합</summary><div class="compare"><figure><img width="512" height="512" src="bibimbap/complete-dish-revision/new-match-2.webp" alt="자동 보정 · 정답 2개 · 당근 · 돼지고기 · 표고버섯"><figcaption><strong>자동 보정 · 정답 2개</strong><span class="labels">당근 · 돼지고기 · 표고버섯</span><details><summary>전송한 전체 영문 프롬프트</summary><pre>A bed of steamed short-grain rice, lightly glossed with sesame oil, remains visible beneath modest, separate portions of seasoned spinach, soybean sprouts, and dark, tender fernbrake. A sunny-side-up egg sits at the center, with a small mound of red chili paste and a light sprinkle of toasted sesame seeds completing the bowl.
+A modest section of finely julienned, lightly sautéed carrot rests at the upper right of the rice, its orange color and slender cut distinct.
+A modest section of thin, browned, sesame-seasoned pork strips rests at the lower left of the rice.
+A modest section of thin, browned shiitake slices rests at the lower right of the rice, showing their dark caps and pale interiors.
+Serve in a wide, shallow Korean ceramic bibimbap bowl. Use a slightly elevated three-quarter view with the whole bowl comfortably framed, soft natural light, and a plain neutral background.</pre></details></figcaption></figure>
+<figure><img width="512" height="512" src="bibimbap/complete-dish-revision/new-match-1.webp" alt="자동 보정 · 정답 1개 · 돼지고기 · 표고버섯 · 애호박"><figcaption><strong>자동 보정 · 정답 1개</strong><span class="labels">돼지고기 · 표고버섯 · 애호박</span><details><summary>전송한 전체 영문 프롬프트</summary><pre>A bed of steamed short-grain rice, lightly glossed with sesame oil, remains visible beneath modest, separate portions of seasoned spinach, soybean sprouts, and dark, tender fernbrake. A sunny-side-up egg sits at the center, with a small mound of red chili paste and a light sprinkle of toasted sesame seeds completing the bowl.
+A modest section of thin, browned, sesame-seasoned pork strips rests at the lower left of the rice.
+A modest section of thin, browned shiitake slices rests at the lower right of the rice, showing their dark caps and pale interiors.
+A modest section of finely julienned, lightly sautéed Korean zucchini rests at the upper right of the rice, its pale green color and slender cut distinct.
+Serve in a wide, shallow Korean ceramic bibimbap bowl. Use a slightly elevated three-quarter view with the whole bowl comfortably framed, soft natural light, and a plain neutral background.</pre></details></figcaption></figure>
+<figure><img width="512" height="512" src="bibimbap/complete-dish-revision/new-match-0.webp" alt="자동 보정 · 정답 0개 · 양송이버섯 · 돼지고기 · 애호박"><figcaption><strong>자동 보정 · 정답 0개</strong><span class="labels">양송이버섯 · 돼지고기 · 애호박</span><details><summary>전송한 전체 영문 프롬프트</summary><pre>A bed of steamed short-grain rice, lightly glossed with sesame oil, remains visible beneath modest, separate portions of seasoned spinach, soybean sprouts, and dark, tender fernbrake. A sunny-side-up egg sits at the center, with a small mound of red chili paste and a light sprinkle of toasted sesame seeds completing the bowl.
+A modest section of thin, browned button mushroom slices rests at the lower right of the rice, showing their rounded pale caps.
+A modest section of thin, browned, sesame-seasoned pork strips rests at the lower left of the rice.
+A modest section of finely julienned, lightly sautéed Korean zucchini rests at the upper right of the rice, its pale green color and slender cut distinct.
+Serve in a wide, shallow Korean ceramic bibimbap bowl. Use a slightly elevated three-quarter view with the whole bowl comfortably framed, soft natural light, and a plain neutral background.</pre></details></figcaption></figure></div></details>
+</section>
+<section aria-labelledby="answers"><h2 id="answers">정답 사진 비교</h2><div class="compare"><figure><img width="512" height="512" src="bibimbap/current-answer.webp" alt="운영 · 정답 3개 · 소고기 · 당근 · 시금치">
+    <figcaption><strong>운영 · 정답 3개</strong><span class="labels">소고기 · 당근 · 시금치</span>
+    <p>밥과 고추장 위에 정답 세 가지가 큰 덩어리로 분리돼 있어 바로 찾아낼 수 있습니다.</p></figcaption></figure><figure><img width="512" height="512" src="bibimbap/new-answer.webp" alt="새 예시 · 정답 3개 · 소고기 · 당근 · 시금치">
+    <figcaption><strong>새 예시 · 정답 3개</strong><span class="labels">소고기 · 당근 · 시금치</span>
+    <p>고정 달걀과 나물 덕분에 메뉴가 더 잘 드러납니다. 당근은 여전히 눈에 띄고 고추장은 거의 보이지 않습니다.</p><details><summary>실제 전송 프롬프트</summary><pre>Classic Korean bibimbap plated just before mixing. A shallow layer of steamed short-grain white rice shows only in small gaps. Place one sunny-side-up egg with an intact golden yolk at the center. Arrange seasoned dark brown bracken stems and fine ivory bellflower root strips in short overlapping sections around the egg. Tuck one small spoonful of gochujang at the edge of the rice. The food fills most of the bowl, with the added components nestled among the fixed namul in the same crowded ring instead of isolated piles.
+A few slender irregular strips of seared beef with fibrous, browned cut edges nestle between the bracken and the egg.
+A small tangle of lightly softened orange carrot matchsticks, cut very finely, runs alongside the ivory bellflower root.
+Blanched spinach with dark rounded leaves and soft green stems folds into the toppings near the edge of the egg.
+A straight-down overhead view, tightly framed around a wide, shallow ceramic bowl on a plain light-gray background, with soft, even daylight.</pre></details></figcaption></figure></div></section>
+<section aria-labelledby="zero"><h2 id="zero">선택을 모두 틀려도 비빔밥처럼 보이는가</h2><div class="compare"><figure><img width="512" height="512" src="bibimbap/current-zero-correct.webp" alt="운영 · 정답 0개 · 콩나물 · 달걀 · 표고버섯">
+    <figcaption><strong>운영 · 정답 0개</strong><span class="labels">콩나물 · 달걀 · 표고버섯</span>
+    <p>달걀이 오답에만 있어, 이 조합이 목표 사진보다 익숙한 비빔밥으로 보입니다.</p></figcaption></figure><figure><img width="512" height="512" src="bibimbap/new-zero-correct.webp" alt="새 예시 · 정답 0개 · 표고버섯 · 무 · 깻잎">
+    <figcaption><strong>새 예시 · 정답 0개</strong><span class="labels">표고버섯 · 무 · 깻잎</span>
+    <p>고정 나물과 달걀이 남아 비빔밥 형태가 유지됩니다. 무와 도라지가 같은 채처럼 보이는 구간이 있습니다.</p><details><summary>실제 전송 프롬프트</summary><pre>Classic Korean bibimbap plated just before mixing. A shallow layer of steamed short-grain white rice shows only in small gaps. Place one sunny-side-up egg with an intact golden yolk at the center. Arrange seasoned dark brown bracken stems and fine ivory bellflower root strips in short overlapping sections around the egg. Tuck one small spoonful of gochujang at the edge of the rice. The food fills most of the bowl, with the added components nestled among the fixed namul in the same crowded ring instead of isolated piles.
+A small tangle of thin white daikon matchsticks tinted muted orange from chili seasoning runs alongside the ivory bellflower root.
+Thin dark-green ribbons of wilted perilla leaf with serrated edges fold into the toppings near the edge of the egg.
+A few slender curved shiitake strips with tan gills and deep brown caps nestle between the bracken and the egg.
+A straight-down overhead view, tightly framed around a wide, shallow ceramic bowl on a plain light-gray background, with soft, even daylight.</pre></details></figcaption></figure></div></section>
+<section aria-labelledby="near"><h2 id="near">비슷한 재료를 바꿨을 때도 구분되는가</h2><div class="compare"><figure><img width="512" height="512" src="bibimbap/new-two-correct.webp" alt="새 예시 · 정답 2개 · 소고기 · 당근 · 깻잎">
+    <figcaption><strong>새 예시 · 정답 2개</strong><span class="labels">소고기 · 당근 · 깻잎</span>
+    <p>시금치를 깻잎으로 바꿨습니다. 깻잎의 톱니 가장자리가 보이지만 의도한 가는 채보다 큰 잎으로 그려졌습니다.</p><details><summary>실제 전송 프롬프트</summary><pre>Classic Korean bibimbap plated just before mixing. A shallow layer of steamed short-grain white rice shows only in small gaps. Place one sunny-side-up egg with an intact golden yolk at the center. Arrange seasoned dark brown bracken stems and fine ivory bellflower root strips in short overlapping sections around the egg. Tuck one small spoonful of gochujang at the edge of the rice. The food fills most of the bowl, with the added components nestled among the fixed namul in the same crowded ring instead of isolated piles.
+A few slender irregular strips of seared beef with fibrous, browned cut edges nestle between the bracken and the egg.
+A small tangle of lightly softened orange carrot matchsticks, cut very finely, runs alongside the ivory bellflower root.
+Thin dark-green ribbons of wilted perilla leaf with serrated edges fold into the toppings near the edge of the egg.
+A straight-down overhead view, tightly framed around a wide, shallow ceramic bowl on a plain light-gray background, with soft, even daylight.</pre></details></figcaption></figure><figure><img width="512" height="512" src="bibimbap/new-one-correct.webp" alt="새 예시 · 정답 1개 · 소고기 · 무 · 깻잎">
+    <figcaption><strong>새 예시 · 정답 1개</strong><span class="labels">소고기 · 무 · 깻잎</span>
+    <p>당근을 무로 바꾸자 밝은 채 사이에 주황빛이 일부 남았습니다. 색만으로 당근의 유무를 판단하기 어렵습니다.</p><details><summary>실제 전송 프롬프트</summary><pre>Classic Korean bibimbap plated just before mixing. A shallow layer of steamed short-grain white rice shows only in small gaps. Place one sunny-side-up egg with an intact golden yolk at the center. Arrange seasoned dark brown bracken stems and fine ivory bellflower root strips in short overlapping sections around the egg. Tuck one small spoonful of gochujang at the edge of the rice. The food fills most of the bowl, with the added components nestled among the fixed namul in the same crowded ring instead of isolated piles.
+A few slender irregular strips of seared beef with fibrous, browned cut edges nestle between the bracken and the egg.
+A small tangle of thin white daikon matchsticks tinted muted orange from chili seasoning runs alongside the ivory bellflower root.
+Thin dark-green ribbons of wilted perilla leaf with serrated edges fold into the toppings near the edge of the egg.
+A straight-down overhead view, tightly framed around a wide, shallow ceramic bowl on a plain light-gray background, with soft, even daylight.</pre></details></figcaption></figure></div>
+<div class="finding"><strong>예시에서 확인한 한계</strong><p>비빔밥의 형태는 네 조합에서 유지됩니다. 고추장이 예시마다 약해지거나 다른 곳으로 이동했고, 깻잎의 조리 형태와 무·도라지의 차이도 일관되게 보이지 않습니다. 이 사례는 검수 기준을 점검하는 자료이며 자동 품질 통과 판정을 받은 사진이 아닙니다.</p></div>
+</section>
+<section aria-labelledby="revision"><h2 id="revision">자동 보정으로 다시 생성한 사진</h2>
+<div class="compare"><figure><img width="512" height="512" src="bibimbap/revision/new-match-3.webp" alt="보정 · 정답 3개 · 소고기 · 당근 · 시금치">
+<figcaption><strong>보정 · 정답 3개</strong><span class="labels">소고기 · 당근 · 시금치</span><details><summary>실제 전송 프롬프트</summary><pre>A traditional Korean bibimbap served unmixed: steamed short-grain white rice forms a shallow bed, with one sunny-side-up egg and intact golden yolk fixed at the center. Seasoned dark-brown bracken stems and pale bellflower-root strips remain among the toppings, arranged in short, overlapping sections that crowd around the egg rather than forming separate radial piles. A small spoonful of red gochujang is always visible at the rice&#x27;s edge. The food is densely composed, with the rice showing through only in small gaps.
+A few thin, irregular strips of seared beef with browned, fibrous edges are tucked into the crowded toppings.
+Fine, lightly softened orange carrot matchsticks form a short, overlapping section among the toppings.
+Blanched spinach leaves with soft stems are folded into a compact, dark-green section among the toppings.
+A straight-down overhead view, tightly framed around a wide, shallow ceramic bowl on a plain light-gray background, with soft, even daylight.</pre></details></figcaption></figure>
+<figure><img width="512" height="512" src="bibimbap/revision/new-match-2.webp" alt="보정 · 정답 2개 · 당근 · 표고버섯 · 시금치">
+<figcaption><strong>보정 · 정답 2개</strong><span class="labels">당근 · 표고버섯 · 시금치</span><details><summary>실제 전송 프롬프트</summary><pre>A traditional Korean bibimbap served unmixed: steamed short-grain white rice forms a shallow bed, with one sunny-side-up egg and intact golden yolk fixed at the center. Seasoned dark-brown bracken stems and pale bellflower-root strips remain among the toppings, arranged in short, overlapping sections that crowd around the egg rather than forming separate radial piles. A small spoonful of red gochujang is always visible at the rice&#x27;s edge. The food is densely composed, with the rice showing through only in small gaps.
+Fine, lightly softened orange carrot matchsticks form a short, overlapping section among the toppings.
+A few thin, curved shiitake strips, browned with pale tan gills visible, are tucked into the crowded toppings.
+Blanched spinach leaves with soft stems are folded into a compact, dark-green section among the toppings.
+A straight-down overhead view, tightly framed around a wide, shallow ceramic bowl on a plain light-gray background, with soft, even daylight.</pre></details></figcaption></figure>
+<figure><img width="512" height="512" src="bibimbap/revision/new-match-1.webp" alt="보정 · 정답 1개 · 무 · 표고버섯 · 시금치">
+<figcaption><strong>보정 · 정답 1개</strong><span class="labels">무 · 표고버섯 · 시금치</span><details><summary>실제 전송 프롬프트</summary><pre>A traditional Korean bibimbap served unmixed: steamed short-grain white rice forms a shallow bed, with one sunny-side-up egg and intact golden yolk fixed at the center. Seasoned dark-brown bracken stems and pale bellflower-root strips remain among the toppings, arranged in short, overlapping sections that crowd around the egg rather than forming separate radial piles. A small spoonful of red gochujang is always visible at the rice&#x27;s edge. The food is densely composed, with the rice showing through only in small gaps.
+Fine daikon matchsticks, pale with a light orange chili-seasoned tint, form a short, overlapping section among the toppings.
+A few thin, curved shiitake strips, browned with pale tan gills visible, are tucked into the crowded toppings.
+Blanched spinach leaves with soft stems are folded into a compact, dark-green section among the toppings.
+A straight-down overhead view, tightly framed around a wide, shallow ceramic bowl on a plain light-gray background, with soft, even daylight.</pre></details></figcaption></figure>
+<figure><img width="512" height="512" src="bibimbap/revision/new-match-0.webp" alt="보정 · 정답 0개 · 무 · 깻잎 · 표고버섯">
+<figcaption><strong>보정 · 정답 0개</strong><span class="labels">무 · 깻잎 · 표고버섯</span><details><summary>실제 전송 프롬프트</summary><pre>A traditional Korean bibimbap served unmixed: steamed short-grain white rice forms a shallow bed, with one sunny-side-up egg and intact golden yolk fixed at the center. Seasoned dark-brown bracken stems and pale bellflower-root strips remain among the toppings, arranged in short, overlapping sections that crowd around the egg rather than forming separate radial piles. A small spoonful of red gochujang is always visible at the rice&#x27;s edge. The food is densely composed, with the rice showing through only in small gaps.
+Fine daikon matchsticks, pale with a light orange chili-seasoned tint, form a short, overlapping section among the toppings.
+Thin, wilted dark-green perilla ribbons with finely serrated edges are folded into a compact section among the toppings.
+A few thin, curved shiitake strips, browned with pale tan gills visible, are tucked into the crowded toppings.
+A straight-down overhead view, tightly framed around a wide, shallow ceramic bowl on a plain light-gray background, with soft, even daylight.</pre></details></figcaption></figure></div>
+<div class="finding"><strong>두 번째 자동 검수 · 탈락</strong><p>네 장 모두 비빔밥의 주요 재료 정체성은 대체로 맞고, 의도한 재료 교체도 식별됩니다. 하지만 모든 사진에서 토핑이 달걀 주위에 짧게 겹쳐 모이지 않고 큰 방사형 구역으로 분리되어 있으며, 밥이 넓게 드러납니다. 이는 제시된 구성 조건과 맞지 않아 전체 검수는 실패입니다.</p><a href="bibimbap/revision/visual-verdict.json">GPT-6 Luna 판정 기록</a></div>
+</section>
+<section aria-labelledby="steps"><h2 id="steps">출제 순서 비교</h2><div class="compare">
+<div class="flow"><h3>기존</h3><p>설계도 생성 → 이미지 220장 제출 → 이미지·정답 매핑 확인 → 공개 예약</p></div>
+<div class="flow"><h3>이번 구현</h3><p>설계도 생성 → 대표 조합 4장 → 이미지 자동 검수 → 통과 시 216장 추가 생성 → 공개 예약</p><p>품질 실패는 같은 메뉴로 한 차례 보정합니다. 재검수에서 탈락하거나 기한을 넘기면 운영자가 상태와 이유를 확인할 수 있습니다.</p></div>
+</div></section>
+<footer><a href="../spec.md">Feature 명세</a> · <a href="bibimbap/design.json">비빔밥 예시 설계도와 후보 12개</a> · <a href="bibimbap/preview-evidence.json">생성 요청 기록</a></footer>
+</main></body></html>

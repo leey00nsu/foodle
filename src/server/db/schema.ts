@@ -39,6 +39,7 @@ import type { LlmMenuSource } from "@/server/authoring/llm-menu-source";
 import type { BlueprintRecipeSource } from "@/server/authoring/blueprint-recipe-sources";
 import type { GroundedRecipeSource } from "@/server/authoring/recipe-sources";
 import type { IconFailure, IngredientIconJob } from "@/server/authoring/ingredient-icon-jobs";
+import type { VisualReviewState } from "@/server/authoring/visual-review-state";
 
 const PUZZLE_STATUS_COLUMN_LENGTH = 20;
 const SHA256_HEX_LENGTH = 64;
@@ -246,6 +247,7 @@ export type AuthoringFailure =
   | "openai_refused"
   | "openai_incomplete"
   | "openai_request"
+  | "visual_quality_failed"
   | "combination_prompts_invalid"
   | "leesfield_project"
   | "leesfield_request"
@@ -355,6 +357,7 @@ export const dailyPuzzleAuthoring = pgTable(
     imageBatchSubmitKey: text("image_batch_submit_key"),
     imageBatchProviderId: uuid("image_batch_provider_id"),
     imageBatchRetry: jsonb("image_batch_retry").$type<ImageBatchRetry>(),
+    visualReview: jsonb("visual_review").$type<VisualReviewState>(),
     imageNextSubmitAt: timestamp("image_next_submit_at", { withTimezone: true }),
     startedAt: timestamp("started_at", { withTimezone: true }),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -546,7 +549,8 @@ export const dailyPuzzleReviews = pgTable("daily_puzzle_reviews", {
 
 type JsonDates<T> = { [K in keyof T]: T[K] extends Date | null ? Exclude<T[K], Date> | string : T[K] };
 export type PuzzleReviewBackup = {
-  job: JsonDates<DailyPuzzleAuthoring>;
+  job: Omit<JsonDates<DailyPuzzleAuthoring>, "visualReview"> &
+    Partial<Pick<DailyPuzzleAuthoring, "visualReview">>;
   puzzle: Omit<JsonDates<DailyPuzzle>, "ingredientCatalogVersion"> &
     Partial<Pick<DailyPuzzle, "ingredientCatalogVersion">>;
   images: JsonDates<DailyPuzzleCombinationImage>[];

@@ -1,0 +1,1 @@
+ALTER TABLE "daily_puzzle_authoring" ADD COLUMN "visual_review" jsonb;

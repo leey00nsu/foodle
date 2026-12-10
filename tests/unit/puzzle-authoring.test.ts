@@ -1,7 +1,11 @@
-import { describe, expect, it, vi } from "vitest";
+import { createHash } from "node:crypto";
 
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { DailyPuzzleBlueprint } from "@/entities/puzzle/model/blueprint";
 import type { CookSelection } from "@/entities/puzzle/model/contracts";
 import { blueprintRecipeSources } from "@/server/authoring/blueprint-recipe-sources";
+import { selectBlueprintReviewCombinations } from "@/server/authoring/blueprint-visual-quality";
 import {
   buildBlueprintRecipe, diagnoseDailyBlueprintResponse, diagnoseDailyPuzzleBlueprint, resolvePuzzleIngredientCatalogVersion,
   validateDailyPuzzleBlueprint,
@@ -9,9 +13,10 @@ import {
 } from "@/server/authoring/daily-puzzle-blueprint";
 import { assembleBlueprintPrompt } from "@/server/generation/blueprint-prompt";
 import { ingredientIconKey } from "@/server/authoring/ingredient-icon-key";
+import { createLlmMenuSource } from "@/server/authoring/llm-menu-source";
 import { authoringDateSchema, defaultAuthoringDate, parseAuthoredRecipe } from "@/server/authoring/recipe-contract";
 import {
-  OpenAIBlueprintValidationError, OpenAIRecipeClient, OpenAIRecipeError, readOpenAIRecipe,
+  OpenAIBlueprintImageUnavailableError, OpenAIBlueprintValidationError, OpenAIRecipeClient, OpenAIRecipeError, readOpenAIRecipe,
 } from "@/server/authoring/openai-recipe";
 import { groundedRecipeSources } from "@/server/authoring/recipe-sources";
 import officialCatalog from "@/server/authoring/static-ingredient-manifest.json";
@@ -742,6 +747,33 @@ describe("daily puzzle blueprint", () => {
     expect(diagnoseDailyBlueprintResponse(payload, date, [source])).toEqual({ success: false, diagnostic });
   });
 
+  it("allows a grounded menu variation after setting aside the ingredients required by its title", async () => {
+    vi.stubEnv("OPENAI_API_KEY", "unit-test-only");
+    const blt = blueprintRecipeSources.find(({ id }) => id === "blt-pizza")!;
+    const version = STATIC_INGREDIENT_CATALOG_V2_VERSION;
+    const keys = ["mozzarella_cheese", "parmesan_cheese", "shiitake_mushroom", "carrot", "spinach", "beef",
+      "cucumber", "zucchini", "onion", "nori", "tofu_block", "daikon_radish"];
+    const blueprint: DailyPuzzleBlueprint = {
+      ...chineseBlueprint(date), dishNameKo: blt.menuName, sourceId: blt.id, ingredientCatalogVersion: version,
+      basePromptEn: "Baked pizza crust topped with crisp bacon, baked tomato slices and shredded lettuce.",
+      correctKeys: keys.slice(0, 3),
+      ingredients: keys.map(canonicalKey => ({ canonicalKey, dishPromptEn: canonicalKey.replaceAll("_", " ") })),
+    };
+    const payload = blueprintResponsePayload(blueprint);
+    const request = vi.fn<typeof fetch>().mockImplementation(async () => Response.json(completedRecipe(payload)));
+    const client = new OpenAIRecipeClient(request);
+    const signal = AbortSignal.timeout(5000);
+    await expect(client.createDailyBlueprint("test-model", date, [blt], signal, version)).rejects.toMatchObject({
+      diagnostic: { code: "correct_key_not_grounded" },
+    });
+    const accepted = await client.createDailyBlueprint("test-model", date, [blt], signal, version, { visualQuality: true });
+    expect(accepted.correctKeys).toEqual(keys.slice(0, 3));
+    expect(validateDailyPuzzleBlueprint(accepted, date, [blt], version)).toBeUndefined();
+    expect(validateDailyPuzzleBlueprint(accepted, date, [blt], version, { visualQuality: true })).toEqual(accepted);
+    expect(JSON.parse(String(request.mock.calls[1][1]?.body)).instructions).toContain("supplied recipe evidence as a reference");
+    vi.unstubAllEnvs();
+  });
+
   it("accepts ordinary prose and preserves descriptions in both blueprint contracts", () => {
     const blueprint = chineseBlueprint(date);
     blueprint.basePromptEn = "  Japanese rice bowl with sautéed aromatics.  ";
@@ -856,5 +888,309 @@ describe("daily puzzle blueprint", () => {
     expect(combinations.size).toBe(220);
     expect(assembleBlueprintPrompt(blueprint, ["carrot", "carrot", "lettuce"])).toBeUndefined();
     expect(assembleBlueprintPrompt(blueprint, ["carrot", "basil", "lettuce"])).toBeUndefined();
+  });
+});
+
+describe("blueprint visual quality", () => {
+  const date = "2032-06-11";
+  const rice = chineseBlueprint(date);
+  const riceSource = blueprintRecipeSources.find(({ id }) => id === rice.sourceId)!;
+  const dessertSource = createLlmMenuSource({
+    menuName: "과일 파르페", menuNameEn: "Fruit parfait", category: "dessert",
+  })!;
+  const dessert = {
+    ...rice, sourceId: dessertSource.id, dishNameKo: dessertSource.menuName,
+    basePromptEn: "Layers of vanilla yogurt and toasted oats.",
+    correctKeys: ["strawberry", "banana", "almond"],
+    ingredients: [
+      "strawberry", "banana", "almond", "cherry", "apple", "walnut",
+      "blueberry", "peach", "kiwi_slice", "mango", "pineapple", "marshmallow",
+    ].map((canonicalKey) => ({ canonicalKey, dishPromptEn: `Small pieces of ${canonicalKey} between the layers.` })),
+  };
+  const selected = [
+    ["green_onion", "lettuce", "whole_shrimp"],
+    ["carrot", "green_onion", "lettuce"],
+    ["carrot", "corn", "lettuce"],
+    ["carrot", "corn", "mussel"],
+  ];
+  const images = selected.map((keys, index) => ({
+    comboKey: createHash("sha256").update(JSON.stringify(["daily-blueprint-v1", keys.join("+")])).digest("hex"),
+    imageUrl: `https://assets.example.test/generated/photo-${index}.webp`,
+  }));
+  const passedReview = {
+    passed: true,
+    reason: "The base stays stable across all three substitutions.",
+    correction: null,
+    images: images.map(({ comboKey }) => ({ comboKey, passed: true, reason: "The chosen ingredients remain visible." })),
+  };
+  const failedReview = {
+    ...passedReview, passed: false as const,
+    reason: "The scallions vanish when the shrimp is replaced.",
+    correction: "Specify that the scallions stay in the same part of the dish.",
+    images: passedReview.images.map((verdict, index) => index === 1
+      ? { ...verdict, passed: false, reason: "The expected scallions are absent." } : verdict),
+  };
+
+  beforeEach(() => {
+    vi.stubEnv("OPENAI_API_KEY", "unit-test-only");
+    vi.stubEnv("LEESFIELD_ASSET_HOST", "assets.example.test");
+  });
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it.each([
+    [rice, riceSource],
+    [dessert, dessertSource],
+  ] as const)("opts into structure-first design while preserving the request catalog and schema", async (blueprint, source) => {
+    const payload = blueprintResponsePayload(blueprint);
+    const request = vi.fn<typeof fetch>(async () => Response.json(completedRecipe(payload)));
+    const client = new OpenAIRecipeClient(request);
+    const signal = AbortSignal.timeout(5000);
+    const version = STATIC_INGREDIENT_CATALOG_VERSION;
+    const options = { visualQuality: true };
+    const legacy = await client.createDailyBlueprint("pinned", date, [source], signal, version);
+    await expect(client.createDailyBlueprint("pinned", date, [source], signal, version, options)).resolves.toEqual(legacy);
+    const diagnostic = { stage: "schema", code: "invalid_shape" } as const;
+    await expect(client.correctDailyBlueprint("pinned", date, source, diagnostic, signal, version, options))
+      .resolves.toEqual(legacy);
+    const [original, optIn, corrected] = request.mock.calls.map(([, init]) => JSON.parse(String(init?.body)));
+    expect({ ...optIn, instructions: original.instructions }).toEqual(original);
+    expect(original.instructions).not.toContain("First plan a complete, recognizable, ready-to-serve dish");
+    const legacyScene = /Write scenePromptEn as the fixed camera angle, framing, vessel, lighting\s+and background/;
+    expect(original.instructions).toMatch(legacyScene);
+    expect(original.instructions).not.toContain("Start the first sentence of basePromptEn");
+    for (const { instructions } of [optIn, corrected]) {
+      expect(instructions).toContain("For the exact selected menu, choose one authentic, commonly served version");
+      expect(instructions).toMatch(/First plan a complete, recognizable, ready-to-serve dish before dividing it into fixed and variable parts[\s\S]*Only after planning the complete serving, choose three actual visible ingredients from it as the answers/);
+      expect(instructions).toMatch(/Keep the full foundation in every photo:[\s\S]*vegetables and garnishes even if they have catalog keys/);
+      expect(instructions).toMatch(/Mentally remove\s+the three answers from the planned serving\. The remaining visible food must still look like a recognizable real serving of the\s+exact dish/);
+      expect(instructions).toContain("Keep enough customary visible supporting foods in the fixed base for the serving to look complete");
+      expect(instructions).toMatch(/Start the first sentence of basePromptEn with the exact dish's conventional English name or widely used Latin-script\s+transliteration, including all defining qualifiers\. In that same sentence, describe a concrete, characteristic serving vessel\s+or serving style authentic to that dish/);
+      expect(instructions).toMatch(/cohesive, positive description of the fixed food as served: its overall shape, characteristic components,\s+contrasting colors, cooked textures, realistic relative amounts and typical arrangement/);
+      expect(instructions).toMatch(/Favor familiar, visually recognizable\s+ingredients typical of the dish over fine decorative details/);
+      expect(instructions).toMatch(/Write two to four short, complete sentences totaling at most\s+540 characters/);
+      expect(instructions).toContain("Shorten the wording as needed to finish the last sentence");
+      expect(instructions).toContain("Write scenePromptEn as the fixed camera angle, framing, lighting and background");
+      expect(instructions).toContain("Keep food and serving details out of the scene");
+      expect(instructions).not.toMatch(legacyScene);
+      expect(instructions).toContain("The three answer parts are the only food that varies across combinations");
+      expect(instructions).toMatch(/Reserve all references to variable food, including\s+portion counts and placement, for the individual dishPromptEn fields/);
+      expect(instructions).toMatch(/give the ingredient's visible\s+prepared form, relative amount and placement within the finished dish/);
+      expect(instructions).toContain("defining protein, named topping, or named cooking method");
+      expect(instructions).toContain("part of the fixed food base");
+      expect(instructions).toContain("including synonyms and different preparations");
+      expect(instructions).toContain("answerIngredients[0] first, for answerIngredients[1] second");
+      expect(instructions).toContain("answerIngredients[2] third");
+    }
+    expect(JSON.parse(corrected.input)).toEqual({ ...JSON.parse(original.input), correction: diagnostic });
+    expect(corrected.text).toEqual(original.text);
+  });
+
+  it.each([
+    [rice, riceSource, ["the left edge of the rice mound", "the top of the mound", "the right edge of the mound"]],
+    [dessert, dessertSource, ["the near side of the top yogurt layer", "the left rim", "the far side of the top layer"]],
+  ] as const)("requires three reusable position phrases for each structured layout", async (blueprint, source, positions) => {
+    const payload = blueprintResponsePayload(blueprint);
+    const request = vi.fn<typeof fetch>()
+      .mockImplementationOnce(async () => Response.json(completedRecipe(payload)))
+      .mockImplementationOnce(async () => Response.json(completedRecipe({ ...payload, placementPositionsEn: positions })));
+    const client = new OpenAIRecipeClient(request);
+    const options = { visualQuality: true, placementLayout: true };
+    const signal = AbortSignal.timeout(5000);
+    const version = STATIC_INGREDIENT_CATALOG_VERSION;
+    await expect(client.createDailyBlueprint("pinned", date, [source], signal, version, options)).rejects.toMatchObject({
+      diagnostic: { stage: "schema", fieldPath: ["placementPositionsEn"] },
+    });
+    const diagnostic = { stage: "schema", code: "invalid_type", fieldPath: ["placementPositionsEn"] } as const;
+    const designed = await client.correctDailyBlueprint("pinned", date, source, diagnostic, signal, version, options);
+    expect(designed.placementPositionsEn).toEqual(positions);
+    expect(designed.basePromptEn).toBe(blueprint.basePromptEn);
+    const [first, correction] = request.mock.calls.map(([, init]) => JSON.parse(String(init?.body)));
+    expect(first.instructions).toContain("Leave position, direction, and relationships to other");
+    expect(first.instructions).toContain("Repeat the same role order twice");
+    expect(first.instructions).toMatch(/Avoid candidates that would look the same as a fixed food\s+after cooking/);
+    expect(JSON.parse(correction.input)).toEqual({ ...JSON.parse(first.input), correction: diagnostic });
+    expect(correction.text).toEqual(first.text);
+    expect(first.text.format.schema.properties.placementPositionsEn).toEqual({
+      type: "array", minItems: 3, maxItems: 3, items: { type: "string", minLength: 1, maxLength: 120, pattern: "\\S" },
+    });
+    expect(validateDailyPuzzleBlueprint(designed, date, [source], version, options)).toEqual(designed);
+    for (const invalid of [[positions[0], positions[1]], [positions[0], " " + positions[0].toUpperCase(), positions[2]],
+      [positions[0] + "\n" + positions[1], positions[1], positions[2]]]) {
+      expect(validateDailyPuzzleBlueprint({ ...designed, placementPositionsEn: invalid }, date, [source], version, options))
+        .toBeUndefined();
+    }
+  });
+
+  it("preserves distinct preferred positions before assigning a colliding candidate", () => {
+    const placementPositionsEn: [string, string, string] = ["the left edge", "the center", "the right edge"];
+    const layout = { ...rice, placementPositionsEn };
+    const [first, second, third] = placementPositionsEn;
+    // Carrot and whole shrimp prefer the first position. Green onion keeps the second.
+    expect(assembleBlueprintPrompt(layout, ["whole_shrimp", "green_onion", "carrot"])?.positions)
+      .toEqual([first, second, third]);
+    // Bacon, bell pepper and corn prefer the center, so the three separate in canonical key order.
+    expect(assembleBlueprintPrompt(layout, ["corn", "bell_pepper", "bacon"])?.positions)
+      .toEqual([second, first, third]);
+    const review = selectBlueprintReviewCombinations(layout)!;
+    expect(review.slice(0, 4)).toEqual(selectBlueprintReviewCombinations(rice));
+    expect(review[4]).toMatchObject({ ingredientKeys: ["bacon", "bell_pepper", "corn"], correctCount: 0, sameRoleCheck: true });
+    expect(new Set(review.map(({ comboKey }) => comboKey)).size).toBe(5);
+  });
+
+  it("selects and hashes four nested combinations without changing the existing ordering", () => {
+    const combinations = selectBlueprintReviewCombinations(rice)!;
+    expect(combinations.map(({ comboKey }) => comboKey)).toEqual(images.map(({ comboKey }) => comboKey));
+    expect(combinations.map(({ ingredientKeys }) => ingredientKeys)).toEqual(selected);
+    expect(combinations.map(({ correctCount }) => correctCount)).toEqual([3, 2, 1, 0]);
+    for (const [index, keys] of selected.entries()) {
+      expect(keys.filter((key) => rice.correctKeys.includes(key))).toHaveLength(3 - index);
+      if (index > 0) expect(keys.filter((key) => selected[index - 1].includes(key))).toHaveLength(2);
+    }
+    expect(selectBlueprintReviewCombinations({ ...rice, correctKeys: ["invalid", ...rice.correctKeys.slice(1)] }))
+      .toBeUndefined();
+  });
+
+  it("sends the actual photos in key order and accepts grounded verdicts in any response order", async () => {
+    const request = vi.fn<typeof fetch>(async () =>
+      Response.json(completedRecipe({ ...passedReview, images: [...passedReview.images].reverse() })));
+    const client = new OpenAIRecipeClient(request);
+    const signal = AbortSignal.timeout(5000);
+    await expect(client.reviewBlueprintImages("pinned", rice, [...images].reverse(), signal)).resolves.toEqual(passedReview);
+    expect(request).toHaveBeenCalledOnce();
+    const [url, init] = request.mock.calls[0];
+    expect(url).toBe("https://api.openai.com/v1/responses");
+    expect(init?.signal).toBe(signal);
+    const body = JSON.parse(String(init?.body));
+    expect(body).toMatchObject({
+      model: "pinned", store: false,
+      text: { format: { name: "daily_food_blueprint_image_review", strict: true, schema: { additionalProperties: false } } },
+    });
+    expect(body.instructions).toContain("including correctCount 0");
+    expect(body.instructions).toContain("the exact dish named by the full menu title");
+    expect(body.instructions).toMatch(/First judge the first photo, the target \(correctCount 3\), on its own[\s\S]*title alone, before\s+consulting the intended composition or comparing photos[\s\S]*Assess clue visibility separately from dish recognition[\s\S]*Compare adjacent photos/);
+    expect(body.instructions).toMatch(/Fail the target if missing familiar fixed cues,[\s\S]*an unsuitable vessel or presentation undermine recognition/);
+    expect(body.instructions).toContain("Accept customary variations, natural sections and traditional plating");
+    expect(body.instructions).toMatch(/Note an easy clue as advice[\s\S]*makes the serving implausible or the comparison\s+misleading/);
+    expect(body.instructions).toContain("Each intentionally replaces one ingredient");
+    expect(body.instructions).toContain("the fixed base and the two unchanged ingredients remain recognizable");
+    expect(body.instructions).toContain("report the serving judgment and the clue assessment separately");
+    const [{ role, content: [caption, ...photos] }] = body.input;
+    expect(role).toBe("user");
+    expect(caption.type).toBe("input_text");
+    expect(photos).toEqual(images.map(({ imageUrl }) => ({ type: "input_image", image_url: imageUrl, detail: "high" })));
+    const { combinations, ...metadata } = JSON.parse(caption.text);
+    expect(metadata).toEqual({
+      puzzleDate: date, dishNameKo: rice.dishNameKo, basePromptEn: rice.basePromptEn, scenePromptEn: rice.scenePromptEn,
+    });
+    expect(combinations).toEqual(selected.map((keys, index) => ({
+      comboKey: images[index].comboKey, correctCount: 3 - index,
+      ingredients: keys.map((key) => ({
+        ...rice.ingredients.find(({ canonicalKey }) => canonicalKey === key),
+        nameEn: officialCatalog.find((item) => item.key === key)?.nameEn,
+      })),
+    })));
+  });
+
+  it.each([
+    ["missing photo", images.slice(1)],
+    ["wrong combination", [{ ...images[0], comboKey: "unexpected" }, ...images.slice(1)]],
+    ["duplicate URL", [{ ...images[0], imageUrl: images[1].imageUrl }, ...images.slice(1)]],
+    ["untrusted host", [{ ...images[0], imageUrl: "https://elsewhere.example.test/fake.webp" }, ...images.slice(1)]],
+    ["signed URL", [{ ...images[0], imageUrl: `${images[0].imageUrl}?signature=secret` }, ...images.slice(1)]],
+  ] as const)("rejects %s before contacting the provider", async (_case, candidates) => {
+    const request = vi.fn<typeof fetch>();
+    const client = new OpenAIRecipeClient(request);
+    await expect(client.reviewBlueprintImages("pinned", rice, candidates, AbortSignal.timeout(5000)))
+      .rejects.toMatchObject({ reason: "openai_invalid", retryable: false });
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["duplicate verdict", { ...passedReview, images: [passedReview.images[1], ...passedReview.images.slice(1)] }],
+    ["conflicting verdicts", { ...failedReview, passed: true, correction: null }],
+    ["no correction", { ...failedReview, correction: null }],
+    ["blank reason", { ...passedReview, reason: "  " }],
+    ["foreign combination", { ...passedReview, images: [
+      { ...passedReview.images[0], comboKey: "foreign" }, ...passedReview.images.slice(1),
+    ] }],
+  ])("treats %s as retryable invalid output", async (_case, result) => {
+    const client = new OpenAIRecipeClient(async () => Response.json(completedRecipe(result)));
+    await expect(client.reviewBlueprintImages("pinned", rice, images, AbortSignal.timeout(5000)))
+      .rejects.toMatchObject({ reason: "openai_invalid", retryable: true });
+  });
+
+  it.each([
+    () => Response.json(completedRecipe({
+      ...failedReview, images: [{ ...failedReview.images[0], passed: null }, ...failedReview.images.slice(1)],
+    })),
+    () => Response.json({ error: { code: "failed_to_download_image" } }, { status: 400 }),
+  ])("treats an inaccessible or unreadable photo as a retryable availability error", async (response) => {
+    const client = new OpenAIRecipeClient(async () => response());
+    const attempt = client.reviewBlueprintImages("pinned", rice, images, AbortSignal.timeout(5000));
+    await expect(attempt).rejects.toBeInstanceOf(OpenAIBlueprintImageUnavailableError);
+    await expect(attempt).rejects.toMatchObject({ reason: "openai_request", retryable: true });
+  });
+
+  it("keeps an interrupted image review retryable", async () => {
+    const signal = AbortSignal.abort(new DOMException("Timed out", "TimeoutError"));
+    const client = new OpenAIRecipeClient(async (_input, init) => {
+      init?.signal?.throwIfAborted();
+      throw new Error("Expected the caller's abort signal");
+    });
+    await expect(client.reviewBlueprintImages("pinned", rice, images, signal))
+      .rejects.toMatchObject({ reason: "openai_request", retryable: true });
+  });
+
+  it("uses the failed review and all four photos to revise the same menu under existing validation", async () => {
+    const opening = "Yangzhou fried rice is served in a low mound on a wide porcelain plate.";
+    const payload = {
+      ...blueprintResponsePayload(rice),
+      basePromptEn: `${opening} Loose, glossy golden grains are tossed with bright green peas.`,
+      scenePromptEn: "Frame the whole dish from a three-quarter angle in soft daylight against a plain background.",
+    };
+    const request = vi.fn<typeof fetch>()
+      .mockImplementationOnce(async () => Response.json(completedRecipe(failedReview)))
+      .mockImplementationOnce(async () => Response.json(completedRecipe({ ...payload, sourceId: dessertSource.id })))
+      .mockImplementationOnce(async () => Response.json(completedRecipe(payload)));
+    const client = new OpenAIRecipeClient(request);
+    const signal = AbortSignal.timeout(5000);
+    const review = await client.reviewBlueprintImages("pinned", rice, images, signal);
+    expect(review).toEqual(failedReview);
+    await expect(client.reviseBlueprintAfterVisualReview("pinned", dessertSource, rice, images, review, signal))
+      .rejects.toMatchObject({ reason: "openai_invalid", retryable: false });
+    await expect(client.reviseBlueprintAfterVisualReview("pinned", riceSource, rice, images,
+      { ...passedReview, passed: true }, signal)).rejects.toMatchObject({ reason: "openai_invalid", retryable: false });
+    await expect(client.reviseBlueprintAfterVisualReview("pinned", riceSource, rice, images, review, signal))
+      .rejects.toBeInstanceOf(OpenAIBlueprintValidationError);
+    const revised = await client.reviseBlueprintAfterVisualReview("pinned", riceSource, rice, images, review, signal);
+    expect(revised).toEqual({
+      ...rice, basePromptEn: payload.basePromptEn, scenePromptEn: payload.scenePromptEn,
+      ingredients: [...payload.answerIngredients, ...payload.distractorIngredients],
+    });
+    expect(assembleBlueprintPrompt(revised, revised.correctKeys)?.prompt.split("\n")).toEqual([
+      payload.basePromptEn,
+      ...selected[0].map((key) => payload.answerIngredients.find(({ canonicalKey }) => canonicalKey === key)!.dishPromptEn),
+      payload.scenePromptEn,
+    ]);
+    expect(request).toHaveBeenCalledTimes(3);
+    const [, revision] = request.mock.calls.map(([, init]) => JSON.parse(String(init?.body)));
+    const [caption, ...photos] = revision.input[0].content;
+    expect(revision.instructions).toContain("The single supplied menu is fixed");
+    expect(revision.instructions).toContain("First plan a complete, recognizable, ready-to-serve dish before dividing it into fixed and variable parts");
+    expect(revision.instructions).toMatch(/Mentally remove\s+the three answers from the planned serving/);
+    expect(revision.instructions).toContain("Start the first sentence of basePromptEn with the exact dish's conventional English name");
+    expect(revision.instructions).toMatch(/Start with the first photo \(the target\) on its own[\s\S]*If it fails\s+as a plausible serving, rebuild the complete dish before revisiting the candidates/);
+    expect(revision.instructions).toMatch(/In the revised basePromptEn, keep the exact\s+dish name and its authentic serving vessel or style in the first sentence/);
+    expect(revision.instructions).toContain("Use scenePromptEn for camera angle, framing, lighting and background");
+    expect(revision.instructions).not.toMatch(/serving vessel[^.]* in scenePromptEn/);
+    expect(revision.instructions).toContain("only those three parts vary");
+    expect(revision.instructions).toContain("repair specific clue and single-change comparison failures");
+    expect(revision.instructions).toContain("Re-establish the three ordered answer-to-distractor pairings");
+    expect(JSON.parse(caption.text)).toMatchObject({
+      puzzleDate: date, menuCandidates: [{ sourceId: rice.sourceId, dishNameKo: rice.dishNameKo }],
+      priorBlueprint: rice, visualReview: failedReview,
+      combinations: images.map(({ comboKey }, index) => ({ comboKey, correctCount: 3 - index })),
+    });
+    expect(photos).toEqual(images.map(({ imageUrl }) => ({ type: "input_image", image_url: imageUrl, detail: "high" })));
   });
 });

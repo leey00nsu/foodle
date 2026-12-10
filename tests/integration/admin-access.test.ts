@@ -374,6 +374,38 @@ it("protects name-only planning and requires a valid preview to save an AI recom
   expect(await authorizedReview.json()).toEqual({ combinations: [] });
 });
 
+it("renders the quality failure reason only for a protected admin session", async () => {
+  const date = "2090-04-17";
+  const reason = "정답이 없는 사진에서 메뉴의 고정 토핑이 보이지 않습니다.";
+  const visualReview = { stage: "preview", attempt: 1, rejection: {
+    attempt: 1, verdict: { passed: false, reason, correction: "Restore the fixed topping.", images: [] }, images: [],
+  } };
+  await database!.query(`
+    insert into daily_puzzle_authoring (
+      puzzle_date, status, openai_model, generation_model, generation_seed, generation_output, deadline_at, failure, visual_review
+    ) values ($1, 'failed', 'test-reviewer', 'test-generator', 1, '{}', now(), 'visual_quality_failed', $2)
+  `, [date, visualReview]);
+  try {
+    const path = `/api/admin/puzzle-review?date=${date}`;
+    const unauthenticated = await request(path);
+    expect(unauthenticated.status).toBe(401);
+    expectPrivate(unauthenticated);
+    expect(await unauthenticated.text()).not.toContain(reason);
+
+    const headers = { Cookie: await signedIn() };
+    const authorized = await request(path, { headers });
+    expectPrivate(authorized);
+    expect(await authorized.json()).toEqual({ combinations: [], failure: "visual_quality_failed", visualReviewReason: reason });
+    const page = await request(`/admin/puzzles/${date}`, { headers });
+    expect(page.status).toBe(200);
+    const html = await page.text();
+    expect(html).toContain(reason);
+    expect(html).toContain("자동 보정 후에도 대표 이미지가 품질 검수를 통과하지 못했습니다.");
+  } finally {
+    await database!.query("delete from daily_puzzle_authoring where puzzle_date = $1", [date]);
+  }
+});
+
 it("confines post-login redirects to safe admin paths", async () => {
   const unsafe = [
     "https://example.invalid/admin/puzzles",

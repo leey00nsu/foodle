@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import { MAX_REGENERATION_SEED } from "@/entities/puzzle/model/blueprint";
 import { PuzzleReviewError, updatePuzzleReview } from "@/server/authoring/puzzle-review";
-import { checkPuzzleAssets, getReviewCombinations } from "@/server/authoring/puzzle-review-detail";
+import { checkPuzzleAssets, getPuzzleReviewImages } from "@/server/authoring/puzzle-review-detail";
 import { authoringDateSchema } from "@/server/authoring/recipe-contract";
 import { db } from "@/server/db/client";
 
@@ -29,7 +29,8 @@ export function readAdminPuzzleReview(request: NextRequest) {
   return withAdminSession(request, async () => {
     const date = authoringDateSchema.safeParse(request.nextUrl.searchParams.get("date"));
     if (!date.success) return invalidRequest();
-    return Response.json({ combinations: await getReviewCombinations(db, date.data) });
+    const { combinations, failure, visualReviewReason } = await getPuzzleReviewImages(db, date.data);
+    return Response.json({ combinations, ...(visualReviewReason && { failure, visualReviewReason }) });
   });
 }
 

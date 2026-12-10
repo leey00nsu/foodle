@@ -3,7 +3,8 @@ import { z } from "zod";
 import { MENU_NAME_MAX_LENGTH } from "@/entities/puzzle/model/menu-calendar";
 import { INGREDIENT_CANDIDATE_COUNT, INGREDIENT_SELECTION_COUNT } from "@/entities/puzzle/model/game-rules";
 import {
-  BLUEPRINT_BASE_PROMPT_MAX_LENGTH, BLUEPRINT_INGREDIENT_PROMPT_MAX_LENGTH, BLUEPRINT_SCENE_PROMPT_MAX_LENGTH, type DailyPuzzleBlueprint,
+  BLUEPRINT_BASE_PROMPT_MAX_LENGTH, BLUEPRINT_INGREDIENT_PROMPT_MAX_LENGTH, BLUEPRINT_POSITION_MAX_LENGTH,
+  BLUEPRINT_SCENE_PROMPT_MAX_LENGTH, type DailyPuzzleBlueprint,
 } from "@/entities/puzzle/model/blueprint";
 import type { PuzzlePublicData } from "@/entities/puzzle/model/contracts";
 import { buildIngredientPool } from "@/server/ingredient-pool";
@@ -31,6 +32,14 @@ const blueprintPrompts = {
   basePromptEn: prompt(BLUEPRINT_BASE_PROMPT_MAX_LENGTH),
   scenePromptEn: prompt(BLUEPRINT_SCENE_PROMPT_MAX_LENGTH),
 };
+const position = prompt(BLUEPRINT_POSITION_MAX_LENGTH).refine((value) => !/[\r\n\u2028\u2029]/.test(value));
+function distinctPositions(positions: readonly string[]) {
+  return new Set(positions.map((value) => value.trim().toLowerCase().replace(/\s+/g, " "))).size === positions.length;
+}
+const placementPositions = z.tuple([position, position, position]).refine(distinctPositions);
+
+export type BlueprintRequestOptions = { visualQuality?: boolean; placementLayout?: boolean };
+
 function ingredientSchema(version: StaticIngredientCatalogVersion) {
   const keys = staticIngredientCatalogForVersion(version).map(({ key }) => key);
   const catalogKey = z.enum(keys);
@@ -44,7 +53,9 @@ function ingredientSchema(version: StaticIngredientCatalogVersion) {
   };
 }
 
-function dailyPuzzleBlueprintSchema(date: string, sourceIds: readonly string[], version: StaticIngredientCatalogVersion) {
+function dailyPuzzleBlueprintSchema(
+  date: string, sourceIds: readonly string[], version: StaticIngredientCatalogVersion, placementLayout?: boolean,
+) {
   const { keys, catalogKey, blueprintIngredient } = ingredientSchema(version);
   return z.strictObject({
     ingredientCatalogVersion: version === STATIC_INGREDIENT_CATALOG_VERSION ? z.literal(version).optional() : z.literal(version),
@@ -52,6 +63,8 @@ function dailyPuzzleBlueprintSchema(date: string, sourceIds: readonly string[], 
     sourceId: z.enum(sourceIds),
     dishNameKo: z.string().min(1).max(MENU_NAME_MAX_LENGTH),
     ...blueprintPrompts,
+    placementPositionsEn: placementLayout === true ? placementPositions
+      : placementLayout === false ? z.never().optional() : placementPositions.optional(),
     baseIngredientKeys: z.array(catalogKey).max(keys.length),
     correctKeys: z.array(catalogKey).length(INGREDIENT_SELECTION_COUNT),
     ingredients: z.array(blueprintIngredient).length(INGREDIENT_CANDIDATE_COUNT),
@@ -60,10 +73,14 @@ function dailyPuzzleBlueprintSchema(date: string, sourceIds: readonly string[], 
 
 export function dailyBlueprintResponseSchema(
   sources: readonly DailyBlueprintSource[], version: StaticIngredientCatalogVersion = STATIC_INGREDIENT_CATALOG_VERSION,
+  placementLayout = false,
 ) {
   const { blueprintIngredient } = ingredientSchema(version);
   return z.strictObject({
     ...blueprintPrompts,
+    ...(placementLayout && {
+      placementPositionsEn: z.array(position).length(INGREDIENT_SELECTION_COUNT).refine(distinctPositions),
+    }),
     answerIngredients: z.array(blueprintIngredient).length(INGREDIENT_SELECTION_COUNT),
     distractorIngredients: z.array(blueprintIngredient).length(INGREDIENT_CANDIDATE_COUNT - INGREDIENT_SELECTION_COUNT),
     ...(sources.length > 1 ? { sourceId: z.enum(sources.map(({ id }) => id)) } : {}),
@@ -74,7 +91,7 @@ type IngredientArrayField = "ingredients" | "answerIngredients" | "distractorIng
 type BlueprintField = keyof DailyPuzzleBlueprint | "answerIngredients" | "distractorIngredients";
 type DailyBlueprintFieldPath =
   | readonly [BlueprintField]
-  | readonly ["baseIngredientKeys" | "correctKeys" | IngredientArrayField, number]
+  | readonly ["baseIngredientKeys" | "correctKeys" | "placementPositionsEn" | IngredientArrayField, number]
   | readonly [IngredientArrayField, number, keyof DailyPuzzleBlueprint["ingredients"][number]];
 
 type BlueprintSchemaCode = "invalid_date" | "no_menu_candidates" | "invalid_type" | "invalid_value" |
@@ -99,7 +116,7 @@ type BlueprintValidation =
 const blueprintFields = {
   ingredientCatalogVersion: true,
   puzzleDate: true, sourceId: true, dishNameKo: true, basePromptEn: true, baseIngredientKeys: true,
-  scenePromptEn: true, correctKeys: true, ingredients: true, answerIngredients: true, distractorIngredients: true,
+  scenePromptEn: true, placementPositionsEn: true, correctKeys: true, ingredients: true, answerIngredients: true, distractorIngredients: true,
 } satisfies Record<BlueprintField, true>;
 
 function schemaFieldPath(path: readonly PropertyKey[]): DailyBlueprintFieldPath | undefined {
@@ -113,7 +130,9 @@ function schemaFieldPath(path: readonly PropertyKey[]): DailyBlueprintFieldPath 
       return [field, index, property];
     }
   }
-  if (path.length === 2 && (field === "baseIngredientKeys" || field === "correctKeys")) return [field, index];
+  if (path.length === 2 && (field === "baseIngredientKeys" || field === "correctKeys" || field === "placementPositionsEn")) {
+    return [field, index];
+  }
 }
 
 function schemaFailure(code: BlueprintSchemaCode, fieldPath?: DailyBlueprintFieldPath): BlueprintValidation {
@@ -145,7 +164,8 @@ export function blueprintCorrectionDiagnostic({ stage, code, fieldPath }: DailyB
   if (stage === "decode") return { stage, code };
   // A correction always has a fixed menu and uses the response fields, even for legacy recovery history.
   if (fieldPath && !Object.hasOwn(blueprintPrompts, fieldPath[0]) &&
-      fieldPath[0] !== "answerIngredients" && fieldPath[0] !== "distractorIngredients") return undefined;
+      fieldPath[0] !== "placementPositionsEn" && fieldPath[0] !== "answerIngredients" &&
+      fieldPath[0] !== "distractorIngredients") return undefined;
   if (stage === "schema" && code !== "invalid_date" && code !== "no_menu_candidates") {
     return { stage, code, fieldPath };
   }
@@ -173,13 +193,15 @@ function recipeEvidenceKeys(source: DailyBlueprintSource, version: StaticIngredi
 export function diagnoseDailyBlueprintResponse(
   payload: unknown, date: string, sources: readonly DailyBlueprintSource[],
   version: StaticIngredientCatalogVersion = STATIC_INGREDIENT_CATALOG_VERSION,
+  options?: BlueprintRequestOptions,
 ): BlueprintValidation {
   if (!sources.length) return schemaFailure("no_menu_candidates", ["sourceId"]);
   if (!authoringDateSchema.safeParse(date).success) return schemaFailure("invalid_date", ["puzzleDate"]);
-  const parsed = dailyBlueprintResponseSchema(sources, version).safeParse(payload);
+  const parsed = dailyBlueprintResponseSchema(sources, version, options?.placementLayout).safeParse(payload);
   if (!parsed.success) return invalidSchema(parsed.error.issues[0]);
 
-  const { sourceId, basePromptEn, scenePromptEn, answerIngredients, distractorIngredients } = parsed.data;
+  const { sourceId, basePromptEn, scenePromptEn, placementPositionsEn, answerIngredients, distractorIngredients } = parsed.data;
+  const positions = options?.placementLayout ? placementPositions.parse(placementPositionsEn) : undefined;
   const source = sourceId === undefined ? sources[0] : sources.find(({ id }) => id === sourceId)!;
   const ingredients = [...answerIngredients, ...distractorIngredients];
   const duplicate = duplicateIndex(ingredients.map(({ canonicalKey }) => canonicalKey));
@@ -191,7 +213,7 @@ export function diagnoseDailyBlueprintResponse(
     return contentFailure("duplicate_ingredient", fieldPath);
   }
   const correctKeys = answerIngredients.map(({ canonicalKey }) => canonicalKey);
-  const groundedKeys = recipeEvidenceKeys(source, version);
+  const groundedKeys = options?.visualQuality ? undefined : recipeEvidenceKeys(source, version);
   if (groundedKeys) {
     const ungrounded = correctKeys.findIndex((key) => !groundedKeys.has(key));
     if (ungrounded >= 0) return contentFailure("correct_key_not_grounded", ["answerIngredients", ungrounded, "canonicalKey"]);
@@ -202,6 +224,7 @@ export function diagnoseDailyBlueprintResponse(
       ...(version !== STATIC_INGREDIENT_CATALOG_VERSION && { ingredientCatalogVersion: version }),
       puzzleDate: date, sourceId: source.id, dishNameKo: source.menuName,
       basePromptEn, baseIngredientKeys: [], scenePromptEn, correctKeys, ingredients,
+      ...(positions && { placementPositionsEn: positions }),
     },
   };
 }
@@ -209,10 +232,11 @@ export function diagnoseDailyBlueprintResponse(
 export function diagnoseDailyPuzzleBlueprint(
   payload: unknown, date: string, sources: readonly DailyBlueprintSource[],
   version: StaticIngredientCatalogVersion = STATIC_INGREDIENT_CATALOG_VERSION,
+  options?: BlueprintRequestOptions,
 ): BlueprintValidation {
   if (!sources.length) return schemaFailure("no_menu_candidates", ["sourceId"]);
   if (!authoringDateSchema.safeParse(date).success) return schemaFailure("invalid_date", ["puzzleDate"]);
-  const parsed = dailyPuzzleBlueprintSchema(date, sources.map(({ id }) => id), version).safeParse(payload);
+  const parsed = dailyPuzzleBlueprintSchema(date, sources.map(({ id }) => id), version, options?.placementLayout).safeParse(payload);
   if (!parsed.success) return invalidSchema(parsed.error.issues[0]);
   const blueprint = parsed.data;
   const source = sources.find(({ id }) => id === blueprint.sourceId)!;
@@ -228,7 +252,7 @@ export function diagnoseDailyPuzzleBlueprint(
   if (duplicateBase >= 0) return contentFailure("duplicate_base_key", ["baseIngredientKeys", duplicateBase]);
 
   const candidates = new Set(ingredientKeys);
-  const groundedKeys = recipeEvidenceKeys(source, version);
+  const groundedKeys = options?.visualQuality ? undefined : recipeEvidenceKeys(source, version);
   for (const [index, key] of correctKeys.entries()) {
     if (!candidates.has(key)) return contentFailure("correct_key_not_candidate", ["correctKeys", index]);
     if (groundedKeys && !groundedKeys.has(key)) return contentFailure("correct_key_not_grounded", ["correctKeys", index]);
@@ -242,17 +266,19 @@ export function diagnoseDailyPuzzleBlueprint(
 export function validateDailyPuzzleBlueprint(
   payload: unknown, date: string, sources: readonly DailyBlueprintSource[],
   version: StaticIngredientCatalogVersion = STATIC_INGREDIENT_CATALOG_VERSION,
+  options?: BlueprintRequestOptions,
 ): DailyPuzzleBlueprint | undefined {
-  const result = diagnoseDailyPuzzleBlueprint(payload, date, sources, version);
+  const result = diagnoseDailyPuzzleBlueprint(payload, date, sources, version, options);
   return result.success ? result.blueprint : undefined;
 }
 
 export function validateSavedDailyPuzzleBlueprint(
   payload: unknown, date: string, source: DailyBlueprintSource, authoredTitle: string,
   version: StaticIngredientCatalogVersion = STATIC_INGREDIENT_CATALOG_VERSION,
+  options?: BlueprintRequestOptions,
 ) {
   // The sealed recipe stores the authored title. The representative display names can be migrated independently.
-  return validateDailyPuzzleBlueprint(payload, date, [{ ...source, menuName: authoredTitle }], version);
+  return validateDailyPuzzleBlueprint(payload, date, [{ ...source, menuName: authoredTitle }], version, options);
 }
 
 export function resolveBlueprintIngredientCatalogVersion(blueprint: { ingredientCatalogVersion?: unknown }) {

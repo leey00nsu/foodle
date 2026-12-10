@@ -1,0 +1,70 @@
+{
+  "batchId": "5941c6a6-d8e6-47cd-af3c-3c3b18e841d4",
+  "modelKey": "modal-z-image-turbo-t2i",
+  "seed": 624750261,
+  "requestedAt": "2026-12-10T07:40:25.533Z",
+  "images": [
+    {
+      "label": "match-3",
+      "width": 512,
+      "height": 512,
+      "advanced__steps": 8,
+      "advanced__cfg": 1,
+      "advanced__quality": 80,
+      "seed": 624750261,
+      "prompt": "Bibimbap is served in a wide, shallow Korean bowl, with warm rice beneath colorful seasoned namul arranged in distinct sections. Spinach, soybean sprouts, shiitake mushrooms, and napa cabbage kimchi provide familiar contrasting greens, pale sprouts, earthy browns, and vivid red. A glossy spoonful of gochujang, sesame oil, and sesame seeds completes the ready-to-mix serving.\nThin, tender strips of lightly browned seasoned beef form a modest section among the toppings.\nA modest section of softly sautéed, fine orange carrot matchsticks rests among the toppings.\nA single sunny-side-up fried egg with a softly set white and glossy yolk rests near the center.\nUse a slightly elevated three-quarter view with the entire bowl centered and comfortably framed. Soft, even natural light and a plain warm-gray background."
+    },
+    {
+      "label": "match-2",
+      "width": 512,
+      "height": 512,
+      "advanced__steps": 8,
+      "advanced__cfg": 1,
+      "advanced__quality": 80,
+      "seed": 624750261,
+      "prompt": "Bibimbap is served in a wide, shallow Korean bowl, with warm rice beneath colorful seasoned namul arranged in distinct sections. Spinach, soybean sprouts, shiitake mushrooms, and napa cabbage kimchi provide familiar contrasting greens, pale sprouts, earthy browns, and vivid red. A glossy spoonful of gochujang, sesame oil, and sesame seeds completes the ready-to-mix serving.\nA modest section of softly sautéed, fine orange carrot matchsticks rests among the toppings.\nA single sunny-side-up fried egg with a softly set white and glossy yolk rests near the center.\nThin, lightly browned strips of cooked pork form a modest section among the toppings.\nUse a slightly elevated three-quarter view with the entire bowl centered and comfortably framed. Soft, even natural light and a plain warm-gray background."
+    },
+    {
+      "label": "match-1",
+      "width": 512,
+      "height": 512,
+      "advanced__steps": 8,
+      "advanced__cfg": 1,
+      "advanced__quality": 80,
+      "seed": 624750261,
+      "prompt": "Bibimbap is served in a wide, shallow Korean bowl, with warm rice beneath colorful seasoned namul arranged in distinct sections. Spinach, soybean sprouts, shiitake mushrooms, and napa cabbage kimchi provide familiar contrasting greens, pale sprouts, earthy browns, and vivid red. A glossy spoonful of gochujang, sesame oil, and sesame seeds completes the ready-to-mix serving.\nTender, lightly browned strips of cooked chicken breast form a modest section among the toppings.\nA single sunny-side-up fried egg with a softly set white and glossy yolk rests near the center.\nThin, lightly browned strips of cooked pork form a modest section among the toppings.\nUse a slightly elevated three-quarter view with the entire bowl centered and comfortably framed. Soft, even natural light and a plain warm-gray background."
+    },
+    {
+      "label": "match-0",
+      "width": 512,
+      "height": 512,
+      "advanced__steps": 8,
+      "advanced__cfg": 1,
+      "advanced__quality": 80,
+      "seed": 624750261,
+      "prompt": "Bibimbap is served in a wide, shallow Korean bowl, with warm rice beneath colorful seasoned namul arranged in distinct sections. Spinach, soybean sprouts, shiitake mushrooms, and napa cabbage kimchi provide familiar contrasting greens, pale sprouts, earthy browns, and vivid red. A glossy spoonful of gochujang, sesame oil, and sesame seeds completes the ready-to-mix serving.\nTender, lightly browned strips of cooked chicken breast form a modest section among the toppings.\nThin, lightly browned strips of cooked pork form a modest section among the toppings.\nThin, warm slices of smoked duck form a modest section among the toppings.\nUse a slightly elevated three-quarter view with the entire bowl centered and comfortably framed. Soft, even natural light and a plain warm-gray background."
+    }
+  ],
+  "results": [
+    {
+      "label": "match-3",
+      "url": "https://assets.leey00nsu.com/cmjwsuzk20002qm2d42ck1x2j/cmxh9004z024u2irycvym4w9o-512x512-webp.webp",
+      "requestId": "50621361-53c5-4063-a719-be39925186a4"
+    },
+    {
+      "label": "match-2",
+      "url": "https://assets.leey00nsu.com/cmjwsuzk20002qm2d42ck1x2j/cmxh9004z024w2iryc35caxyw-512x512-webp.webp",
+      "requestId": "fb99d22f-2dd9-4c68-abfb-7b79d60b2b65"
+    },
+    {
+      "label": "match-1",
+      "url": "https://assets.leey00nsu.com/cmjwsuzk20002qm2d42ck1x2j/cmxh9004z024t2iryc78p27dn-512x512-webp.webp",
+      "requestId": "c61a483c-659d-4a18-9b6e-cb0b2e313ce9"
+    },
+    {
+      "label": "match-0",
+      "url": "https://assets.leey00nsu.com/cmjwsuzk20002qm2d42ck1x2j/cmxh9004z024v2iry6af1dat8-512x512-webp.webp",
+      "requestId": "1cb76022-a34a-48d7-b353-511abe9603ae"
+    }
+  ]
+}

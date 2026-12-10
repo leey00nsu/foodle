@@ -1,0 +1,25 @@
+{
+  "batchId": "d5441424-dc95-496d-83e6-e53e7b8f544d",
+  "modelKey": "modal-z-image-turbo-t2i",
+  "seed": 624750261,
+  "requestedAt": "2026-12-10T07:39:50.946Z",
+  "images": [
+    {
+      "label": "match-3",
+      "width": 512,
+      "height": 512,
+      "advanced__steps": 8,
+      "advanced__cfg": 1,
+      "advanced__quality": 80,
+      "seed": 624750261,
+      "prompt": "Traditional Korean bibimbap served sizzling in a wide black stone pot (dolsot), with wisps of steam. Steamed short-grain white rice is ringed by neat sections of dark glossy spinach, pale bean sprouts with yellow tips, and slender olive-brown fernbrake stems with curled tips. A sunny-side-up egg with a glossy yolk sits in the center beside a spoonful of vivid red gochujang, with toasted sesame scattered over the bowl.\nA modest section of thin, browned, sesame-seasoned beef strips sits among the toppings.\nA small section of finely julienned carrot, lightly sautéed and still distinctly orange, sits among the toppings.\nA small section of thinly sliced, browned shiitake mushrooms sits among the toppings.\nUse a slightly elevated three-quarter view with the entire bowl in frame, soft natural light, and a simple neutral background."
+    }
+  ],
+  "results": [
+    {
+      "label": "match-3",
+      "url": "https://assets.leey00nsu.com/cmjwsuzk20002qm2d42ck1x2j/cmxh8zpzv024s2iry5gtj0xcm-512x512-webp.webp",
+      "requestId": "a820b04f-5d58-4b5f-8cd6-6e1d9ec7e527"
+    }
+  ]
+}

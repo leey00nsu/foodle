@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 
 import { and, eq, gte, sql } from "drizzle-orm";
 
@@ -17,14 +18,20 @@ import { hasSealedBatch, newDeadline, sealedBlueprint } from "./authoring-servic
 import { createCombinationBatchRetryKey, MAX_COMBINATION_BATCH_IMAGE_ATTEMPTS } from "./combination-image-policy";
 import { buildRepairBatchBody, loadCombinationImages, planImages, validCombinationInputs } from "./daily-combination-images";
 import { lockMenuPlanningDate } from "./menu-planning";
+import { OpenAIRecipeClient, OpenAIRecipeError } from "./openai-recipe";
 import { clearReviewLease, recordReviewEvent, reviewDate } from "./puzzle-review-state";
+import type { ApprovedVisualReviewState } from "./visual-review-state";
 
 type Review = typeof reviews.$inferSelect;
 type RepairLease = { date: string; token: string; repair: PuzzleImageRepair };
 type RepairAsset = { comboKey: string; requestId: string; imageUrl: string; attempt: number };
-type Outcome = { repair: PuzzleImageRepair; due: Date | ReturnType<typeof dbAfter> | null } | { assets: RepairAsset[] };
+type RepairReview = { previous: ApprovedVisualReviewState; next: ApprovedVisualReviewState };
+type Outcome = { repair: PuzzleImageRepair; due: Date | ReturnType<typeof dbAfter> | null } |
+  { assets: RepairAsset[]; visualReview?: RepairReview };
 const repairRequestTimeoutMs = 25_000;
 const repairLeaseMs = 35_000;
+const replacementRequestTimeoutMs = 70_000;
+const replacementLeaseMs = 85_000;
 const pollDelay = LEESFIELD_POLL_INTERVAL_MS;
 
 export async function heldPuzzleDates(database: FoodleDatabase, today: string) {
@@ -55,7 +62,7 @@ async function claimRepair(database: FoodleDatabase, date: string, clock: () => 
       return;
     }
     const token = randomUUID();
-    await tx.update(reviews).set({ leaseToken: token, leaseUntil: sql`least(${dbAfter(repairLeaseMs)}, ${deadline})` })
+    await tx.update(reviews).set({ leaseToken: token, leaseUntil: sql`least(${dbAfter(row.repair.replacement ? replacementLeaseMs : repairLeaseMs)}, ${deadline})` })
       .where(reviewDate(date));
     return { date, token, repair: row.repair };
   });
@@ -116,8 +123,36 @@ async function requestRepair(lease: RepairLease, provider: Leesfield, signal: Ab
   }
 }
 
+async function reviewReplacedAssets(
+  database: FoodleDatabase, lease: RepairLease, outcome: Extract<Outcome, { assets: RepairAsset[] }>,
+  openai: OpenAIRecipeClient, signal: AbortSignal,
+): Promise<Outcome> {
+  if (!lease.repair.replacement) return outcome;
+  const job = await database.query.dailyPuzzleAuthoring.findFirst({
+    where: and(eq(jobs.puzzleDate, lease.date), eq(jobs.generationId, lease.repair.generationId)),
+  });
+  const previous = job?.visualReview;
+  if (!job || previous?.stage !== "remainder") return outcome;
+  const replacement = outcome.assets[0];
+  if (!replacement || !previous.preview.assets.some(({ comboKey }) => comboKey === replacement.comboKey)) return outcome;
+  const blueprint = sealedBlueprint(job);
+  if (!blueprint) return fail(lease.repair, "combination_prompts_invalid");
+  const assets = previous.preview.assets.map((asset) => asset.comboKey === replacement.comboKey
+    ? { comboKey: replacement.comboKey, providerRequestId: replacement.requestId, imageUrl: replacement.imageUrl }
+    : asset);
+  try {
+    const verdict = await openai.reviewBlueprintImages(job.openaiModel, blueprint, assets, signal);
+    if (!verdict.passed) return fail(lease.repair, "visual_quality_failed");
+    const next = { ...previous, preview: { ...previous.preview, assets }, verdict };
+    return { ...outcome, visualReview: { previous, next } };
+  } catch (error) {
+    if (!(error instanceof OpenAIRecipeError)) throw error;
+    return error.retryable ? { repair: lease.repair, due: dbAfter(pollDelay) } : fail(lease.repair, error.reason);
+  }
+}
+
 async function applyRepair(
-  tx: FoodleDatabase, review: Review, job: DailyPuzzleAuthoring, repair: PuzzleImageRepair, assets: RepairAsset[],
+  tx: FoodleDatabase, review: Review, job: DailyPuzzleAuthoring, repair: PuzzleImageRepair, assets: RepairAsset[], visualReview?: RepairReview,
 ) {
   const date = job.puzzleDate;
   const blueprint = sealedBlueprint(job);
@@ -157,6 +192,10 @@ async function applyRepair(
     }
   }
   if (repair.replacement) {
+    if (visualReview) {
+      if (!isDeepStrictEqual(job.visualReview, visualReview.previous)) throw new LeesfieldError();
+      await tx.update(jobs).set({ visualReview: visualReview.next }).where(eq(jobs.puzzleDate, date));
+    }
     const current = await tx.query.dailyPuzzleAuthoring.findFirst({ where: eq(jobs.puzzleDate, date) });
     const puzzle = await tx.query.dailyPuzzles.findFirst({ where: eq(puzzles.puzzleDate, date) });
     if (!current || !puzzle || !await hasSealedBatch(tx, current, puzzle)) throw new LeesfieldError();
@@ -172,10 +211,14 @@ async function applyRepair(
   await recordReviewEvent(tx, date, repair.replacement ? "replaceImageCompleted" : "repairMissingCompleted", job.generationId);
 }
 
-export async function progressPuzzleImageRepair(database: FoodleDatabase, date: string, clock = () => new Date()) {
+export async function progressPuzzleImageRepair(
+  database: FoodleDatabase, date: string, clock = () => new Date(), openai = new OpenAIRecipeClient(),
+) {
   const lease = await claimRepair(database, date, clock);
   if (!lease) return;
-  const outcome = await requestRepair(lease, new Leesfield(), AbortSignal.timeout(repairRequestTimeoutMs));
+  const signal = AbortSignal.timeout(lease.repair.replacement ? replacementRequestTimeoutMs : repairRequestTimeoutMs);
+  const providerResult = await requestRepair(lease, new Leesfield(), signal);
+  const outcome = "assets" in providerResult ? await reviewReplacedAssets(database, lease, providerResult, openai, signal) : providerResult;
   await database.transaction(async (tx) => {
     await lockMenuPlanningDate(tx, date);
     const [job] = await tx.select().from(jobs).where(eq(jobs.puzzleDate, date)).for("update");
@@ -187,10 +230,10 @@ export async function progressPuzzleImageRepair(database: FoodleDatabase, date: 
         !job || job.generationId !== lease.repair.generationId || date < toKstDate(clock())) return;
     let result = outcome;
     if ("assets" in result) {
-      const { assets } = result;
+      const { assets, visualReview } = result;
       try {
         await tx.transaction(async (apply) => {
-          await applyRepair(apply, review, job, lease.repair, assets);
+          await applyRepair(apply, review, job, lease.repair, assets, visualReview);
           // A slow write must also satisfy the lease and KST fence at settlement.
           const { rows: [fence] } = await apply.execute<{ active: boolean }>(
             sql`select ${review.leaseUntil?.toISOString()}::timestamptz > clock_timestamp() as active`,

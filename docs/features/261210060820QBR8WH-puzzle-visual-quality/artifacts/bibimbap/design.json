@@ -1,0 +1,27 @@
+{
+  "dishNameKo": "비빔밥",
+  "scope": "비교용으로 직접 작성한 설계도. 운영 출제에는 사용하지 않음.",
+  "basePromptEn": "Classic Korean bibimbap plated just before mixing. A shallow layer of steamed short-grain white rice shows only in small gaps. Place one sunny-side-up egg with an intact golden yolk at the center. Arrange seasoned dark brown bracken stems and fine ivory bellflower root strips in short overlapping sections around the egg. Tuck one small spoonful of gochujang at the edge of the rice. The food fills most of the bowl, with the added components nestled among the fixed namul in the same crowded ring instead of isolated piles.",
+  "scenePromptEn": "A straight-down overhead view, tightly framed around a wide, shallow ceramic bowl on a plain light-gray background, with soft, even daylight.",
+  "correctKeys": ["beef", "carrot", "spinach"],
+  "ingredientDescriptions": {
+    "beef": "A few slender irregular strips of seared beef with fibrous, browned cut edges nestle between the bracken and the egg.",
+    "carrot": "A small tangle of lightly softened orange carrot matchsticks, cut very finely, runs alongside the ivory bellflower root.",
+    "spinach": "Blanched spinach with dark rounded leaves and soft green stems folds into the toppings near the edge of the egg.",
+    "shiitake_mushroom": "A few slender curved shiitake strips with tan gills and deep brown caps nestle between the bracken and the egg.",
+    "daikon_radish": "A small tangle of thin white daikon matchsticks tinted muted orange from chili seasoning runs alongside the ivory bellflower root.",
+    "perilla_leaf": "Thin dark-green ribbons of wilted perilla leaf with serrated edges fold into the toppings near the edge of the egg.",
+    "zucchini": "Thin sautéed half-moons of Korean zucchini with a pale green center and narrow green skin nestle beside the egg.",
+    "cucumber": "A short tangle of lightly salted green cucumber matchsticks with dark skin strips nestles beside the ivory bellflower root.",
+    "mung_bean_sprouts": "A few thin blanched mung bean sprouts with small yellow tips fan out beside the egg.",
+    "kimchi": "Small folded red-orange napa cabbage kimchi pieces with layered pale ribs nestle beside the ivory bellflower root.",
+    "nori": "A narrow clump of very thin shredded dark toasted nori lies along the bracken.",
+    "pork": "A few thin lightly browned strips of cooked pork with visible pale edges nestle between the bracken and the egg."
+  },
+  "previewSelections": {
+    "answer": ["beef", "carrot", "spinach"],
+    "two-correct": ["beef", "carrot", "perilla_leaf"],
+    "one-correct": ["beef", "daikon_radish", "perilla_leaf"],
+    "zero-correct": ["shiitake_mushroom", "daikon_radish", "perilla_leaf"]
+  }
+}

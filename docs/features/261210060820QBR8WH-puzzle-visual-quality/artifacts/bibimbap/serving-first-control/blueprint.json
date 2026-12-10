@@ -1,0 +1,70 @@
+{
+  "model": "gpt-6-luna",
+  "draft": {
+    "ingredientCatalogVersion": "static-ingredients-v2",
+    "puzzleDate": "2026-12-10",
+    "sourceId": "llm-574c26d169130a0860b8fb0caf9cf1f50e7e555ead8433294130db17e4df56e8",
+    "dishNameKo": "비빔밥",
+    "basePromptEn": "Traditional Korean bibimbap served sizzling in a wide black stone pot (dolsot), with wisps of steam. Steamed short-grain white rice is ringed by neat sections of dark glossy spinach, pale bean sprouts with yellow tips, and slender olive-brown fernbrake stems with curled tips. A sunny-side-up egg with a glossy yolk sits in the center beside a spoonful of vivid red gochujang, with toasted sesame scattered over the bowl.",
+    "baseIngredientKeys": [],
+    "scenePromptEn": "Use a slightly elevated three-quarter view with the entire bowl in frame, soft natural light, and a simple neutral background.",
+    "correctKeys": [
+      "beef",
+      "carrot",
+      "shiitake_mushroom"
+    ],
+    "ingredients": [
+      {
+        "canonicalKey": "beef",
+        "dishPromptEn": "A modest section of thin, browned, sesame-seasoned beef strips sits among the toppings."
+      },
+      {
+        "canonicalKey": "carrot",
+        "dishPromptEn": "A small section of finely julienned carrot, lightly sautéed and still distinctly orange, sits among the toppings."
+      },
+      {
+        "canonicalKey": "shiitake_mushroom",
+        "dishPromptEn": "A small section of thinly sliced, browned shiitake mushrooms sits among the toppings."
+      },
+      {
+        "canonicalKey": "pork",
+        "dishPromptEn": "A modest section of thin, browned, sesame-seasoned pork strips sits among the toppings."
+      },
+      {
+        "canonicalKey": "chicken_breast",
+        "dishPromptEn": "A modest section of thin, browned chicken breast strips sits among the toppings."
+      },
+      {
+        "canonicalKey": "smoked_duck",
+        "dishPromptEn": "A modest section of thin, browned smoked duck slices sits among the toppings."
+      },
+      {
+        "canonicalKey": "zucchini",
+        "dishPromptEn": "A small section of finely julienned Korean zucchini, lightly sautéed and pale green, sits among the toppings."
+      },
+      {
+        "canonicalKey": "daikon_radish",
+        "dishPromptEn": "A small section of finely julienned, lightly sautéed white daikon radish sits among the toppings."
+      },
+      {
+        "canonicalKey": "bell_pepper",
+        "dishPromptEn": "A small section of thinly julienned, lightly sautéed green bell pepper sits among the toppings."
+      },
+      {
+        "canonicalKey": "button_mushroom",
+        "dishPromptEn": "A small section of thinly sliced, browned button mushrooms sits among the toppings."
+      },
+      {
+        "canonicalKey": "enoki_mushroom",
+        "dishPromptEn": "A small section of lightly sautéed enoki mushroom clusters sits among the toppings."
+      },
+      {
+        "canonicalKey": "eggplant",
+        "dishPromptEn": "A small section of tender, browned eggplant strips sits among the toppings."
+      }
+    ]
+  },
+  "prompts": {
+    "match-3": "Traditional Korean bibimbap served sizzling in a wide black stone pot (dolsot), with wisps of steam. Steamed short-grain white rice is ringed by neat sections of dark glossy spinach, pale bean sprouts with yellow tips, and slender olive-brown fernbrake stems with curled tips. A sunny-side-up egg with a glossy yolk sits in the center beside a spoonful of vivid red gochujang, with toasted sesame scattered over the bowl.\nA modest section of thin, browned, sesame-seasoned beef strips sits among the toppings.\nA small section of finely julienned carrot, lightly sautéed and still distinctly orange, sits among the toppings.\nA small section of thinly sliced, browned shiitake mushrooms sits among the toppings.\nUse a slightly elevated three-quarter view with the entire bowl in frame, soft natural light, and a simple neutral background."
+  }
+}

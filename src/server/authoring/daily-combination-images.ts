@@ -29,8 +29,12 @@ import {
 import { isConfirmedMissingBatchImage, LEESFIELD_POLL_INTERVAL_MS, Leesfield, LeesfieldError, type DailyParams } from "@/server/generation/leesfield";
 
 import { activeAuthoringLease, dbAfter, type AuthoringLease } from "./authoring-lease";
+import {
+  decodeBlueprintVisualReview, selectBlueprintReviewCombinations,
+} from "./blueprint-visual-quality";
 import { createCombinationBatchRetryKey, MAX_COMBINATION_BATCH_IMAGE_ATTEMPTS } from "./combination-image-policy";
 import { getPuzzleReview } from "./puzzle-review-state";
+import { PLACEMENT_REVIEW_PROFILE, type ApprovedVisualReview, type ApprovedVisualReviewState, type ReviewedImageAsset } from "./visual-review-state";
 
 const submitIntervalMs = 6_000;
 const MIN_COMBINATION_BATCH_WAIT_MS = 50;
@@ -94,6 +98,90 @@ function orderedPrompts(prompts: Map<string, string>) {
   return [...prompts.keys()].sort().map((comboKey) => [comboKey, prompts.get(comboKey)!] as const);
 }
 
+function visualBatchPartition(job: DailyPuzzleAuthoring, blueprint: DailyPuzzleBlueprint, prompts: Map<string, string>) {
+  const profile = job.visualReview?.profile;
+  if ((profile !== undefined && profile !== PLACEMENT_REVIEW_PROFILE) ||
+      (profile === PLACEMENT_REVIEW_PROFILE) !== Boolean(blueprint.placementPositionsEn)) return undefined;
+  const combinations = selectBlueprintReviewCombinations(blueprint);
+  if (!combinations) return undefined;
+  const preview = new Set(combinations.map(({ comboKey }) => comboKey));
+  if (preview.size !== combinations.length || [...preview].some((key) => !prompts.has(key))) return undefined;
+  return { preview, remainder: new Set([...prompts.keys()].filter((key) => !preview.has(key))) };
+}
+
+function matchesBatchBody(
+  job: DailyPuzzleAuthoring, body: string | null, prompts: Map<string, string>, keys: ReadonlySet<string>,
+) {
+  const { imageBatchModelId: model, imageProjectId: project, generationSeed } = job;
+  const output = supportedOutput(job.generationOutput);
+  if (!body || !model?.trim() || !project?.trim() || !output) return false;
+  const items = orderedPrompts(prompts).filter(([key]) => keys.has(key)).map(([comboKey, prompt]) => ({
+    comboKey, dynamicParams: dailyParams(output, generationSeed, prompt),
+  }));
+  try {
+    return isDeepStrictEqual(JSON.parse(body), batchBody(model, project, items));
+  } catch {
+    return false;
+  }
+}
+
+function validVisualSubmitKey(job: DailyPuzzleAuthoring, body: unknown, key: unknown) {
+  const state = job.visualReview;
+  const generationId = state?.stage === "remainder" ? state.preview?.generationId : job.generationId;
+  if (typeof key !== "string" || typeof body !== "string" || !body || !generationId?.trim()) return false;
+  return key === submissionKey(job.puzzleDate, generationId, body);
+}
+
+function approvedVerdict(verdict: unknown, keys: ReadonlySet<string>) {
+  const decoded = decodeBlueprintVisualReview(verdict, [...keys]);
+  return decoded?.status === "reviewed" && decoded.review.passed ? decoded.review : undefined;
+}
+
+function visualActiveBatchKeys(job: DailyPuzzleAuthoring, blueprint: DailyPuzzleBlueprint, prompts: Map<string, string>) {
+  const review = job.visualReview;
+  const partition = visualBatchPartition(job, blueprint, prompts);
+  const { imageBatchSubmitBody: body, imageBatchSubmitKey: key } = job;
+  if (!review || !partition || !validVisualSubmitKey(job, body, key) ||
+      (review.attempt !== 0 && review.attempt !== 1)) return undefined;
+  if (review.stage === "remainder") {
+    const saved = review.preview;
+    if (!saved || review.rejection?.attempt === review.attempt || !validVisualSubmitKey(job, saved.body, saved.key) ||
+        typeof saved.providerId !== "string" || !saved.providerId.trim() || saved.key === key ||
+        saved.providerId === job.imageBatchProviderId || !approvedVerdict(review.verdict, partition.preview) ||
+        !matchesBatchBody(job, saved.body, prompts, partition.preview)) return undefined;
+  } else if (review.stage !== "preview") {
+    return undefined;
+  }
+  const active = partition[review.stage];
+  return matchesBatchBody(job, body, prompts, active) ? active : undefined;
+}
+
+function batchHasExactKeys(body: string, keys: ReadonlySet<string>) {
+  try {
+    const { items } = JSON.parse(body);
+    return Array.isArray(items) && items.length === keys.size &&
+      new Set(items.map((item) => item?.comboKey)).size === keys.size &&
+      items.every((item) => keys.has(item?.comboKey));
+  } catch {
+    return false;
+  }
+}
+
+export function activeCombinationImages(
+  job: DailyPuzzleAuthoring, blueprint: DailyPuzzleBlueprint, rows: ImageWork[],
+): ImageWork[] | undefined {
+  const plan = planImages(blueprint);
+  const byKey = new Map(rows.map((row) => [row.comboKey, row]));
+  if (!plan || rows.length !== plan.prompts.size || byKey.size !== rows.length ||
+      rows.some((row) => row.puzzleDate !== job.puzzleDate || !plan.prompts.has(row.comboKey))) return undefined;
+  if (job.visualReview === null) {
+    const body = job.imageBatchSubmitBody;
+    return body === null || batchHasExactKeys(body, new Set(plan.prompts.keys())) ? rows : undefined;
+  }
+  const keys = visualActiveBatchKeys(job, blueprint, plan.prompts);
+  return keys && [...keys].map((key) => byKey.get(key)!);
+}
+
 function byDate(date: string) {
   return eq(images.puzzleDate, date);
 }
@@ -114,6 +202,9 @@ export async function initializeCombinationImages(
   if (!plan || !output) {
     return failure("combination_prompts_invalid");
   }
+  const review = lease.visualReview;
+  const partition = review?.stage === "preview" ? visualBatchPartition(lease, blueprint, plan.prompts) : undefined;
+  if (review !== null && !partition) return failure("combination_prompts_invalid");
 
   const projectId = process.env.LEESFIELD_PROJECT_ID?.trim();
   if (!projectId) return failure("leesfield_project");
@@ -131,9 +222,9 @@ export async function initializeCombinationImages(
   try {
     const bodies = await provider.prepareDailyImages(lease.generationModel, params, projectId, signal);
     const model = bodies[0].model;
-    const body = JSON.stringify(batchBody(model, projectId, entries.map(([comboKey], index) => ({
-      comboKey, dynamicParams: bodies[index].dynamicParams,
-    }))));
+    const items = entries.map(([comboKey], index) => ({ comboKey, dynamicParams: bodies[index].dynamicParams }));
+    const body = JSON.stringify(batchBody(model, projectId,
+      partition ? items.filter(({ comboKey }) => partition.preview.has(comboKey)) : items));
     await database.transaction(async (tx) => {
       const [owner] = await tx.update(jobs).set({
         imageProjectId: projectId,
@@ -163,25 +254,62 @@ export function isReadyCombinationImage(image: ImageWork): image is ReadyImage {
     isLeesfieldAssetUrl(image.imageUrl, getLeesfieldAssetHost());
 }
 
+export function readyVisualReviewImages(job: DailyPuzzleAuthoring, blueprint: DailyPuzzleBlueprint, rows: ImageWork[]) {
+  if (job.visualReview?.stage !== "preview" || !job.imageBatchProviderId || job.imageBatchRetry) return undefined;
+  const active = activeCombinationImages(job, blueprint, rows);
+  if (!active || !active.every(isReadyCombinationImage) || validCombinationInputs(job, blueprint, active).size !== active.length ||
+      new Set(active.map(({ providerRequestId }) => providerRequestId)).size !== active.length ||
+      new Set(active.map(({ imageUrl }) => new URL(imageUrl).href)).size !== active.length) return undefined;
+  return active.map(({ comboKey, imageUrl, providerRequestId }) => ({ comboKey, imageUrl, providerRequestId }));
+}
+
+export async function promoteApprovedVisualReview(
+  database: FoodleDatabase, lease: AuthoringLease, blueprint: DailyPuzzleBlueprint,
+  reviewedImages: readonly ReviewedImageAsset[], verdict: ApprovedVisualReview,
+) {
+  return database.transaction(async (tx) => {
+    const [owner] = await tx.select().from(jobs).where(activeAuthoringLease(lease)).for("update");
+    const review = owner?.visualReview;
+    if (review?.stage !== "preview" || review.rejection?.attempt === review.attempt ||
+        !owner.imageBatchSubmitBody || !owner.imageBatchSubmitKey || !owner.imageBatchProviderId) return false;
+    const rows = await loadCombinationImages(tx, lease.puzzleDate);
+    const refs = readyVisualReviewImages(owner, blueprint, rows);
+    if (!refs || !isDeepStrictEqual(refs, reviewedImages)) return false;
+    const previewKeys = new Set(refs.map(({ comboKey }) => comboKey));
+    const approved = approvedVerdict(verdict, previewKeys);
+    if (!approved) return false;
+    const inputs = validCombinationInputs(owner, blueprint, rows);
+    if (inputs.size !== rows.length) return false;
+    const remainderKeys = [...inputs.keys()].filter((key) => !previewKeys.has(key)).sort();
+    const body = buildRepairBatchBody(owner, inputs, remainderKeys);
+    const visualReview: ApprovedVisualReviewState = {
+      ...review, stage: "remainder", verdict: approved,
+      preview: {
+        body: owner.imageBatchSubmitBody, key: owner.imageBatchSubmitKey, providerId: owner.imageBatchProviderId,
+        generationId: owner.generationId, assets: refs,
+      },
+    };
+    const [updated] = await tx.update(jobs).set({
+      visualReview, imageBatchSubmitBody: body, imageBatchSubmitKey: submissionKey(owner.puzzleDate, owner.generationId, body),
+      imageBatchProviderId: null, imageBatchRetry: null, nextCheckAt: dbAfter(0), ...clearLease,
+    }).where(activeAuthoringLease(lease)).returning({ date: jobs.puzzleDate });
+    return !!updated;
+  });
+}
+
 export function sealedCombinationImages(job: DailyPuzzleAuthoring, blueprint: DailyPuzzleBlueprint, rows: ImageWork[]) {
   const plan = planImages(blueprint);
-  const { imageProjectId, imageBatchModelId, generationOutput, generationSeed } = job;
+  const { imageProjectId, imageBatchModelId, generationOutput } = job;
   const output = supportedOutput(generationOutput);
   if (!plan || rows.length !== plan.prompts.size || !imageProjectId?.trim() || !imageBatchModelId?.trim() ||
       !output) return undefined;
 
-  if (job.imageBatchSubmitBody !== null) {
+  if (job.visualReview !== null) {
+    if (job.visualReview?.stage !== "remainder" || !job.imageBatchProviderId || job.imageBatchRetry ||
+        !visualActiveBatchKeys(job, blueprint, plan.prompts)) return undefined;
+  } else if (job.imageBatchSubmitBody !== null) {
     if (!job.imageBatchSubmitKey || !job.imageBatchProviderId || job.imageBatchRetry) return undefined;
-    const items = orderedPrompts(plan.prompts).map(([comboKey, prompt]) => ({
-      comboKey, dynamicParams: dailyParams(output, generationSeed, prompt),
-    }));
-    try {
-      if (!isDeepStrictEqual(JSON.parse(job.imageBatchSubmitBody), batchBody(imageBatchModelId, imageProjectId, items))) {
-        return undefined;
-      }
-    } catch {
-      return undefined;
-    }
+    if (!matchesBatchBody(job, job.imageBatchSubmitBody, plan.prompts, new Set(plan.prompts.keys()))) return undefined;
   }
 
   const valid = validCombinationInputs(job, blueprint, rows);
@@ -190,11 +318,23 @@ export function sealedCombinationImages(job: DailyPuzzleAuthoring, blueprint: Da
   const requestIds = new Set<string>();
   const urls = new Set<string>();
   for (const row of rows) {
-    if (!isReadyCombinationImage(row) || assets.has(row.comboKey) ||
-        requestIds.has(row.providerRequestId) || urls.has(row.imageUrl)) return undefined;
+    if (!isReadyCombinationImage(row)) return undefined;
+    const url = job.visualReview ? new URL(row.imageUrl).href : row.imageUrl;
+    if (assets.has(row.comboKey) || requestIds.has(row.providerRequestId) || urls.has(url)) return undefined;
     assets.set(row.comboKey, row);
     requestIds.add(row.providerRequestId);
-    urls.add(row.imageUrl);
+    urls.add(url);
+  }
+  if (job.visualReview?.stage === "remainder") {
+    const previewKeys = visualBatchPartition(job, blueprint, plan.prompts)!.preview;
+    const reviewed = job.visualReview.preview.assets;
+    if (!Array.isArray(reviewed) || reviewed.length !== previewKeys.size ||
+        new Set(reviewed.map((asset) => asset?.comboKey)).size !== previewKeys.size ||
+        !reviewed.every((asset) => {
+          if (!asset || !previewKeys.has(asset.comboKey)) return false;
+          const current = assets.get(asset.comboKey);
+          return current && current.imageUrl === asset.imageUrl && current.providerRequestId === asset.providerRequestId;
+        })) return undefined;
   }
   return { assets, answer: assets.get(plan.answerKey)! };
 }
@@ -385,7 +525,7 @@ async function progressIndividualCombinationImages(
   });
 }
 
-async function markBatchSubmission(database: FoodleDatabase, lease: AuthoringLease) {
+async function markBatchSubmission(database: FoodleDatabase, lease: AuthoringLease, keys: string[]) {
   return database.transaction(async (tx) => {
     const [owner] = await tx.select({ date: jobs.puzzleDate }).from(jobs)
       .where(activeAuthoringLease(lease)).for("update");
@@ -395,17 +535,21 @@ async function markBatchSubmission(database: FoodleDatabase, lease: AuthoringLea
       submitAttempts: sql`${images.submitAttempts} + 1`,
       firstSubmittedAt: sql`coalesce(${images.firstSubmittedAt}, clock_timestamp())`,
       lastSubmittedAt: dbAfter(0),
-    }).where(byDate(owner.date));
+    }).where(and(byDate(owner.date), inArray(images.comboKey, keys)));
     return true;
   });
 }
 
-async function acceptBatch(database: FoodleDatabase, lease: AuthoringLease, batchId: string) {
+async function acceptBatch(database: FoodleDatabase, lease: AuthoringLease, batchId: string, keys: string[]) {
+  if (lease.visualReview?.stage === "remainder" && lease.visualReview.preview.providerId === batchId) {
+    throw new LeesfieldError();
+  }
   await database.transaction(async (tx) => {
     const [owner] = await tx.update(jobs).set({
       imageBatchProviderId: batchId, nextCheckAt: dbAfter(LEESFIELD_POLL_INTERVAL_MS), ...clearLease,
     }).where(activeAuthoringLease(lease)).returning({ date: jobs.puzzleDate });
-    if (owner) await tx.update(images).set({ acceptedAt: dbAfter(0) }).where(byDate(owner.date));
+    if (owner) await tx.update(images).set({ acceptedAt: dbAfter(0) })
+      .where(and(byDate(owner.date), inArray(images.comboKey, keys)));
   });
 }
 
@@ -434,16 +578,17 @@ async function retryFailedBatchItems(
 }
 
 async function pollBatch(
-  database: FoodleDatabase, lease: AuthoringLease, rows: ImageWork[],
+  database: FoodleDatabase, lease: AuthoringLease, rows: ImageWork[], active: ImageWork[],
   provider: Leesfield, batchId: string, signal: AbortSignal,
 ) {
-  const byKey = new Map(rows.map((row) => [row.comboKey, row]));
+  const byKey = new Map(active.map((row) => [row.comboKey, row]));
   const items = await provider.inspectBatch(batchId, new Set(byKey.keys()), signal);
   const ready = rows.filter(isReadyCombinationImage);
   const backup = (await getPuzzleReview(database, lease.puzzleDate))?.backup;
   const original = backup?.job.generationId === lease.generationId ? [] : backup?.images ?? [];
   const requestIds = new Set([...ready, ...original].map(({ providerRequestId }) => providerRequestId));
-  const urls = new Set([...ready, ...original].map(({ imageUrl }) => imageUrl));
+  const urlKey = (url: string | null) => lease.visualReview && url ? URL.parse(url)?.href ?? url : url;
+  const urls = new Set([...ready, ...original].map(({ imageUrl }) => urlKey(imageUrl)));
   const completed: { comboKey: string; attempt: number; requestId: string; imageUrl: string }[] = [];
   const failedKeys: string[] = [];
   const missingKeys: string[] = [];
@@ -468,9 +613,10 @@ async function pollBatch(
         }
         continue;
       }
-      if (requestIds.has(requestId) || urls.has(imageUrl)) throw new LeesfieldError();
+      const url = urlKey(imageUrl);
+      if (requestIds.has(requestId) || urls.has(url)) throw new LeesfieldError();
       requestIds.add(requestId);
-      urls.add(imageUrl);
+      urls.add(url);
       completed.push({ comboKey, attempt, requestId, imageUrl });
     } else if (isReadyCombinationImage(saved)) {
       throw new LeesfieldError();
@@ -487,7 +633,8 @@ async function pollBatch(
   const retry = !halt && retries.length
     ? { key: createCombinationBatchRetryKey(), items: retries.sort((a, b) => a.comboKey.localeCompare(b.comboKey)) }
     : null;
-  const due = retry || ready.length + completed.length === rows.length ? 0 : LEESFIELD_POLL_INTERVAL_MS;
+  const due = retry || active.filter(isReadyCombinationImage).length + completed.length === active.length
+    ? 0 : LEESFIELD_POLL_INTERVAL_MS;
   await database.transaction(async (tx) => {
     const [owner] = await tx.update(jobs).set({
       ...(stopped && !retry ? failure(stopped) : { nextCheckAt: dbAfter(due) }),
@@ -521,22 +668,35 @@ async function pollBatch(
 }
 
 export async function progressCombinationImages(
-  database: FoodleDatabase, lease: AuthoringLease, rows: ImageWork[], signal: AbortSignal,
+  database: FoodleDatabase, lease: AuthoringLease, blueprint: DailyPuzzleBlueprint, rows: ImageWork[], signal: AbortSignal,
 ) {
   const { imageBatchSubmitBody: body, imageBatchSubmitKey: key, imageBatchProviderId: batchId, imageBatchRetry } = lease;
-  if (body === null) return progressIndividualCombinationImages(database, lease, rows, signal);
+  if (body === null && lease.visualReview === null) return progressIndividualCombinationImages(database, lease, rows, signal);
+
+  const active = activeCombinationImages(lease, blueprint, rows);
+  if (!active || !body) {
+    await database.update(jobs).set({ ...failure("combination_prompts_invalid"), ...clearLease })
+      .where(activeAuthoringLease(lease));
+    return;
+  }
 
   const provider = new Leesfield();
   try {
     if (!batchId) {
       if (!key) throw new LeesfieldError();
-      if (await markBatchSubmission(database, lease)) {
-        await acceptBatch(database, lease, await provider.startBatch(body, key, signal));
+      const keys = active.map(({ comboKey }) => comboKey);
+      if (await markBatchSubmission(database, lease, keys)) {
+        await acceptBatch(database, lease, await provider.startBatch(body, key, signal), keys);
       }
     } else if (imageBatchRetry) {
+      const pending = new Set(active.filter((row) => !isReadyCombinationImage(row)).map(({ comboKey }) => comboKey));
+      const { items } = imageBatchRetry;
+      if (typeof imageBatchRetry.key !== "string" || !imageBatchRetry.key.trim() || !Array.isArray(items) || !items.length ||
+          !items.every((item) => item && pending.has(item.comboKey)) ||
+          new Set(items.map(({ comboKey }) => comboKey)).size !== items.length) throw new LeesfieldError();
       await retryFailedBatchItems(database, lease, provider, batchId, imageBatchRetry, signal);
     } else {
-      await pollBatch(database, lease, rows, provider, batchId, signal);
+      await pollBatch(database, lease, rows, active, provider, batchId, signal);
     }
   } catch (error) {
     if (!(error instanceof LeesfieldError)) throw error;

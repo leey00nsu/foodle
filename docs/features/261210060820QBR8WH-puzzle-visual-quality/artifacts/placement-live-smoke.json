@@ -1,0 +1,346 @@
+{
+  "imageSource": "Hugging Face Z-Image-Turbo Space via Aside",
+  "profile": {
+    "width": 512,
+    "height": 512,
+    "steps": 8
+  },
+  "runs": [
+    {
+      "date": "2026-12-10",
+      "model": "gpt-6-luna",
+      "seed": 624750261,
+      "blueprint": {
+        "ingredientCatalogVersion": "static-ingredients-v2",
+        "puzzleDate": "2026-12-10",
+        "sourceId": "llm-574c26d169130a0860b8fb0caf9cf1f50e7e555ead8433294130db17e4df56e8",
+        "dishNameKo": "비빔밥",
+        "basePromptEn": "Bibimbap is served in a wide, shallow ceramic bowl, with warm rice filling the center and a sunny-side-up egg nestled on top. Separate small mounds of sautéed zucchini and tender soybean sprouts sit among savory browned beef, arranged in colorful sections over the rice. A glossy red gochujang sauce and a light sheen of sesame oil complete the bowl.",
+        "baseIngredientKeys": [],
+        "scenePromptEn": "A slightly elevated three-quarter view, tightly framed around the bowl, with soft even daylight and a plain warm-neutral background.",
+        "correctKeys": [
+          "carrot",
+          "spinach",
+          "shiitake_mushroom"
+        ],
+        "ingredients": [
+          {
+            "canonicalKey": "carrot",
+            "dishPromptEn": "A small mound of thin, bright-orange julienned carrot, lightly sautéed until tender."
+          },
+          {
+            "canonicalKey": "spinach",
+            "dishPromptEn": "A small, compact mound of wilted spinach leaves, lightly seasoned and glossy."
+          },
+          {
+            "canonicalKey": "shiitake_mushroom",
+            "dishPromptEn": "A small mound of thinly sliced shiitake mushrooms, sautéed until tender and browned."
+          },
+          {
+            "canonicalKey": "daikon_radish",
+            "dishPromptEn": "A small mound of thin, pale julienned daikon radish, lightly sautéed until tender."
+          },
+          {
+            "canonicalKey": "cabbage",
+            "dishPromptEn": "A small, compact mound of tender, lightly seasoned shredded cabbage."
+          },
+          {
+            "canonicalKey": "enoki_mushroom",
+            "dishPromptEn": "A small mound of slender enoki mushroom strands, lightly sautéed until tender."
+          },
+          {
+            "canonicalKey": "yellow_pickled_radish",
+            "dishPromptEn": "A small mound of thin, vivid-yellow julienned pickled daikon."
+          },
+          {
+            "canonicalKey": "mung_bean_sprouts",
+            "dishPromptEn": "A small, compact mound of pale mung bean sprouts, lightly blanched and seasoned."
+          },
+          {
+            "canonicalKey": "button_mushroom",
+            "dishPromptEn": "A small mound of thinly sliced button mushrooms, sautéed until tender and lightly browned."
+          },
+          {
+            "canonicalKey": "bell_pepper",
+            "dishPromptEn": "A small mound of thin, bright-green bell pepper strips, lightly sautéed until tender."
+          },
+          {
+            "canonicalKey": "lettuce",
+            "dishPromptEn": "A small, compact mound of finely shredded lettuce, fresh and crisp."
+          },
+          {
+            "canonicalKey": "eggplant",
+            "dishPromptEn": "A small mound of thin eggplant strips, sautéed until soft and lightly browned."
+          }
+        ],
+        "placementPositionsEn": [
+          "the upper-left section of rice, just inside the rim",
+          "the upper-right section of rice, just inside the rim",
+          "the lower-left section of rice, just inside the rim"
+        ]
+      },
+      "images": [
+        {
+          "key": "layout-proof-0",
+          "comboKey": "af77d05dba7c4a443d50ac40bf4cc8c56a89dfa93b26f72e5ac81b7e0b3586ea",
+          "ingredientKeys": [
+            "carrot",
+            "shiitake_mushroom",
+            "spinach"
+          ],
+          "correctCount": 3,
+          "seed": 624750261,
+          "prompt": "Bibimbap is served in a wide, shallow ceramic bowl, with warm rice filling the center and a sunny-side-up egg nestled on top. Separate small mounds of sautéed zucchini and tender soybean sprouts sit among savory browned beef, arranged in colorful sections over the rice. A glossy red gochujang sauce and a light sheen of sesame oil complete the bowl.\nAt the upper-left section of rice, just inside the rim: A small mound of thin, bright-orange julienned carrot, lightly sautéed until tender.\nAt the lower-left section of rice, just inside the rim: A small mound of thinly sliced shiitake mushrooms, sautéed until tender and browned.\nAt the upper-right section of rice, just inside the rim: A small, compact mound of wilted spinach leaves, lightly seasoned and glossy.\nKeep the three selected ingredients separately visible in their assigned areas without overlapping or covering one another.\nA slightly elevated three-quarter view, tightly framed around the bowl, with soft even daylight and a plain warm-neutral background."
+        },
+        {
+          "key": "layout-proof-1",
+          "comboKey": "6512c7597fc20168370fc72e24b01cac4358286aacd34f1cebcaad0fdf14d386",
+          "ingredientKeys": [
+            "daikon_radish",
+            "shiitake_mushroom",
+            "spinach"
+          ],
+          "correctCount": 2,
+          "seed": 624750261,
+          "prompt": "Bibimbap is served in a wide, shallow ceramic bowl, with warm rice filling the center and a sunny-side-up egg nestled on top. Separate small mounds of sautéed zucchini and tender soybean sprouts sit among savory browned beef, arranged in colorful sections over the rice. A glossy red gochujang sauce and a light sheen of sesame oil complete the bowl.\nAt the upper-left section of rice, just inside the rim: A small mound of thin, pale julienned daikon radish, lightly sautéed until tender.\nAt the lower-left section of rice, just inside the rim: A small mound of thinly sliced shiitake mushrooms, sautéed until tender and browned.\nAt the upper-right section of rice, just inside the rim: A small, compact mound of wilted spinach leaves, lightly seasoned and glossy.\nKeep the three selected ingredients separately visible in their assigned areas without overlapping or covering one another.\nA slightly elevated three-quarter view, tightly framed around the bowl, with soft even daylight and a plain warm-neutral background."
+        },
+        {
+          "key": "layout-proof-2",
+          "comboKey": "3fc0240e84f4e97f6dd320d5f3e17fcddd5f5943dc0f7dd52c9cb4614f3fffc9",
+          "ingredientKeys": [
+            "cabbage",
+            "daikon_radish",
+            "shiitake_mushroom"
+          ],
+          "correctCount": 1,
+          "seed": 624750261,
+          "prompt": "Bibimbap is served in a wide, shallow ceramic bowl, with warm rice filling the center and a sunny-side-up egg nestled on top. Separate small mounds of sautéed zucchini and tender soybean sprouts sit among savory browned beef, arranged in colorful sections over the rice. A glossy red gochujang sauce and a light sheen of sesame oil complete the bowl.\nAt the upper-right section of rice, just inside the rim: A small, compact mound of tender, lightly seasoned shredded cabbage.\nAt the upper-left section of rice, just inside the rim: A small mound of thin, pale julienned daikon radish, lightly sautéed until tender.\nAt the lower-left section of rice, just inside the rim: A small mound of thinly sliced shiitake mushrooms, sautéed until tender and browned.\nKeep the three selected ingredients separately visible in their assigned areas without overlapping or covering one another.\nA slightly elevated three-quarter view, tightly framed around the bowl, with soft even daylight and a plain warm-neutral background."
+        },
+        {
+          "key": "layout-proof-3",
+          "comboKey": "15f78a88961c5efded6c25473f6bc04c7fa99b1028508fc048967721cdc6b6e1",
+          "ingredientKeys": [
+            "cabbage",
+            "daikon_radish",
+            "enoki_mushroom"
+          ],
+          "correctCount": 0,
+          "seed": 624750261,
+          "prompt": "Bibimbap is served in a wide, shallow ceramic bowl, with warm rice filling the center and a sunny-side-up egg nestled on top. Separate small mounds of sautéed zucchini and tender soybean sprouts sit among savory browned beef, arranged in colorful sections over the rice. A glossy red gochujang sauce and a light sheen of sesame oil complete the bowl.\nAt the upper-right section of rice, just inside the rim: A small, compact mound of tender, lightly seasoned shredded cabbage.\nAt the upper-left section of rice, just inside the rim: A small mound of thin, pale julienned daikon radish, lightly sautéed until tender.\nAt the lower-left section of rice, just inside the rim: A small mound of slender enoki mushroom strands, lightly sautéed until tender.\nKeep the three selected ingredients separately visible in their assigned areas without overlapping or covering one another.\nA slightly elevated three-quarter view, tightly framed around the bowl, with soft even daylight and a plain warm-neutral background."
+        },
+        {
+          "key": "layout-proof-4",
+          "comboKey": "b8ba68d7f5cdf0f925f21be67062aefe4d5dd31e1882ac1555d73429c0f46d80",
+          "ingredientKeys": [
+            "bell_pepper",
+            "carrot",
+            "daikon_radish"
+          ],
+          "correctCount": 1,
+          "seed": 624750261,
+          "prompt": "Bibimbap is served in a wide, shallow ceramic bowl, with warm rice filling the center and a sunny-side-up egg nestled on top. Separate small mounds of sautéed zucchini and tender soybean sprouts sit among savory browned beef, arranged in colorful sections over the rice. A glossy red gochujang sauce and a light sheen of sesame oil complete the bowl.\nAt the upper-left section of rice, just inside the rim: A small mound of thin, bright-green bell pepper strips, lightly sautéed until tender.\nAt the upper-right section of rice, just inside the rim: A small mound of thin, bright-orange julienned carrot, lightly sautéed until tender.\nAt the lower-left section of rice, just inside the rim: A small mound of thin, pale julienned daikon radish, lightly sautéed until tender.\nKeep the three selected ingredients separately visible in their assigned areas without overlapping or covering one another.\nA slightly elevated three-quarter view, tightly framed around the bowl, with soft even daylight and a plain warm-neutral background."
+        }
+      ],
+      "verdict": {
+        "passed": false,
+        "reason": "대상 사진은 넓은 그릇에 밥, 달걀, 소고기, 고추장과 여러 채소가 담겨 있어 비빔밥 한 그릇으로 타당합니다. 단호박처럼 보이는 애호박 원형 조각은 프롬프트의 볶은 애호박과 모양이 다르지만 식별 가능하고, 그릇도 서빙에 무리가 없습니다. 단서 평가는 별개로, 당근·표고버섯·시금치가 각각 선명하게 보여 선택 단서로 쓸 수 있습니다. 비교 사진 2에서는 당근이 무 대신으로 바뀐 점이 구별됩니다. 사진 3과 4에서는 지정된 양배추가 보이지 않고, 그 자리에 고정 재료인 콩나물만 보입니다. 따라서 시금치→양배추 교체가 성립하지 않고, 두 사진 모두 양배추 단서가 실패합니다. 사진 4의 표고버섯→팽이버섯 교체 자체는 구별 가능합니다. 다섯 번째 사진에서는 피망·당근·무가 각각 다른 색과 형태로 보여 서로 구별됩니다. 실패한 사진은 3, 4입니다.",
+        "correction": "같은 비빔밥 구성으로 사진 3과 4의 오른쪽 위에 콩나물과 구별되는 잘게 썬 양배추를 작은 더미로 분명히 보이게 추가하세요. 콩나물은 별도의 고정 재료로 유지하고, 다른 지정 재료와 밥·달걀·소고기·고추장도 가리지 않도록 배치하세요.",
+        "images": [
+          {
+            "comboKey": "af77d05dba7c4a443d50ac40bf4cc8c56a89dfa93b26f72e5ac81b7e0b3586ea",
+            "passed": true,
+            "reason": "대상 사진: 밥, 달걀, 소고기, 고추장과 채소가 담겨 비빔밥의 완성된 한 끼로 타당합니다. 애호박은 원형 조각으로 보여 지정된 볶은 채 썬 형태와 다르지만 여전히 알아볼 수 있습니다. 단서 평가: 주황색 채 썬 당근, 갈색 표고버섯, 짙은 녹색 시금치가 각각 눈에 띄어 식별 가능합니다. 당근 색이 특히 선명해 쉬운 단서입니다."
+          },
+          {
+            "comboKey": "6512c7597fc20168370fc72e24b01cac4358286aacd34f1cebcaad0fdf14d386",
+            "passed": true,
+            "reason": "비빔밥으로 타당합니다. 대상 사진의 당근 자리에 옅은 색의 가는 무채가 보여 당근과 구별 가능한 교체입니다. 표고버섯과 시금치, 그리고 밥·달걀·소고기·고추장 등 고정 재료도 알아볼 수 있습니다. 무채 단서는 선명합니다."
+          },
+          {
+            "comboKey": "3fc0240e84f4e97f6dd320d5f3e17fcddd5f5943dc0f7dd52c9cb4614f3fffc9",
+            "passed": false,
+            "reason": "밥, 달걀, 소고기, 고추장 등은 비빔밥으로 읽히고 무채와 표고버섯도 보입니다. 그러나 오른쪽 위에는 지정된 양배추가 아니라 콩나물로 보이는 흰 줄기와 노란 머리의 재료가 있습니다. 양배추 단서가 식별되지 않아 이 사진의 시금치→양배추 교체가 성립하지 않습니다."
+          },
+          {
+            "comboKey": "15f78a88961c5efded6c25473f6bc04c7fa99b1028508fc048967721cdc6b6e1",
+            "passed": false,
+            "reason": "밥, 달걀, 소고기와 고추장은 비빔밥으로 알아볼 수 있습니다. 무채와 아래쪽의 가는 팽이버섯 줄기는 각각 식별되어 표고버섯→팽이버섯 교체는 구별 가능합니다. 하지만 오른쪽 위는 지정된 양배추가 아니라 콩나물로 보이며, 양배추 단서가 보이지 않습니다. 따라서 사진 3에서 이어지는 양배추 구성과 고정 재료의 구별이 유지되지 않습니다."
+          },
+          {
+            "comboKey": "b8ba68d7f5cdf0f925f21be67062aefe4d5dd31e1882ac1555d73429c0f46d80",
+            "passed": true,
+            "reason": "비빔밥으로 타당하며, 초록 피망 띠, 주황색 당근채, 옅은 무채가 형태와 색으로 각각 뚜렷하게 구별됩니다. 밥, 달걀, 소고기, 고추장과 콩나물도 보입니다. 지정된 애호박 조각은 분명하지 않지만, 이 사진의 세 선택 단서는 서로 섞이거나 다른 재료로 보이지 않습니다."
+          }
+        ]
+      }
+    },
+    {
+      "date": "2026-12-10",
+      "model": "gpt-6-luna",
+      "seed": 624750261,
+      "blueprint": {
+        "ingredientCatalogVersion": "static-ingredients-v2",
+        "puzzleDate": "2026-12-10",
+        "sourceId": "llm-574c26d169130a0860b8fb0caf9cf1f50e7e555ead8433294130db17e4df56e8",
+        "dishNameKo": "비빔밥",
+        "basePromptEn": "Bibimbap is served in a wide, shallow Korean ceramic bowl, with warm white rice filling the bowl beneath its toppings. A sunny-side-up egg and savory browned beef sit over the rice, accompanied by distinct small portions of seasoned soybean sprouts and tender sautéed shiitake slices. Glossy gochujang, a light sheen of sesame oil, and a sprinkle of sesame seeds complete the colorful, ready-to-mix meal.",
+        "baseIngredientKeys": [],
+        "scenePromptEn": "A slightly elevated three-quarter view, tightly framed around the bowl, with soft even daylight and a plain warm-neutral background.",
+        "correctKeys": [
+          "carrot",
+          "spinach",
+          "zucchini"
+        ],
+        "ingredients": [
+          {
+            "canonicalKey": "carrot",
+            "dishPromptEn": "A small mound of thin, bright-orange julienned carrot, lightly sautéed until tender."
+          },
+          {
+            "canonicalKey": "spinach",
+            "dishPromptEn": "A small, compact mound of wilted spinach leaves, lightly seasoned and glossy."
+          },
+          {
+            "canonicalKey": "zucchini",
+            "dishPromptEn": "A small mound of thin half-moon Korean zucchini slices, lightly sautéed until tender with faint golden searing."
+          },
+          {
+            "canonicalKey": "daikon_radish",
+            "dishPromptEn": "A small mound of thin, pale julienned daikon radish, lightly sautéed until tender."
+          },
+          {
+            "canonicalKey": "cabbage",
+            "dishPromptEn": "A small mound of finely shredded cabbage, lightly sautéed until tender."
+          },
+          {
+            "canonicalKey": "eggplant",
+            "dishPromptEn": "A small mound of tender, browned eggplant strips, lightly sautéed."
+          },
+          {
+            "canonicalKey": "bell_pepper",
+            "dishPromptEn": "A small mound of thin, bright-green bell pepper strips, lightly sautéed until tender."
+          },
+          {
+            "canonicalKey": "lettuce",
+            "dishPromptEn": "A small, compact mound of finely shredded fresh lettuce leaves."
+          },
+          {
+            "canonicalKey": "asparagus",
+            "dishPromptEn": "A small mound of short asparagus pieces, lightly sautéed until tender and bright green."
+          },
+          {
+            "canonicalKey": "potato",
+            "dishPromptEn": "A small mound of thin, pale julienned potato, lightly sautéed until tender and lightly golden."
+          },
+          {
+            "canonicalKey": "perilla_leaf",
+            "dishPromptEn": "A small, compact mound of finely sliced perilla leaves, lightly wilted and glossy."
+          },
+          {
+            "canonicalKey": "broccoli",
+            "dishPromptEn": "A small mound of tender green broccoli florets, lightly sautéed."
+          }
+        ],
+        "placementPositionsEn": [
+          "the upper-left section of rice, just inside the rim",
+          "the upper-right section of rice, just inside the rim",
+          "the lower-left section of rice, just inside the rim"
+        ]
+      },
+      "images": [
+        {
+          "key": "layout-revised-0",
+          "comboKey": "c27ef264d3a33ff32170571bd7935386453f716d9c086f7db81675abc5f8f25f",
+          "ingredientKeys": [
+            "carrot",
+            "spinach",
+            "zucchini"
+          ],
+          "correctCount": 3,
+          "seed": 624750261,
+          "prompt": "Bibimbap is served in a wide, shallow Korean ceramic bowl, with warm white rice filling the bowl beneath its toppings. A sunny-side-up egg and savory browned beef sit over the rice, accompanied by distinct small portions of seasoned soybean sprouts and tender sautéed shiitake slices. Glossy gochujang, a light sheen of sesame oil, and a sprinkle of sesame seeds complete the colorful, ready-to-mix meal.\nAt the upper-left section of rice, just inside the rim: A small mound of thin, bright-orange julienned carrot, lightly sautéed until tender.\nAt the upper-right section of rice, just inside the rim: A small, compact mound of wilted spinach leaves, lightly seasoned and glossy.\nAt the lower-left section of rice, just inside the rim: A small mound of thin half-moon Korean zucchini slices, lightly sautéed until tender with faint golden searing.\nKeep the three selected ingredients separately visible in their assigned areas without overlapping or covering one another.\nA slightly elevated three-quarter view, tightly framed around the bowl, with soft even daylight and a plain warm-neutral background."
+        },
+        {
+          "key": "layout-revised-1",
+          "comboKey": "0dabbb97a76916ca12eb02bb22844ad68fc93bf10556951fc9123564f4773857",
+          "ingredientKeys": [
+            "daikon_radish",
+            "spinach",
+            "zucchini"
+          ],
+          "correctCount": 2,
+          "seed": 624750261,
+          "prompt": "Bibimbap is served in a wide, shallow Korean ceramic bowl, with warm white rice filling the bowl beneath its toppings. A sunny-side-up egg and savory browned beef sit over the rice, accompanied by distinct small portions of seasoned soybean sprouts and tender sautéed shiitake slices. Glossy gochujang, a light sheen of sesame oil, and a sprinkle of sesame seeds complete the colorful, ready-to-mix meal.\nAt the upper-left section of rice, just inside the rim: A small mound of thin, pale julienned daikon radish, lightly sautéed until tender.\nAt the upper-right section of rice, just inside the rim: A small, compact mound of wilted spinach leaves, lightly seasoned and glossy.\nAt the lower-left section of rice, just inside the rim: A small mound of thin half-moon Korean zucchini slices, lightly sautéed until tender with faint golden searing.\nKeep the three selected ingredients separately visible in their assigned areas without overlapping or covering one another.\nA slightly elevated three-quarter view, tightly framed around the bowl, with soft even daylight and a plain warm-neutral background."
+        },
+        {
+          "key": "layout-revised-2",
+          "comboKey": "f6a313528a075bd9c456cc61f37c0190fafc91b0615a5a5936a3fb53a89309e3",
+          "ingredientKeys": [
+            "cabbage",
+            "daikon_radish",
+            "zucchini"
+          ],
+          "correctCount": 1,
+          "seed": 624750261,
+          "prompt": "Bibimbap is served in a wide, shallow Korean ceramic bowl, with warm white rice filling the bowl beneath its toppings. A sunny-side-up egg and savory browned beef sit over the rice, accompanied by distinct small portions of seasoned soybean sprouts and tender sautéed shiitake slices. Glossy gochujang, a light sheen of sesame oil, and a sprinkle of sesame seeds complete the colorful, ready-to-mix meal.\nAt the upper-right section of rice, just inside the rim: A small mound of finely shredded cabbage, lightly sautéed until tender.\nAt the upper-left section of rice, just inside the rim: A small mound of thin, pale julienned daikon radish, lightly sautéed until tender.\nAt the lower-left section of rice, just inside the rim: A small mound of thin half-moon Korean zucchini slices, lightly sautéed until tender with faint golden searing.\nKeep the three selected ingredients separately visible in their assigned areas without overlapping or covering one another.\nA slightly elevated three-quarter view, tightly framed around the bowl, with soft even daylight and a plain warm-neutral background."
+        },
+        {
+          "key": "layout-revised-3",
+          "comboKey": "5eccfca7a99cfbd336a0bb3eb151ed29293df129783d16429f4d3fa0d01871f2",
+          "ingredientKeys": [
+            "cabbage",
+            "daikon_radish",
+            "eggplant"
+          ],
+          "correctCount": 0,
+          "seed": 624750261,
+          "prompt": "Bibimbap is served in a wide, shallow Korean ceramic bowl, with warm white rice filling the bowl beneath its toppings. A sunny-side-up egg and savory browned beef sit over the rice, accompanied by distinct small portions of seasoned soybean sprouts and tender sautéed shiitake slices. Glossy gochujang, a light sheen of sesame oil, and a sprinkle of sesame seeds complete the colorful, ready-to-mix meal.\nAt the upper-right section of rice, just inside the rim: A small mound of finely shredded cabbage, lightly sautéed until tender.\nAt the upper-left section of rice, just inside the rim: A small mound of thin, pale julienned daikon radish, lightly sautéed until tender.\nAt the lower-left section of rice, just inside the rim: A small mound of tender, browned eggplant strips, lightly sautéed.\nKeep the three selected ingredients separately visible in their assigned areas without overlapping or covering one another.\nA slightly elevated three-quarter view, tightly framed around the bowl, with soft even daylight and a plain warm-neutral background."
+        },
+        {
+          "key": "layout-revised-4",
+          "comboKey": "0535368fed3024588ba4f35b14705d99601656228fb5b7135aafada77f340b01",
+          "ingredientKeys": [
+            "asparagus",
+            "broccoli",
+            "eggplant"
+          ],
+          "correctCount": 0,
+          "seed": 624750261,
+          "prompt": "Bibimbap is served in a wide, shallow Korean ceramic bowl, with warm white rice filling the bowl beneath its toppings. A sunny-side-up egg and savory browned beef sit over the rice, accompanied by distinct small portions of seasoned soybean sprouts and tender sautéed shiitake slices. Glossy gochujang, a light sheen of sesame oil, and a sprinkle of sesame seeds complete the colorful, ready-to-mix meal.\nAt the lower-left section of rice, just inside the rim: A small mound of short asparagus pieces, lightly sautéed until tender and bright green.\nAt the upper-left section of rice, just inside the rim: A small mound of tender green broccoli florets, lightly sautéed.\nAt the upper-right section of rice, just inside the rim: A small mound of tender, browned eggplant strips, lightly sautéed.\nKeep the three selected ingredients separately visible in their assigned areas without overlapping or covering one another.\nA slightly elevated three-quarter view, tightly framed around the bowl, with soft even daylight and a plain warm-neutral background."
+        }
+      ],
+      "verdict": {
+        "passed": false,
+        "reason": "첫 사진은 달걀, 밥, 소고기, 콩나물과 버섯이 담긴 완성된 비빔밥으로 자연스럽고 충분한 1인분입니다. 넓은 금속 그릇은 설명의 도자기 그릇과 다르지만 비빔밥에 어울리는 용기라 인식을 해치지 않습니다. 당근·시금치·애호박의 단서도 각각 선명합니다. 다만 2~4번 사진에서는 지정된 무·양배추가 뚜렷하게 보이지 않고, 콩나물처럼 보이는 재료가 그 자리를 차지해 인접 사진의 교체 비교가 성립하지 않습니다. 3번에서는 지정된 양배추도 식별하기 어렵습니다. 4번의 가지는 보이지만, 앞서 유지되어야 할 재료들이 계속 식별되지 않습니다. 5번의 아스파라거스·브로콜리·가지는 서로 구분됩니다. 수정 시 2~4번에 지정된 무와 양배추를 가느다란 무채와 가늘게 썬 양배추로 각각 분명히 놓고, 고정 재료인 콩나물은 별도의 작은 몫으로 유지하세요.",
+        "correction": "2~4번 사진의 무와 양배추가 의도된 위치에서 알아볼 수 있도록 조리된 무채와 양배추를 각각 뚜렷한 작은 몫으로 표현하세요. 콩나물은 고정 재료로 별도 구역에 계속 보이게 하여 무채와 혼동되거나 대체된 것처럼 보이지 않게 하세요.",
+        "images": [
+          {
+            "comboKey": "c27ef264d3a33ff32170571bd7935386453f716d9c086f7db81675abc5f8f25f",
+            "passed": true,
+            "reason": "서빙 판단: 밥 위에 달걀, 소고기, 콩나물, 버섯과 양념이 갖춰진 그럴듯하고 완성된 비빔밥입니다. 넓은 금속 그릇도 이 음식에 부자연스럽지 않습니다. 단서 판단: 가는 주황색 당근채, 짙은 녹색 시금치, 반달 모양의 애호박이 각각 분명히 보여 선택 재료를 식별할 수 있습니다. 당근의 선명한 색은 특히 쉬운 단서입니다."
+          },
+          {
+            "comboKey": "0dabbb97a76916ca12eb02bb22844ad68fc93bf10556951fc9123564f4773857",
+            "passed": false,
+            "reason": "비빔밥 자체로는 읽히며 시금치와 애호박도 보입니다. 그러나 무채가 있어야 할 윗왼쪽에는 노란 머리가 달린 콩나물처럼 보이는 재료가 쌓여 있어 무채의 시각적 단서가 없습니다. 고정 재료인 콩나물과 구별되는 무도 확인되지 않아 선택 재료의 식별 및 교체 비교에 문제가 됩니다."
+          },
+          {
+            "comboKey": "f6a313528a075bd9c456cc61f37c0190fafc91b0615a5a5936a3fb53a89309e3",
+            "passed": false,
+            "reason": "밥·달걀·소고기·버섯이 보여 비빔밥으로 인식됩니다. 애호박은 알아볼 수 있지만, 윗왼쪽의 재료는 무채보다 콩나물로 보이며 양배추가 있어야 할 윗오른쪽에는 식별 가능한 양배추 몫이 보이지 않습니다. 따라서 무와 양배추 단서가 모두 충분하지 않습니다."
+          },
+          {
+            "comboKey": "5eccfca7a99cfbd336a0bb3eb151ed29293df129783d16429f4d3fa0d01871f2",
+            "passed": false,
+            "reason": "비빔밥으로는 그럴듯하고, 왼쪽 아래의 갈색 가지 조각은 알아볼 수 있습니다. 하지만 지정된 윗왼쪽 무채와 윗오른쪽 양배추는 뚜렷하지 않습니다. 콩나물처럼 보이는 재료가 윗왼쪽에 있고, 오른쪽에는 버섯으로 보이는 조각이 있어 의도한 두 단서가 식별되지 않습니다."
+          },
+          {
+            "comboKey": "0535368fed3024588ba4f35b14705d99601656228fb5b7135aafada77f340b01",
+            "passed": true,
+            "reason": "밥, 달걀, 소고기와 버섯이 있는 비빔밥으로 읽힙니다. 아스파라거스는 짧은 녹색 조각으로 아래쪽에, 브로콜리는 윗왼쪽의 작은 꽃송이로, 가지는 윗오른쪽의 갈색 조각으로 각각 보여 세 선택 재료가 서로 구분됩니다."
+          }
+        ]
+      }
+    }
+  ]
+}

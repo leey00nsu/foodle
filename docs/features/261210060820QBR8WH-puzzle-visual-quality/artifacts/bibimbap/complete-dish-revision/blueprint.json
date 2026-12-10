@@ -1,0 +1,73 @@
+{
+  "model": "gpt-6-luna",
+  "draft": {
+    "ingredientCatalogVersion": "static-ingredients-v2",
+    "puzzleDate": "2026-12-10",
+    "sourceId": "llm-574c26d169130a0860b8fb0caf9cf1f50e7e555ead8433294130db17e4df56e8",
+    "dishNameKo": "비빔밥",
+    "basePromptEn": "A bed of steamed short-grain rice, lightly glossed with sesame oil, remains visible beneath modest, separate portions of seasoned spinach, soybean sprouts, and dark, tender fernbrake. A sunny-side-up egg sits at the center, with a small mound of red chili paste and a light sprinkle of toasted sesame seeds completing the bowl.",
+    "baseIngredientKeys": [],
+    "scenePromptEn": "Serve in a wide, shallow Korean ceramic bibimbap bowl. Use a slightly elevated three-quarter view with the whole bowl comfortably framed, soft natural light, and a plain neutral background.",
+    "correctKeys": [
+      "beef",
+      "carrot",
+      "shiitake_mushroom"
+    ],
+    "ingredients": [
+      {
+        "canonicalKey": "beef",
+        "dishPromptEn": "A modest section of thin, browned, sesame-seasoned beef strips rests at the lower left of the rice."
+      },
+      {
+        "canonicalKey": "carrot",
+        "dishPromptEn": "A modest section of finely julienned, lightly sautéed carrot rests at the upper right of the rice, its orange color and slender cut distinct."
+      },
+      {
+        "canonicalKey": "shiitake_mushroom",
+        "dishPromptEn": "A modest section of thin, browned shiitake slices rests at the lower right of the rice, showing their dark caps and pale interiors."
+      },
+      {
+        "canonicalKey": "pork",
+        "dishPromptEn": "A modest section of thin, browned, sesame-seasoned pork strips rests at the lower left of the rice."
+      },
+      {
+        "canonicalKey": "zucchini",
+        "dishPromptEn": "A modest section of finely julienned, lightly sautéed Korean zucchini rests at the upper right of the rice, its pale green color and slender cut distinct."
+      },
+      {
+        "canonicalKey": "button_mushroom",
+        "dishPromptEn": "A modest section of thin, browned button mushroom slices rests at the lower right of the rice, showing their rounded pale caps."
+      },
+      {
+        "canonicalKey": "chicken_breast",
+        "dishPromptEn": "A modest section of thin, seared chicken breast strips rests at the lower left of the rice, with lightly browned edges and pale interiors."
+      },
+      {
+        "canonicalKey": "smoked_duck",
+        "dishPromptEn": "A modest section of thin smoked duck slices rests at the lower left of the rice, with browned edges and a rosy-brown center."
+      },
+      {
+        "canonicalKey": "daikon_radish",
+        "dishPromptEn": "A modest section of finely julienned, lightly sautéed daikon radish rests at the upper right of the rice, its white color and slender cut distinct."
+      },
+      {
+        "canonicalKey": "bell_pepper",
+        "dishPromptEn": "A modest section of finely julienned, lightly sautéed green bell pepper rests at the upper right of the rice, with glossy green strips."
+      },
+      {
+        "canonicalKey": "eggplant",
+        "dishPromptEn": "A modest section of tender, browned eggplant strips rests at the lower right of the rice, with glossy purple skin and soft interiors."
+      },
+      {
+        "canonicalKey": "enoki_mushroom",
+        "dishPromptEn": "A modest section of lightly sautéed enoki mushrooms rests at the lower right of the rice, with slender pale stems gathered in small clusters."
+      }
+    ]
+  },
+  "prompts": {
+    "match-3": "A bed of steamed short-grain rice, lightly glossed with sesame oil, remains visible beneath modest, separate portions of seasoned spinach, soybean sprouts, and dark, tender fernbrake. A sunny-side-up egg sits at the center, with a small mound of red chili paste and a light sprinkle of toasted sesame seeds completing the bowl.\nA modest section of thin, browned, sesame-seasoned beef strips rests at the lower left of the rice.\nA modest section of finely julienned, lightly sautéed carrot rests at the upper right of the rice, its orange color and slender cut distinct.\nA modest section of thin, browned shiitake slices rests at the lower right of the rice, showing their dark caps and pale interiors.\nServe in a wide, shallow Korean ceramic bibimbap bowl. Use a slightly elevated three-quarter view with the whole bowl comfortably framed, soft natural light, and a plain neutral background.",
+    "match-2": "A bed of steamed short-grain rice, lightly glossed with sesame oil, remains visible beneath modest, separate portions of seasoned spinach, soybean sprouts, and dark, tender fernbrake. A sunny-side-up egg sits at the center, with a small mound of red chili paste and a light sprinkle of toasted sesame seeds completing the bowl.\nA modest section of finely julienned, lightly sautéed carrot rests at the upper right of the rice, its orange color and slender cut distinct.\nA modest section of thin, browned, sesame-seasoned pork strips rests at the lower left of the rice.\nA modest section of thin, browned shiitake slices rests at the lower right of the rice, showing their dark caps and pale interiors.\nServe in a wide, shallow Korean ceramic bibimbap bowl. Use a slightly elevated three-quarter view with the whole bowl comfortably framed, soft natural light, and a plain neutral background.",
+    "match-1": "A bed of steamed short-grain rice, lightly glossed with sesame oil, remains visible beneath modest, separate portions of seasoned spinach, soybean sprouts, and dark, tender fernbrake. A sunny-side-up egg sits at the center, with a small mound of red chili paste and a light sprinkle of toasted sesame seeds completing the bowl.\nA modest section of thin, browned, sesame-seasoned pork strips rests at the lower left of the rice.\nA modest section of thin, browned shiitake slices rests at the lower right of the rice, showing their dark caps and pale interiors.\nA modest section of finely julienned, lightly sautéed Korean zucchini rests at the upper right of the rice, its pale green color and slender cut distinct.\nServe in a wide, shallow Korean ceramic bibimbap bowl. Use a slightly elevated three-quarter view with the whole bowl comfortably framed, soft natural light, and a plain neutral background.",
+    "match-0": "A bed of steamed short-grain rice, lightly glossed with sesame oil, remains visible beneath modest, separate portions of seasoned spinach, soybean sprouts, and dark, tender fernbrake. A sunny-side-up egg sits at the center, with a small mound of red chili paste and a light sprinkle of toasted sesame seeds completing the bowl.\nA modest section of thin, browned button mushroom slices rests at the lower right of the rice, showing their rounded pale caps.\nA modest section of thin, browned, sesame-seasoned pork strips rests at the lower left of the rice.\nA modest section of finely julienned, lightly sautéed Korean zucchini rests at the upper right of the rice, its pale green color and slender cut distinct.\nServe in a wide, shallow Korean ceramic bibimbap bowl. Use a slightly elevated three-quarter view with the whole bowl comfortably framed, soft natural light, and a plain neutral background."
+  }
+}

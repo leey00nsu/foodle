@@ -77,14 +77,18 @@ async function readDate(tx: FoodleDatabase, date: string) {
       });
     }
   }
-  return { job, puzzle, review, blueprint, readyCount, missingCount, combinations };
+  const visualReview = job?.visualReview;
+  const visualReviewReason = visualReview?.stage === "remainder"
+    ? visualReview.verdict.reason
+    : visualReview?.rejection?.verdict.reason ?? null;
+  return { job, puzzle, review, blueprint, readyCount, missingCount, combinations, visualReviewReason };
 }
 
 const REVIEW_HISTORY_LIMIT = 30;
 
 export async function getPuzzleReviewDetail(database: FoodleDatabase, date: string, now = new Date()): Promise<PuzzleReviewDetail> {
   return database.transaction(async (tx) => {
-    const { job, puzzle, review, blueprint, readyCount, missingCount, combinations } = await readDate(tx, date);
+    const { job, puzzle, review, blueprint, readyCount, missingCount, combinations, visualReviewReason } = await readDate(tx, date);
     const history = await tx.select().from(events).where(eq(events.puzzleDate, date))
       .orderBy(desc(events.occurredAt)).limit(REVIEW_HISTORY_LIMIT);
     const today = toKstDate(now);
@@ -108,14 +112,20 @@ export async function getPuzzleReviewDetail(database: FoodleDatabase, date: stri
       canResume: mutable && !!review?.held && (review.repair ? !!review.repair.failure : job?.status === "failed"),
       canReplace: mutable && !review?.repair && !!puzzle && readyCount === INGREDIENT_COMBINATION_COUNT,
       canRepairMissing: mutable && !review?.repair && job?.failure === "leesfield_failed" && missingCount > 0,
-      missingCount, readyCount, answerReady: !!answerImage?.imageUrl, combinations, history,
+      visualReviewReason, missingCount, readyCount, answerReady: !!answerImage?.imageUrl, combinations, history,
     };
   }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }
 
 export async function getReviewCombinations(database: FoodleDatabase, date: string): Promise<ReviewCombination[]> {
-  return database.transaction(async (tx) => (await readDate(tx, date)).combinations,
-    { isolationLevel: "repeatable read", accessMode: "read only" });
+  return (await getPuzzleReviewImages(database, date)).combinations;
+}
+
+export async function getPuzzleReviewImages(database: FoodleDatabase, date: string) {
+  return database.transaction(async (tx) => {
+    const { job, combinations, visualReviewReason } = await readDate(tx, date);
+    return { combinations, failure: job?.failure ?? null, visualReviewReason };
+  }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }
 
 

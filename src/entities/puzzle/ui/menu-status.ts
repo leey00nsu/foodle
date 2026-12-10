@@ -7,6 +7,7 @@ const reasons: Record<string, string> = {
   openai_refused: "설계도 요청이 거절됐습니다.",
   openai_incomplete: "설계도 응답이 완료되지 않았습니다.",
   openai_request: "설계도 서비스 요청에 실패했습니다.",
+  visual_quality_failed: "자동 보정 후에도 대표 이미지가 품질 검수를 통과하지 못했습니다.",
   combination_prompts_invalid: "조합 이미지 검증을 통과하지 못했습니다.",
   ingredient_icons_invalid: "재료 아이콘을 검증하지 못했습니다.",
   leesfield_project: "이미지 프로젝트를 확인하지 못했습니다.",

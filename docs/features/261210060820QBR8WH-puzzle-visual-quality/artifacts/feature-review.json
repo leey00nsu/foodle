@@ -1,0 +1,37 @@
+{
+  "baseSha": "d9d98149586ff7f8cb598ec0851dfddb2f34a264",
+  "targetSha": "84e22c45e7906c9a29360c374fda2bd51380ec5c",
+  "targetTree": "86918c72dcecd5bc684ed23f20708a3a784f7a20",
+  "reviewRound": 1,
+  "decision": "changes_requested",
+  "reviewer": {
+    "agent": "Codex",
+    "role": "feature_reviewer",
+    "id": "01a25eb4-0b67-7a23-bb4d-b2f0ba2224dd",
+    "requestedReasoningEffort": "high"
+  },
+  "findings": [
+    "대표 사진 교체 이후 원래 판정으로 게시되는 경로",
+    "제목에 들어가는 재료를 고정하면 옛 레시피 근거에 후보 3개가 부족한 경우",
+    "이전 워커/웹의 롤백 쓰기 경계",
+    "초안 봉인 후 배치 전송 세대 키 검증 미흡",
+    "다른 메뉴의 실제 사진 검증 부족"
+  ],
+  "verification": "독립 단위 120개 및 diff --check 통과. 제출된 전체 테스트와 실제 모델 검증을 별도 검토했다.",
+  "remediation": {
+    "changedProductCode": true,
+    "remainingFindings": [],
+    "freshReviewAfterRemediation": false,
+    "scope": [
+      "대표 이미지 교체 시 실 이미지 재검수와 판정·자산 바인딩",
+      "고정 베이스 재료를 사용하는 신규 세대에서 과거 레시피 근거의 호환",
+      "격리 환경에서 이전 버전 공개 조회와 출제·관리자 쓰기 차단",
+      "봉인된 두 배치의 본문과 원래 전송 세대 멱등 키의 일치",
+      "별도 메뉴의 실제 이미지 검수와 비빔밥 자동 보정 결과"
+    ],
+    "evidence": "../decisions.md#마지막-독립-리뷰-보완",
+    "verification": "단위 294개, PostgreSQL 통합 186개, 빌드·타입·Drizzle 검사, 구버전 공개 웹 및 쓰기 차단, 대표 사진 실모델 검수. 216개 후속 생성 및 220개 게시 흐름은 모의 공급자에서 확인.",
+    "remediatedTargetSha": "bacad7eef6cd52af79f44ff95503e819bb9d38c3",
+    "remediatedTargetTree": "6e1ce6ddc593716c23cfa817cca18e2e4c4a0212"
+  }
+}

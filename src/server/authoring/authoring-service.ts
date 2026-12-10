@@ -49,6 +49,8 @@ import {
   initializeCombinationImages,
   loadCombinationImages,
   progressCombinationImages,
+  promoteApprovedVisualReview,
+  readyVisualReviewImages,
   sealedCombinationImages,
 } from "./daily-combination-images";
 import { blueprintRecipeSources, supportsBlueprintCatalog, type DailyBlueprintSource } from "./blueprint-recipe-sources";
@@ -92,6 +94,7 @@ import {
   staticIngredientIcons,
   type StaticIngredientCatalogVersion,
 } from "./static-ingredient-catalog";
+import { initialVisualReview, PLACEMENT_REVIEW_PROFILE, restartVisualReview, type ReviewedImageAsset } from "./visual-review-state";
 
 const requestTimeoutMs = 25_000;
 const leaseMs = 35_000;
@@ -107,6 +110,7 @@ const clearLease = { leaseToken: null, leaseUntil: null };
 type JobUpdate = Partial<Pick<DailyPuzzleAuthoring,
   "recipe" | "startBody" | "providerRequestId" | "failure" | "status" | "nextCheckAt"
   | "menuName" | "menuNameEn" | "targetImageUrl" | "ingredientIconJobs" | "combinationPrompts" | "blueprintRecovery"
+  | "visualReview"
 >>;
 type CompletedBatch = NonNullable<ReturnType<typeof sealedCombinationImages>>;
 type StageResult = { update: JobUpdate; blueprintFailure?: BlueprintRecoveryFailure } |
@@ -169,6 +173,7 @@ function newGenerationSettings(ingredientCatalogVersion: StaticIngredientCatalog
     ingredientCatalogVersion,
     blueprintVersion: DAILY_PUZZLE_BLUEPRINT_VERSION,
     imageMode: PRECOMPUTED_IMAGE_MODE,
+    visualReview: initialVisualReview(PLACEMENT_REVIEW_PROFILE),
     generationSeed: randomGenerationSeed(),
     generationOutput: DAILY_IMAGE_OUTPUT,
     startedAt: dbAfter(0),
@@ -380,7 +385,8 @@ async function claimStage(
     const mayGenerateStaticPrompts = job.ingredientCatalogVersion === STATIC_INGREDIENT_CATALOG_VERSION &&
       job.combinationPromptVersion === COMBINATION_PROMPT_VERSION && job.recipe !== null && job.startBody === null &&
       Object.keys(job.combinationPrompts ?? {}).length < INGREDIENT_COMBINATION_COUNT;
-    const needsLongRequest = mayGenerateStaticPrompts || needsBlueprint;
+    const mayReviewPhotos = job.visualReview?.stage === "preview" && job.imageBatchProviderId !== null;
+    const needsLongRequest = mayGenerateStaticPrompts || needsBlueprint || mayReviewPhotos;
     const leaseToken = randomUUID();
     const names = menu ? { menuName: menu.menuName, menuNameEn: menu.menuNameEn } : {};
     await tx.update(jobs).set({
@@ -432,11 +438,14 @@ export function sealedBlueprint(job: DailyPuzzleAuthoring): DailyPuzzleBlueprint
   if (job.blueprintVersion !== DAILY_PUZZLE_BLUEPRINT_VERSION ||
       !isStaticIngredientCatalogVersion(version) ||
       job.combinationPromptVersion !== null || job.combinationPrompts !== null ||
+      (job.visualReview?.profile !== undefined && job.visualReview.profile !== PLACEMENT_REVIEW_PROFILE) ||
       !job.recipe?.publicData.ingredientPool || !isBlueprintMenu(job.recipeSource)) {
     return undefined;
   }
   const blueprint = validateSavedDailyPuzzleBlueprint(
-    job.blueprint, job.puzzleDate, job.recipeSource, job.recipe.answerRecipe.title, version,
+    job.blueprint, job.puzzleDate, job.recipeSource, job.recipe.answerRecipe.title, version, {
+      visualQuality: job.visualReview !== null, placementLayout: job.visualReview?.profile === PLACEMENT_REVIEW_PROFILE,
+    },
   );
   if (!blueprint) return undefined;
   const recipe = buildBlueprintRecipe(blueprint, job.recipe.publicData, version);
@@ -700,13 +709,15 @@ export async function advancePuzzleAuthoring(
   }
   const signal = AbortSignal.timeout(claim.timeoutMs);
   if (claim.lease.imageMode === PRECOMPUTED_IMAGE_MODE) {
-    return advanceCombinationBatch(database, claim.lease, signal);
+    return advanceCombinationBatch(database, claim.lease, openai, signal);
   }
   const result = await runStage(database, claim.lease, openai, signal);
   return saveStage(database, claim.lease, result);
 }
 
-async function advanceCombinationBatch(database: FoodleDatabase, lease: Lease, signal: AbortSignal): Promise<AuthoringStatus> {
+async function advanceCombinationBatch(
+  database: FoodleDatabase, lease: Lease, openai: OpenAIRecipeClient, signal: AbortSignal,
+): Promise<AuthoringStatus> {
   const blueprint = sealedBlueprint(lease);
   if (!blueprint) return saveStage(database, lease, failed("combination_prompts_invalid"));
 
@@ -715,14 +726,90 @@ async function advanceCombinationBatch(database: FoodleDatabase, lease: Lease, s
     if (update) return saveStage(database, lease, { update });
   } else {
     const rows = await loadCombinationImages(database, lease.puzzleDate);
+    const photos = readyVisualReviewImages(lease, blueprint, rows);
+    if (photos) return reviewCombinationPreview(database, lease, blueprint, photos, openai, signal);
     if (rows.length !== INGREDIENT_COMBINATION_COUNT || rows.every((row) => row.imageUrl !== null)) {
       const batch = sealedCombinationImages(lease, blueprint, rows);
       return saveStage(database, lease, batch ? { imageUrl: batch.answer.imageUrl, batch } : failed("combination_prompts_invalid"));
     }
-    await progressCombinationImages(database, lease, rows, signal);
+    const batchSignal = lease.visualReview?.stage === "preview" && lease.imageBatchProviderId
+      ? AbortSignal.any([signal, AbortSignal.timeout(requestTimeoutMs)]) : signal;
+    await progressCombinationImages(database, lease, blueprint, rows, batchSignal);
   }
   const current = await database.query.dailyPuzzleAuthoring.findFirst({ where: jobFilter(lease.puzzleDate) });
   return current ? summarize(current) : summarize(lease);
+}
+
+async function reviewCombinationPreview(
+  database: FoodleDatabase, lease: Lease, blueprint: DailyPuzzleBlueprint, photos: ReviewedImageAsset[],
+  openai: OpenAIRecipeClient, signal: AbortSignal,
+): Promise<AuthoringStatus> {
+  const review = lease.visualReview;
+  if (review?.stage !== "preview") return saveStage(database, lease, failed("combination_prompts_invalid"));
+
+  try {
+    if (review.rejection?.attempt === review.attempt) {
+      const version = lease.ingredientCatalogVersion;
+      const source = lease.recipeSource;
+      if (review.attempt !== 0 || !isStaticIngredientCatalogVersion(version) || !isBlueprintMenu(source) ||
+          !isDeepStrictEqual(photos, review.rejection.images)) {
+        return saveStage(database, lease, failed("combination_prompts_invalid"));
+      }
+      const revised = await openai.reviseBlueprintAfterVisualReview(
+        lease.openaiModel, source, blueprint, photos, review.rejection.verdict, signal,
+      );
+      const validation = diagnoseDailyPuzzleBlueprint(revised, lease.puzzleDate, [source], version, {
+        visualQuality: true, placementLayout: review.profile === PLACEMENT_REVIEW_PROFILE,
+      });
+      if (!validation.success) throw new OpenAIBlueprintValidationError(validation.diagnostic);
+      const recipe = buildBlueprintRecipe(validation.blueprint, undefined, version);
+      if (!recipe) return saveStage(database, lease, failed("ingredient_icons_invalid"));
+
+      await database.transaction(async (tx) => {
+        const [owner] = await tx.update(jobs).set({
+          ...freshCombinationBatch(lease, 1), blueprint: validation.blueprint, recipe, blueprintSavedAt: dbAfter(0),
+        }).where(activeLease(lease)).returning({ date: jobs.puzzleDate });
+        if (owner) await deleteCombinationImages(tx, owner.date);
+      });
+    } else {
+      const verdict = await openai.reviewBlueprintImages(lease.openaiModel, blueprint, photos, signal);
+      if (!verdict.passed) {
+        return saveStage(database, lease, { update: {
+          visualReview: { ...review, rejection: { attempt: review.attempt, verdict, images: photos } },
+          ...(review.attempt === 1 ? { status: "failed", failure: "visual_quality_failed" } : {}),
+        } });
+      }
+      if (!await promoteApprovedVisualReview(database, lease, blueprint, photos, verdict)) {
+        return saveStage(database, lease, failed("combination_prompts_invalid"));
+      }
+    }
+  } catch (error) {
+    if (!(error instanceof OpenAIRecipeError)) throw error;
+    return saveStage(database, lease, { update: openAIErrorUpdate(error, true) });
+  }
+
+  const current = await database.query.dailyPuzzleAuthoring.findFirst({ where: jobFilter(lease.puzzleDate) });
+  return current ? summarize(current) : summarize(lease);
+}
+
+function freshCombinationBatch(job: DailyPuzzleAuthoring, attempt: 0 | 1) {
+  return {
+    generationId: randomUUID(),
+    visualReview: restartVisualReview(job, attempt),
+    imageProjectId: null, imageBatchModelId: null, imageBatchSubmitBody: null,
+    imageBatchSubmitKey: null, imageBatchProviderId: null, imageBatchRetry: null, imageBatchReadyAt: null,
+    nextCheckAt: dbAfter(0), ...clearLease,
+  };
+}
+
+// The caller holds the date and job locks. Transport retries continue through the existing path.
+export async function retryFailedVisualReview(tx: FoodleDatabase, job: DailyPuzzleAuthoring) {
+  const [updated] = await tx.update(jobs).set({
+    ...freshCombinationBatch(job, 0), status: "pending", failure: null,
+    generationSeed: randomGenerationSeed(), deadlineAt: newDeadline(job.ingredientCatalogVersion), startedAt: dbAfter(0),
+  }).where(jobFilter(job.puzzleDate)).returning();
+  await deleteCombinationImages(tx, job.puzzleDate);
+  return updated;
 }
 
 function savedBlueprintReservation(job: DailyPuzzleAuthoring): BlueprintReservation {
@@ -800,14 +887,17 @@ async function runBlueprintReservation(
   if (!isStaticIngredientCatalogVersion(version)) return saveStage(database, lease, failed("ingredient_icons_invalid"));
 
   const recovery = lease.imageMode === PRECOMPUTED_IMAGE_MODE ? lease.blueprintRecovery : null;
+  const options = lease.visualReview ? {
+    visualQuality: true, placementLayout: lease.visualReview.profile === PLACEMENT_REVIEW_PROFILE,
+  } : { placementLayout: false };
   const signal = AbortSignal.timeout(timeoutMs);
   try {
     const result = recovery?.current?.phase === "correction" && recovery.lastFailure
       ? await openai.correctDailyBlueprint(
-        lease.openaiModel, targetDate, blueprintCandidates[0], recovery.lastFailure.diagnostic, signal, version,
+        lease.openaiModel, targetDate, blueprintCandidates[0], recovery.lastFailure.diagnostic, signal, version, options,
       )
-      : await openai.createDailyBlueprint(lease.openaiModel, targetDate, blueprintCandidates, signal, version);
-    const validation = diagnoseDailyPuzzleBlueprint(result, targetDate, blueprintCandidates, version);
+      : await openai.createDailyBlueprint(lease.openaiModel, targetDate, blueprintCandidates, signal, version, options);
+    const validation = diagnoseDailyPuzzleBlueprint(result, targetDate, blueprintCandidates, version, options);
     if (!validation.success) throw new OpenAIBlueprintValidationError(validation.diagnostic);
     const { blueprint } = validation;
     const recipe = buildBlueprintRecipe(blueprint, undefined, version);
@@ -851,6 +941,7 @@ export async function retryPuzzleAuthoring(
     if (!job) throw new AuthoringInputError("draft_unavailable");
     if (fixedMenuOnly && job.menuPlanRevision === null) throw new AuthoringInputError("replacement_required");
     if (job.status !== "failed") return summarize(job);
+    if (job.failure === "visual_quality_failed") return summarize(await retryFailedVisualReview(tx, job));
     if (job.imageMode === PRECOMPUTED_IMAGE_MODE &&
         (await loadCombinationImages(tx, date)).some((image) => image.failure)) return summarize(job);
 
@@ -937,6 +1028,7 @@ export async function rejectPuzzleAuthoring(
         imageBatchSubmitKey: null,
         imageBatchProviderId: null,
         imageBatchRetry: null,
+        visualReview: restartVisualReview(job, 0, PLACEMENT_REVIEW_PROFILE),
         blueprintSavedAt: null,
         imageBatchReadyAt: null,
       } : {}),
@@ -1034,7 +1126,8 @@ async function publishOwnedPuzzle(
     const assetHost = getLeesfieldAssetHost();
     const usesBlueprint = job.blueprintVersion !== null || job.blueprint !== null ||
       puzzle.blueprintVersion !== null || puzzle.blueprint !== null;
-    const sealed = job.imageMode !== puzzle.imageMode || (!usesBlueprint && puzzle.ingredientCatalogVersion !== null) ? false
+    const sealed = job.imageMode !== puzzle.imageMode || (!usesBlueprint && puzzle.ingredientCatalogVersion !== null) ||
+      (job.visualReview !== null && job.imageMode !== PRECOMPUTED_IMAGE_MODE) ? false
       : job.imageMode === PRECOMPUTED_IMAGE_MODE ? await hasSealedBatch(tx, job, puzzle)
       : usesBlueprint ? hasSealedBlueprint(job, puzzle)
       : hasSealedCombinationPrompts(job, puzzle) &&

@@ -29,6 +29,7 @@ export type PuzzleReviewDetail = {
   sourceUrl: string | undefined;
   updatedAt: Date | undefined;
   failure: string | null | undefined;
+  visualReviewReason: string | null;
   targetImageUrl: string | null | undefined;
   resultRecipe: { recipe: RecipeAnswer; options: Pick<DailyPuzzle, "ingredients" | "slots"> } | null | undefined;
   hasBackup: boolean;

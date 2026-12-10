@@ -109,11 +109,14 @@ export function chineseBlueprint(puzzleDate: string) {
   };
 }
 
-export function blueprintResponsePayload({ basePromptEn, scenePromptEn, correctKeys, ingredients }: DailyPuzzleBlueprint) {
+export function blueprintResponsePayload({
+  basePromptEn, scenePromptEn, placementPositionsEn, correctKeys, ingredients,
+}: DailyPuzzleBlueprint) {
   const byKey = new Map(ingredients.map((ingredient) => [ingredient.canonicalKey, ingredient]));
   return {
     basePromptEn,
     scenePromptEn,
+    ...(placementPositionsEn && { placementPositionsEn }),
     answerIngredients: correctKeys.map((key) => {
       const ingredient = byKey.get(key);
       if (!ingredient) throw new Error(`Missing fixture answer ${key}`);

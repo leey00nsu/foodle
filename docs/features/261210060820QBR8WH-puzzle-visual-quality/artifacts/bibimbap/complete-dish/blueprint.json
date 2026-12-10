@@ -1,0 +1,73 @@
+{
+  "model": "gpt-6-luna",
+  "draft": {
+    "ingredientCatalogVersion": "static-ingredients-v2",
+    "puzzleDate": "2026-12-10",
+    "sourceId": "llm-574c26d169130a0860b8fb0caf9cf1f50e7e555ead8433294130db17e4df56e8",
+    "dishNameKo": "비빔밥",
+    "basePromptEn": "A generous mound of steamed short-grain rice forms the base, lightly glossed with sesame oil. Neat, modest sections of blanched, seasoned spinach, soybean sprouts, and tender braised fernbrake remain arranged over it, with toasted sesame seeds and a spoonful of red chili paste visible. A sunny-side-up egg rests at the center.",
+    "baseIngredientKeys": [],
+    "scenePromptEn": "Serve in a wide Korean ceramic bowl. Use a slightly elevated three-quarter view with the entire bowl in frame, soft natural light, and a simple neutral background.",
+    "correctKeys": [
+      "beef",
+      "carrot",
+      "shiitake_mushroom"
+    ],
+    "ingredients": [
+      {
+        "canonicalKey": "beef",
+        "dishPromptEn": "A modest section of thin, browned, sesame-seasoned beef strips sits among the toppings."
+      },
+      {
+        "canonicalKey": "carrot",
+        "dishPromptEn": "A small section of finely julienned carrot, lightly sautéed and still distinctly orange, sits among the toppings."
+      },
+      {
+        "canonicalKey": "shiitake_mushroom",
+        "dishPromptEn": "A small section of thinly sliced, browned shiitake mushrooms sits among the toppings."
+      },
+      {
+        "canonicalKey": "pork",
+        "dishPromptEn": "A modest section of thin, browned, sesame-seasoned pork strips sits among the toppings."
+      },
+      {
+        "canonicalKey": "chicken_breast",
+        "dishPromptEn": "A modest section of thin, browned chicken breast strips sits among the toppings."
+      },
+      {
+        "canonicalKey": "smoked_duck",
+        "dishPromptEn": "A modest section of thin, browned smoked duck slices sits among the toppings."
+      },
+      {
+        "canonicalKey": "zucchini",
+        "dishPromptEn": "A small section of finely julienned Korean zucchini, lightly sautéed and pale green, sits among the toppings."
+      },
+      {
+        "canonicalKey": "daikon_radish",
+        "dishPromptEn": "A small section of finely julienned, lightly sautéed white daikon radish sits among the toppings."
+      },
+      {
+        "canonicalKey": "bell_pepper",
+        "dishPromptEn": "A small section of thinly julienned, lightly sautéed green bell pepper sits among the toppings."
+      },
+      {
+        "canonicalKey": "button_mushroom",
+        "dishPromptEn": "A small section of thinly sliced, browned button mushrooms sits among the toppings."
+      },
+      {
+        "canonicalKey": "enoki_mushroom",
+        "dishPromptEn": "A small section of lightly sautéed enoki mushroom clusters sits among the toppings."
+      },
+      {
+        "canonicalKey": "eggplant",
+        "dishPromptEn": "A small section of tender, browned eggplant strips sits among the toppings."
+      }
+    ]
+  },
+  "prompts": {
+    "match-3": "A generous mound of steamed short-grain rice forms the base, lightly glossed with sesame oil. Neat, modest sections of blanched, seasoned spinach, soybean sprouts, and tender braised fernbrake remain arranged over it, with toasted sesame seeds and a spoonful of red chili paste visible. A sunny-side-up egg rests at the center.\nA modest section of thin, browned, sesame-seasoned beef strips sits among the toppings.\nA small section of finely julienned carrot, lightly sautéed and still distinctly orange, sits among the toppings.\nA small section of thinly sliced, browned shiitake mushrooms sits among the toppings.\nServe in a wide Korean ceramic bowl. Use a slightly elevated three-quarter view with the entire bowl in frame, soft natural light, and a simple neutral background.",
+    "match-2": "A generous mound of steamed short-grain rice forms the base, lightly glossed with sesame oil. Neat, modest sections of blanched, seasoned spinach, soybean sprouts, and tender braised fernbrake remain arranged over it, with toasted sesame seeds and a spoonful of red chili paste visible. A sunny-side-up egg rests at the center.\nA small section of finely julienned carrot, lightly sautéed and still distinctly orange, sits among the toppings.\nA modest section of thin, browned, sesame-seasoned pork strips sits among the toppings.\nA small section of thinly sliced, browned shiitake mushrooms sits among the toppings.\nServe in a wide Korean ceramic bowl. Use a slightly elevated three-quarter view with the entire bowl in frame, soft natural light, and a simple neutral background.",
+    "match-1": "A generous mound of steamed short-grain rice forms the base, lightly glossed with sesame oil. Neat, modest sections of blanched, seasoned spinach, soybean sprouts, and tender braised fernbrake remain arranged over it, with toasted sesame seeds and a spoonful of red chili paste visible. A sunny-side-up egg rests at the center.\nA modest section of thin, browned chicken breast strips sits among the toppings.\nA modest section of thin, browned, sesame-seasoned pork strips sits among the toppings.\nA small section of thinly sliced, browned shiitake mushrooms sits among the toppings.\nServe in a wide Korean ceramic bowl. Use a slightly elevated three-quarter view with the entire bowl in frame, soft natural light, and a simple neutral background.",
+    "match-0": "A generous mound of steamed short-grain rice forms the base, lightly glossed with sesame oil. Neat, modest sections of blanched, seasoned spinach, soybean sprouts, and tender braised fernbrake remain arranged over it, with toasted sesame seeds and a spoonful of red chili paste visible. A sunny-side-up egg rests at the center.\nA modest section of thin, browned chicken breast strips sits among the toppings.\nA modest section of thin, browned, sesame-seasoned pork strips sits among the toppings.\nA modest section of thin, browned smoked duck slices sits among the toppings.\nServe in a wide Korean ceramic bowl. Use a slightly elevated three-quarter view with the entire bowl in frame, soft natural light, and a simple neutral background."
+  }
+}

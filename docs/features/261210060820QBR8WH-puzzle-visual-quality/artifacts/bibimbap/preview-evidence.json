@@ -1,0 +1,70 @@
+{
+  "batchId": "3ad6c179-6fb8-41c4-8478-16dda9ae5431",
+  "modelKey": "modal-z-image-turbo-t2i",
+  "seed": 624750261,
+  "requestedAt": "2026-12-10T06:09:37.227Z",
+  "images": [
+    {
+      "label": "answer",
+      "width": 512,
+      "height": 512,
+      "advanced__steps": 8,
+      "advanced__cfg": 1,
+      "advanced__quality": 80,
+      "seed": 624750261,
+      "prompt": "Classic Korean bibimbap plated just before mixing. A shallow layer of steamed short-grain white rice shows only in small gaps. Place one sunny-side-up egg with an intact golden yolk at the center. Arrange seasoned dark brown bracken stems and fine ivory bellflower root strips in short overlapping sections around the egg. Tuck one small spoonful of gochujang at the edge of the rice. The food fills most of the bowl, with the added components nestled among the fixed namul in the same crowded ring instead of isolated piles.\nA few slender irregular strips of seared beef with fibrous, browned cut edges nestle between the bracken and the egg.\nA small tangle of lightly softened orange carrot matchsticks, cut very finely, runs alongside the ivory bellflower root.\nBlanched spinach with dark rounded leaves and soft green stems folds into the toppings near the edge of the egg.\nA straight-down overhead view, tightly framed around a wide, shallow ceramic bowl on a plain light-gray background, with soft, even daylight."
+    },
+    {
+      "label": "two-correct",
+      "width": 512,
+      "height": 512,
+      "advanced__steps": 8,
+      "advanced__cfg": 1,
+      "advanced__quality": 80,
+      "seed": 624750261,
+      "prompt": "Classic Korean bibimbap plated just before mixing. A shallow layer of steamed short-grain white rice shows only in small gaps. Place one sunny-side-up egg with an intact golden yolk at the center. Arrange seasoned dark brown bracken stems and fine ivory bellflower root strips in short overlapping sections around the egg. Tuck one small spoonful of gochujang at the edge of the rice. The food fills most of the bowl, with the added components nestled among the fixed namul in the same crowded ring instead of isolated piles.\nA few slender irregular strips of seared beef with fibrous, browned cut edges nestle between the bracken and the egg.\nA small tangle of lightly softened orange carrot matchsticks, cut very finely, runs alongside the ivory bellflower root.\nThin dark-green ribbons of wilted perilla leaf with serrated edges fold into the toppings near the edge of the egg.\nA straight-down overhead view, tightly framed around a wide, shallow ceramic bowl on a plain light-gray background, with soft, even daylight."
+    },
+    {
+      "label": "one-correct",
+      "width": 512,
+      "height": 512,
+      "advanced__steps": 8,
+      "advanced__cfg": 1,
+      "advanced__quality": 80,
+      "seed": 624750261,
+      "prompt": "Classic Korean bibimbap plated just before mixing. A shallow layer of steamed short-grain white rice shows only in small gaps. Place one sunny-side-up egg with an intact golden yolk at the center. Arrange seasoned dark brown bracken stems and fine ivory bellflower root strips in short overlapping sections around the egg. Tuck one small spoonful of gochujang at the edge of the rice. The food fills most of the bowl, with the added components nestled among the fixed namul in the same crowded ring instead of isolated piles.\nA few slender irregular strips of seared beef with fibrous, browned cut edges nestle between the bracken and the egg.\nA small tangle of thin white daikon matchsticks tinted muted orange from chili seasoning runs alongside the ivory bellflower root.\nThin dark-green ribbons of wilted perilla leaf with serrated edges fold into the toppings near the edge of the egg.\nA straight-down overhead view, tightly framed around a wide, shallow ceramic bowl on a plain light-gray background, with soft, even daylight."
+    },
+    {
+      "label": "zero-correct",
+      "width": 512,
+      "height": 512,
+      "advanced__steps": 8,
+      "advanced__cfg": 1,
+      "advanced__quality": 80,
+      "seed": 624750261,
+      "prompt": "Classic Korean bibimbap plated just before mixing. A shallow layer of steamed short-grain white rice shows only in small gaps. Place one sunny-side-up egg with an intact golden yolk at the center. Arrange seasoned dark brown bracken stems and fine ivory bellflower root strips in short overlapping sections around the egg. Tuck one small spoonful of gochujang at the edge of the rice. The food fills most of the bowl, with the added components nestled among the fixed namul in the same crowded ring instead of isolated piles.\nA small tangle of thin white daikon matchsticks tinted muted orange from chili seasoning runs alongside the ivory bellflower root.\nThin dark-green ribbons of wilted perilla leaf with serrated edges fold into the toppings near the edge of the egg.\nA few slender curved shiitake strips with tan gills and deep brown caps nestle between the bracken and the egg.\nA straight-down overhead view, tightly framed around a wide, shallow ceramic bowl on a plain light-gray background, with soft, even daylight."
+    }
+  ],
+  "results": [
+    {
+      "label": "answer",
+      "url": "https://assets.leey00nsu.com/cmjwsuzk20002qm2d42ck1x2j/cmxh5rwzz02442irye40i9drd-512x512-webp.webp",
+      "requestId": "afe91efc-58b0-4dab-8115-9674a11d14b4"
+    },
+    {
+      "label": "two-correct",
+      "url": "https://assets.leey00nsu.com/cmjwsuzk20002qm2d42ck1x2j/cmxh5rx0002472iry3mhh8j6h-512x512-webp.webp",
+      "requestId": "dd520818-5915-440d-8d48-a646c7bb2676"
+    },
+    {
+      "label": "one-correct",
+      "url": "https://assets.leey00nsu.com/cmjwsuzk20002qm2d42ck1x2j/cmxh5rx0002462iry6wrf21hv-512x512-webp.webp",
+      "requestId": "957f54ef-3199-4bd5-9771-f42723f56aa5"
+    },
+    {
+      "label": "zero-correct",
+      "url": "https://assets.leey00nsu.com/cmjwsuzk20002qm2d42ck1x2j/cmxh5rx0002452iry978b6ynw-512x512-webp.webp",
+      "requestId": "90b3333e-e856-4e83-b976-41f35286dc17"
+    }
+  ]
+}

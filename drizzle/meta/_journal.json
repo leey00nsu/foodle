@@ -232,6 +232,13 @@
       "when": 1796811427968,
       "tag": "0032_archive_play_mode",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796884234849,
+      "tag": "0033_authoring_visual_review",
+      "breakpoints": true
     }
   ]
 }

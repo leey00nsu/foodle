@@ -29,10 +29,18 @@ import {
   blueprintCorrectionDiagnostic,
   dailyBlueprintResponseSchema,
   diagnoseDailyBlueprintResponse,
+  resolveBlueprintIngredientCatalogVersion,
+  validateDailyPuzzleBlueprint,
   type BlueprintDecodeCode,
+  type BlueprintRequestOptions,
   type DailyBlueprintDiagnostic,
 } from "./daily-puzzle-blueprint";
 import { blueprintIngredientEvidenceForCatalog, type DailyBlueprintSource } from "./blueprint-recipe-sources";
+import {
+  blueprintImageReviewInstructions, blueprintVisualQualityInstructions, blueprintVisualRevisionInstructions,
+  blueprintVisualReviewSchema, decodeBlueprintVisualReview, prepareBlueprintReviewPhotos,
+  type BlueprintReviewImage, type BlueprintVisualReview,
+} from "./blueprint-visual-quality";
 import { createLlmMenuSource, llmMenuMetadataSchema, type LlmMenuRequest, type LlmMenuSource } from "./llm-menu-source";
 import { normalizedMenuName } from "./recipe-source-names";
 import {
@@ -150,19 +158,24 @@ Imagine replacing only that ingredient while the other two clues stay fixed. The
 The fixedFoodTagsEn phrases remain in every photo. Keep them and their close equivalents out of the choices.
 Exclude taste, aroma, hidden seasonings, camera, lighting, background, props, and dishware from foodTag.`;
 
-function blueprintRules(version: StaticIngredientCatalogVersion) {
+function blueprintRules(version: StaticIngredientCatalogVersion, visualQuality: boolean, placementLayout: boolean) {
   const ingredientNameGuidance = version === STATIC_INGREDIENT_CATALOG_V2_VERSION
     ? `Prefer the catalog's English name or its ordinary plural and choose a key for the ingredient's identity.`
     : `Prefer the catalog's English name or its ordinary plural and choose a key
 that matches the cooking state.`;
+  const promptFieldGuidance = visualQuality
+    ? `Use basePromptEn for the dish name, serving presentation and fixed food visible in every photo. Keep all twelve choices
+and their synonyms out of the base. Write scenePromptEn as the fixed camera angle, framing, lighting and background.
+Keep food and serving details out of the scene.`
+    : `Write basePromptEn as the food that remains in every possible photo. Include the dish's defining food structure and keep all
+twelve choices and their synonyms out of the base. Write scenePromptEn as the fixed camera angle, framing, vessel, lighting
+and background. Keep food details out of the scene.`;
   return `Return exactly three correct ingredients in answerIngredients and nine plausible alternatives in distractorIngredients.
 Each entry must contain only canonicalKey and dishPromptEn. Use twelve distinct keys from the supplied official catalog.
 Choose alternatives with visibly different shapes, colors or textures that still suit the dish.
 
-Write basePromptEn as the food that remains in every possible photo. Include the dish's defining food structure and keep all
-twelve choices and their synonyms out of the base. Write scenePromptEn as the fixed camera angle, framing, vessel, lighting
-and background. Keep food details out of the scene. Each short English dishPromptEn should name its own ingredient and portray
-its visible cooked state and placement in the dish. ${ingredientNameGuidance} Keep other ingredients, tableware, lighting, camera instructions and the menu name out of it.
+${promptFieldGuidance} Each short English dishPromptEn should name its own ingredient and portray
+its ${placementLayout ? "visible cooked state" : "visible cooked state and placement in the dish"}. ${ingredientNameGuidance} Keep other ingredients, tableware, lighting, camera instructions and the menu name out of it.
 Write ordinary English phrases or sentences. The server will combine the base, scene and any three descriptions.`;
 }
 
@@ -170,7 +183,7 @@ const blueprintInstructions = `The supplied URL and recipe evidence identify the
 Use the supplied ingredient evidence to select three visible answers faithful to that version and its cooking states.
 Ingredients outside the catalog may be used in the base when supported by the source.`;
 
-const revisedCatalogBlueprintRules = `Describe the visible thickness, cut, cooking state, and placement in dishPromptEn.
+const revisedCatalogBlueprintRules = `Describe the visible thickness, cut and cooking state in dishPromptEn.
 Use the pork key for pork belly, braised pig's trotters, or chashu. Use the egg key for yolks, fried eggs, or boiled eggs.
 Preserve preparation when it defines a distinct catalog ingredient, such as breaded pork cutlet, bacon, or fried tofu pouch.
 Choose different ingredients when chopping or garnish obscures their
@@ -226,6 +239,22 @@ export class OpenAIBlueprintValidationError extends OpenAIRecipeError {
   }
 }
 
+export class OpenAIBlueprintImageUnavailableError extends OpenAIRecipeError {
+  constructor() {
+    super("openai_request", true);
+  }
+}
+
+const imageUnavailableCodes = new Set([
+  "failed_to_download_image", "image_file_not_found", "image_parse_error", "invalid_image_url",
+]);
+const providerErrorEnvelope = z.object({ error: z.object({ code: z.string() }) });
+
+function isImageUnavailableResponse(payload: unknown) {
+  const parsed = providerErrorEnvelope.safeParse(payload);
+  return parsed.success && imageUnavailableCodes.has(parsed.data.error.code);
+}
+
 function invalidStructuredResponse() {
   return new OpenAIRecipeError("openai_invalid");
 }
@@ -233,6 +262,14 @@ function invalidStructuredResponse() {
 function invalidBlueprintResponse(code: BlueprintDecodeCode) {
   return new OpenAIBlueprintValidationError({ stage: "decode", code });
 }
+
+export type { BlueprintRequestOptions } from "./daily-puzzle-blueprint";
+
+type BlueprintVisualRevision = {
+  priorBlueprint: DailyPuzzleBlueprint;
+  review: BlueprintVisualReview & { passed: false };
+  photos: NonNullable<ReturnType<typeof prepareBlueprintReviewPhotos>>;
+};
 
 function readStructuredResponse(
   response: unknown, retryIncomplete = false,
@@ -382,35 +419,82 @@ Never choose the soft-boiled egg key for a hard-boiled egg.`
 
   createDailyBlueprint(
     model: string, puzzleDate: string, sources: readonly DailyBlueprintSource[], signal: AbortSignal,
-    version: StaticIngredientCatalogVersion = STATIC_INGREDIENT_CATALOG_VERSION,
+    version: StaticIngredientCatalogVersion = STATIC_INGREDIENT_CATALOG_VERSION, options?: BlueprintRequestOptions,
   ): Promise<DailyPuzzleBlueprint> {
-    return this.requestBlueprint(model, puzzleDate, sources, signal, version);
+    return this.requestBlueprint(model, puzzleDate, sources, signal, version, options);
   }
 
   correctDailyBlueprint(
     model: string, puzzleDate: string, source: DailyBlueprintSource, diagnostic: DailyBlueprintDiagnostic, signal: AbortSignal,
-    version: StaticIngredientCatalogVersion = STATIC_INGREDIENT_CATALOG_VERSION,
+    version: StaticIngredientCatalogVersion = STATIC_INGREDIENT_CATALOG_VERSION, options?: BlueprintRequestOptions,
   ): Promise<DailyPuzzleBlueprint> {
-    return this.requestBlueprint(model, puzzleDate, [source], signal, version, diagnostic);
+    return this.requestBlueprint(model, puzzleDate, [source], signal, version, options, diagnostic);
+  }
+
+  async reviewBlueprintImages(
+    model: string, blueprint: DailyPuzzleBlueprint, images: readonly BlueprintReviewImage[], signal: AbortSignal,
+  ): Promise<BlueprintVisualReview> {
+    const photos = prepareBlueprintReviewPhotos(blueprint, images);
+    if (!photos) throw invalidStructuredResponse();
+    const comboKeys = photos.combinations.map(({ comboKey }) => comboKey);
+    const invalidReview = () => new OpenAIRecipeError("openai_invalid", true);
+    const response = await this.requestStructuredResponse(this.apiKey(), model, {
+      instructions: blueprintImageReviewInstructions(!!blueprint.placementPositionsEn),
+      input: {
+        puzzleDate: blueprint.puzzleDate,
+        dishNameKo: blueprint.dishNameKo,
+        basePromptEn: blueprint.basePromptEn,
+        scenePromptEn: blueprint.scenePromptEn,
+        combinations: photos.combinations,
+      },
+      imageUrls: photos.imageUrls,
+      name: "daily_food_blueprint_image_review",
+      schema: responseSchema(blueprintVisualReviewSchema(comboKeys)),
+    }, signal, invalidReview);
+    const decoded = decodeBlueprintVisualReview(readStructuredResponse(response, true, invalidReview), comboKeys);
+    if (!decoded) throw invalidReview();
+    if (decoded.status === "unreadable") throw new OpenAIBlueprintImageUnavailableError();
+    return decoded.review;
+  }
+
+  async reviseBlueprintAfterVisualReview(
+    model: string, source: DailyBlueprintSource, blueprint: DailyPuzzleBlueprint,
+    images: readonly BlueprintReviewImage[], review: BlueprintVisualReview, signal: AbortSignal,
+  ): Promise<DailyPuzzleBlueprint> {
+    const version = resolveBlueprintIngredientCatalogVersion(blueprint);
+    const options = { visualQuality: true, placementLayout: !!blueprint.placementPositionsEn };
+    const priorBlueprint = version && validateDailyPuzzleBlueprint(blueprint, blueprint.puzzleDate, [source], version, options);
+    const photos = priorBlueprint && prepareBlueprintReviewPhotos(priorBlueprint, images);
+    if (!version || !priorBlueprint || !photos) throw invalidStructuredResponse();
+    const decoded = decodeBlueprintVisualReview(review, photos.combinations.map(({ comboKey }) => comboKey));
+    if (decoded?.status !== "reviewed" || decoded.review.passed) throw invalidStructuredResponse();
+    return this.requestBlueprint(model, priorBlueprint.puzzleDate, [source], signal, version, options,
+      undefined, { priorBlueprint, review: decoded.review, photos });
   }
 
   private async requestBlueprint(
     model: string, puzzleDate: string, sources: readonly DailyBlueprintSource[], signal: AbortSignal,
-    version: StaticIngredientCatalogVersion,
-    correction?: DailyBlueprintDiagnostic,
+    version: StaticIngredientCatalogVersion, options?: BlueprintRequestOptions,
+    correction?: DailyBlueprintDiagnostic, revision?: BlueprintVisualRevision,
   ): Promise<DailyPuzzleBlueprint> {
     if (sources.length === 0) throw new OpenAIRecipeError("openai_invalid");
-    const schema = dailyBlueprintResponseSchema(sources, version);
+    const placementLayout = options?.placementLayout === true;
+    const schema = dailyBlueprintResponseSchema(sources, version, placementLayout);
     const selection = sources.length === 1
       ? "Use the single supplied menu."
       : "Select one supplied menu candidate and return its sourceId.";
-    const sourceInstructions = sources.some((source) => "policy" in source) ? llmBlueprintInstructions : blueprintInstructions;
+    const sourceInstructions = sources.some((source) => "policy" in source) ? llmBlueprintInstructions
+      : options?.visualQuality
+        ? "Treat the supplied recipe evidence as a reference. Use a genuine, commonly served variation of the exact menu if the source leaves too few variable ingredients after fixing the full foundation. All answer ingredients must belong to one coherent version."
+        : blueprintInstructions;
     const instructions = [
       `Design one Korean daily food puzzle for the given puzzleDate. ${selection}`,
+      ...(options?.visualQuality ? [blueprintVisualQualityInstructions(placementLayout)] : []),
       sourceInstructions,
-      blueprintRules(version),
+      blueprintRules(version, options?.visualQuality === true, placementLayout),
       ...(version === STATIC_INGREDIENT_CATALOG_V2_VERSION ? [revisedCatalogBlueprintRules] : []),
       ...(correction ? [blueprintCorrectionInstructions] : []),
+      ...(revision ? [blueprintVisualRevisionInstructions(placementLayout)] : []),
     ].join("\n\n");
     const diagnostic = correction && blueprintCorrectionDiagnostic(correction);
     const response = await this.requestStructuredResponse(this.apiKey(), model, {
@@ -428,12 +512,18 @@ Never choose the soft-boiled egg key for a hard-boiled egg.`
           id, canonicalKey: key, label, nameEn,
         })),
         ...(diagnostic && { correction: diagnostic }),
+        ...(revision && {
+          priorBlueprint: revision.priorBlueprint,
+          visualReview: revision.review,
+          combinations: revision.photos.combinations,
+        }),
       },
+      imageUrls: revision?.photos.imageUrls,
       name: "daily_food_puzzle_blueprint",
       schema: responseSchema(schema),
     }, signal, invalidBlueprintResponse);
     const result = diagnoseDailyBlueprintResponse(
-      readStructuredResponse(response, true, invalidBlueprintResponse), puzzleDate, sources, version,
+      readStructuredResponse(response, true, invalidBlueprintResponse), puzzleDate, sources, version, options,
     );
     if (!result.success) throw new OpenAIBlueprintValidationError(result.diagnostic);
     return result.blueprint;
@@ -497,18 +587,26 @@ Never choose the soft-boiled egg key for a hard-boiled egg.`
   }
 
   private async requestStructuredResponse(
-    apiKey: string, model: string, format: { instructions: string; input: unknown; name: string; schema: object },
+    apiKey: string, model: string,
+    format: { instructions: string; input: unknown; imageUrls?: readonly string[]; name: string; schema: object },
     signal: AbortSignal, invalidResponse: (code: BlueprintDecodeCode) => OpenAIRecipeError = invalidStructuredResponse,
   ): Promise<unknown> {
     let response: Response;
     try {
+      const inputText = JSON.stringify(format.input);
       response = await this.request(OPENAI_RESPONSES_URL, {
         method: "POST",
         headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
         body: JSON.stringify({
           model,
           instructions: format.instructions,
-          input: JSON.stringify(format.input),
+          input: format.imageUrls ? [{
+            role: "user",
+            content: [
+              { type: "input_text", text: inputText },
+              ...format.imageUrls.map((image_url) => ({ type: "input_image", image_url, detail: "high" })),
+            ],
+          }] : inputText,
           store: false,
           text: { format: {
             type: "json_schema",
@@ -525,6 +623,10 @@ Never choose the soft-boiled egg key for a hard-boiled egg.`
       throw new OpenAIRecipeError("openai_request", true);
     }
     if (!response.ok) {
+      if (format.imageUrls && (response.status === 400 || response.status === 404 || response.status === 422)) {
+        const payload: unknown = await response.json().catch(() => undefined);
+        if (isImageUnavailableResponse(payload)) throw new OpenAIBlueprintImageUnavailableError();
+      }
       throw new OpenAIRecipeError("openai_request",
         response.status === 408 || response.status === 429 || response.status >= 500);
     }
@@ -535,10 +637,13 @@ Never choose the soft-boiled egg key for a hard-boiled egg.`
     } catch {
       throw new OpenAIRecipeError("openai_request", true);
     }
+    let payload: unknown;
     try {
-      return JSON.parse(body);
+      payload = JSON.parse(body);
     } catch {
       throw invalidResponse("response_json");
     }
+    if (format.imageUrls && isImageUnavailableResponse(payload)) throw new OpenAIBlueprintImageUnavailableError();
+    return payload;
   }
 }

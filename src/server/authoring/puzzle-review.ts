@@ -15,7 +15,7 @@ import { HOUR_MS, toKstDate } from "@/shared/lib/kst-date";
 
 import { randomGenerationSeed } from "./generation-seed";
 import { dbAfter } from "./authoring-lease";
-import { hasPublicationIngredientFiles, hasSealedBatch, newDeadline, sealedBlueprint } from "./authoring-service";
+import { hasPublicationIngredientFiles, hasSealedBatch, newDeadline, retryFailedVisualReview, sealedBlueprint } from "./authoring-service";
 import {
   buildRepairBatchBody, deleteCombinationImages, isReadyCombinationImage,
   loadCombinationImages, submissionKey, validCombinationInputs,
@@ -25,6 +25,7 @@ import { isBlueprintMenu, lockMenuPlanningDate, MenuPlanningError, restorePlanne
 import { lockMenuReservations } from "./menu-reservation";
 import { clearReviewLease, getPuzzleReview, recordReviewEvent, reviewDate } from "./puzzle-review-state";
 import { isStaticIngredientCatalogVersion } from "./static-ingredient-catalog";
+import { PLACEMENT_REVIEW_PROFILE, restartVisualReview } from "./visual-review-state";
 
 type Review = typeof reviews.$inferSelect;
 export type PuzzleReviewAction =
@@ -128,7 +129,7 @@ function timestamps(backup: PuzzleReviewBackup) {
   const job = backup.job;
   return {
     job: {
-      ...job, startedAt: date(job.startedAt), updatedAt: new Date(job.updatedAt),
+      ...job, visualReview: job.visualReview ?? null, startedAt: date(job.startedAt), updatedAt: new Date(job.updatedAt),
       blueprintSavedAt: date(job.blueprintSavedAt), imageBatchReadyAt: date(job.imageBatchReadyAt),
       imageNextSubmitAt: date(job.imageNextSubmitAt), nextCheckAt: new Date(job.nextCheckAt),
       deadlineAt: new Date(job.deadlineAt), leaseUntil: date(job.leaseUntil), reviewedAt: date(job.reviewedAt),
@@ -219,6 +220,10 @@ async function resumeReview(tx: FoodleDatabase, review: Review, job: DailyPuzzle
     return;
   }
   if (job.status !== "failed") throw new PuzzleReviewError("draft_unavailable");
+  if (job.failure === "visual_quality_failed") {
+    await retryFailedVisualReview(tx, job);
+    return;
+  }
   await tx.update(jobs).set({
     status: "pending", failure: null, ...clearJobLease, deadlineAt: newDeadline(job.ingredientCatalogVersion),
     nextCheckAt: sql`greatest(${jobs.nextCheckAt}, clock_timestamp())`,
@@ -255,16 +260,21 @@ async function changeReview(
         const version = job.ingredientCatalogVersion;
         if (!isBlueprintMenu(source) || !isStaticIngredientCatalogVersion(version)) throw new PuzzleReviewError("invalid_blueprint");
         const authoredTitle = sealedBlueprint(job)?.dishNameKo;
-        const validated = validateDailyPuzzleBlueprint(input.blueprint, job.puzzleDate, [source], version) ??
-          (authoredTitle && validateSavedDailyPuzzleBlueprint(input.blueprint, job.puzzleDate, source, authoredTitle, version));
+        const options = {
+          visualQuality: true, placementLayout: job.visualReview?.profile === PLACEMENT_REVIEW_PROFILE || undefined,
+        };
+        const validated = validateDailyPuzzleBlueprint(input.blueprint, job.puzzleDate, [source], version, options) ??
+          (authoredTitle && validateSavedDailyPuzzleBlueprint(input.blueprint, job.puzzleDate, source, authoredTitle, version, options));
         const blueprint = validated && { ...validated, dishNameKo: source.menuName };
         const recipe = blueprint && buildBlueprintRecipe(blueprint, undefined, version);
-        if (!recipe || !Number.isInteger(input.seed) || input.seed < 0 || input.seed > MAX_REGENERATION_SEED) {
+        if (!blueprint || !recipe || !Number.isInteger(input.seed) || input.seed < 0 || input.seed > MAX_REGENERATION_SEED) {
           throw new PuzzleReviewError("invalid_blueprint");
         }
         await enterHold(tx, review, job, puzzle);
         await resetGeneration(tx, job, puzzle, {
-          blueprint, recipe, recipeSource: source, menuName: source.menuName, menuNameEn: source.menuNameEn, generationSeed: input.seed, blueprintSavedAt: dbAfter(0),
+          blueprint, recipe, recipeSource: source, menuName: source.menuName, menuNameEn: source.menuNameEn,
+          generationSeed: input.seed, blueprintSavedAt: dbAfter(0),
+          visualReview: restartVisualReview(job, 0, blueprint.placementPositionsEn ? PLACEMENT_REVIEW_PROFILE : undefined),
         });
       }
     }
@@ -323,6 +333,7 @@ export async function switchStartedPuzzleMenu(tx: FoodleDatabase, input: {
     await enterHold(tx, existing ?? created, job, puzzle);
     await resetGeneration(tx, job, puzzle, {
       generationSeed: randomGenerationSeed(), menuPlanRevision: selection.revision,
+      visualReview: restartVisualReview(job, 0, PLACEMENT_REVIEW_PROFILE),
     });
     await tx.update(reviews).set({ version: randomUUID() }).where(reviewDate(date));
     const next = await tx.query.dailyPuzzleAuthoring.findFirst({ where: jobsOn(date) });
