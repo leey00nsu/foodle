@@ -23,22 +23,22 @@
 ---
 
 ## 로컬 추적 정보
-- **문서 상태**: -
+- **문서 상태**: Approved
 - **레포**: foodle
 - **브랜치**: `feat/261221050916AEWYWL-puzzle-publication-continuity`
 - **대기 중 변경 요청**: -
   - 구현 중 새로 수용한 사용자 요청을 잠시 표시하는 sync marker입니다
   - 요청을 `tasks.md`와 관련 문서에 반영한 뒤 값을 비우세요
-- **Feature 리뷰**: -
+- **Feature 리뷰**: Done
   - Feature 리뷰 handoff를 시작하면 `Running`, 리뷰 결과 기록까지 끝나면 `Done`으로 변경
-- **Feature 리뷰 Evidence**: -
-- **Feature 리뷰 Decision**: -
+- **Feature 리뷰 Evidence**: artifacts/feature-review.json
+- **Feature 리뷰 Decision**: 결정: changes_requested · 자정·손상·보류·수동 검수 보호
   - 형식: `결정: approve|changes_requested|blocked ...` (또는 `decision: ...`)
-- **Feature 리뷰 Round**: -
+- **Feature 리뷰 Round**: 1
   - `workflow-stage --json`이 반환한 양의 정수이며 첫 리뷰는 `1`
-- **Feature 리뷰 Head**: -
+- **Feature 리뷰 Head**: 0071ed2f99f37b1dde2f4a0901086932232ca997
   - Feature 리뷰가 확인한 project code commit SHA
-- **Feature 리뷰 Tree**: -
+- **Feature 리뷰 Tree**: 8385cf420175bff45a48e90a2b75525a3676044c
   - Feature 리뷰가 확인한 project code tree SHA
 
 ---
@@ -77,6 +77,51 @@
 
 ---
 
+- [DONE][PRD-FR-005] T-261221050916AEWYWL-puzzle-publication-continuity-01 대표 사진 판정과 보정 전후 후보 복구
+  - Date: 2026-12-21
+  - Acceptance:
+    - FR-1/2 경고는 215장 진행, 중대 결함은 보정과 후보 비교, 기존 실패는 일회 복구한다
+  - Checklist:
+    - [x] 검수 스키마와 세대별 저장·복원 및 기존 작업 호환
+    - [x] 점수·경고·오류·동점·복구 회귀 검사
+  - Docs:
+    - docs:prd/foodle-prd.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-FR-001] T-261221050916AEWYWL-puzzle-publication-continuity-02 예비 3세트 생성과 자정 자동 배정 및 보충
+  - Date: 2026-12-21
+  - Acceptance:
+    - FR-3 작업 격리, 재고와 중복 검증, 자정 원자적 전환과 복구를 보장한다
+  - Checklist:
+    - [x] 예비 관리와 생성·워커·게시·최초 조회 및 마이그레이션 구현
+    - [x] 자정 경합·보류·롤백·고갈·재시작 검사
+  - Docs:
+    - docs:prd/architecture-overview.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
+- [DONE][PRD-FR-008] T-261221050916AEWYWL-puzzle-publication-continuity-03 관리자 품질·대체 이력과 예비 상태
+  - Date: 2026-12-21
+  - Acceptance:
+    - FR-4 품질과 게시 구분, 경고·보정·대체 사유와 재고가 관리자에게만 표시된다
+  - Checklist:
+    - [x] 운영 UI 및 인증과 보류 통합 검사
+    - [x] 복구·운영 절차 동기화
+  - Docs:
+    - docs:prd/runtime-contract.md
+  - Review Evidence: -
+  - Review Decision: -
+  - Review Round: -
+  - Reviewed Head: -
+  - Reviewed Tree: -
+
 ## Repository Knowledge (완료 비차단)
 
 - **Policy**: `.lee-spec-kit.json`의 `experimental.openwiki`에서 파생
@@ -89,9 +134,9 @@
 
 > ⚠️ 아래 항목은 **최종 확인 체크리스트**입니다. 실제로 확인/실행한 뒤에만 체크하세요.
 
-- [ ] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
-- [ ] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
-- [ ] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
+- [x] 모든 태스크가 `[DONE]`이며, 각 태스크의 `Acceptance` 검증 및 `Checklist` 체크 완료 <!-- lee-spec-kit:completion:all-tasks -->
+- [x] 테스트 실행 및 통과 (아래에 명령어/결과 기록) <!-- lee-spec-kit:completion:tests -->
+- [x] 최종 결과를 공유했고, 필요한 사용자 확인을 문서화된 workflow checkpoint 기준으로 기록함 <!-- lee-spec-kit:completion:final-outcome -->
 
 ### 테스트 실행 기록
 
@@ -100,6 +145,10 @@
 
 | 명령어                   | 마지막 실행(로컬, YYYY-MM-DD) | 결과               |
 | ------------------------ | ----------------------------- | ------------------ |
-| `{실행한 테스트 명령어}` | `-`                           | `{PASS/FAIL 요약}` |
+| `pnpm test` | 2026-12-21 | 300 통과 |
+| `pnpm test:integration` | 2026-12-21 | 격리 PostgreSQL 205 통과 |
+| `pnpm build` | 2026-12-21 | 성공 |
+| `pnpm exec tsc --noEmit --incremental false` | 2026-12-21 | 성공 |
+| 관리자 로컬 HTTP | 2026-12-21 | 로그인 전 307, 로그인 303, 상세 200 및 경고와 재고 확인 |
 
 완료 기록에는 테스트뿐 아니라 build·typecheck·lint 등 Plan에서 정한 검증과 수동 검증 증거를 포함합니다. 자동 검사의 기준은 실제 `workflow.featureChecks`이며, 검사 생략은 통과로 기록하지 않고 명시적인 사유를 남깁니다.

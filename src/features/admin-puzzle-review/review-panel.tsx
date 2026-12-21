@@ -218,7 +218,6 @@ export function PuzzleReviewPanel({ date, detail, recipeUrl }: { date: string; d
             마지막 갱신 <time dateTime={detail.updatedAt.toISOString()}>{koreanKstTimestamp.format(detail.updatedAt)} KST</time>
           </p>}
           {detail.failure && <p className="text-sm text-destructive">{menuReason(detail.failure)}</p>}
-          {detail.visualReviewReason && <p className="wrap-anywhere text-sm">{detail.visualReviewReason}</p>}
           {!showTarget && recipeLink}
         </section>
       </div>

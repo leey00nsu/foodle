@@ -406,6 +406,137 @@ it("renders the quality failure reason only for a protected admin session", asyn
   }
 });
 
+it("separates a published warning from the displaced review and exposes only admin diagnostics", async () => {
+  const date = "2000-04-17";
+  const path = `/api/admin/puzzle-review?date=${date}&view=diagnostics`;
+  const detail = `/admin/puzzles/${date}`;
+  const calendar = "/admin/puzzles?month=2000-04";
+  const warning = "접시 가장자리의 고명은 추리에 영향을 주지 않습니다.";
+  const originalMenu = "원래 깐풍기";
+  const privateMarker = "excluded-provider-receipt";
+  const rejection = (attempt: number, reason: string) => ({
+    attempt, verdict: { reason, correction: "재료 간격을 넓히세요." }, snapshot: { generation: { imageBatchSubmitKey: privateMarker } },
+  });
+  const approved = {
+    stage: "remainder", attempt: 0, verdict: { passed: true, reason: warning, assessment: { grade: "WARNING" } },
+    preview: { body: privateMarker },
+  };
+  const displaced = {
+    failure: "visual_quality_failed", leaseToken: privateMarker,
+    visualReview: { stage: "preview", attempt: 1, priorRejections: [rejection(0, "원본 단서 누락")],
+      rejection: rejection(1, "보정 후에도 단서 누락"), reassessment: { reason: "unresolved", candidates: [] } },
+  };
+  try {
+    await database!.query(`
+      with published as (
+        insert into daily_puzzles (puzzle_date, status, target_image_url, public_data, answer_recipe,
+          internal_menu_name, menu_name, menu_name_en, generation_prompt, generation_seed)
+        values ($1, 'published', '/fixture-target.svg', $2, $3, 'fixture', $4, 'Beef Bibimbap', 'fixture', 1)
+        returning id, puzzle_date
+      )
+      insert into daily_puzzle_authoring (puzzle_date, puzzle_id, status, auto_published_at, openai_model,
+        generation_model, generation_seed, generation_output, deadline_at, recipe, start_body, provider_request_id, visual_review)
+      select puzzle_date, id, 'published', now(), 'test', 'test', 1, '{}', now(), '{}', $5, $5, $6 from published
+    `, [date, fixturePublicData, fixtureRecipe, fixtureRecipe.title, privateMarker, approved]);
+    const headers = { Cookie: await signedIn() };
+    const first = await request(path, { headers });
+    expectPrivate(first);
+    expect(await first.json()).toMatchObject({
+      puzzleStatus: "published", failure: null, quality: { grade: "WARNING", reason: warning }, fallback: null,
+    });
+    await database!.query(`
+      insert into daily_puzzle_fallbacks (puzzle_date, reason, detected_at, shortage_at, assigned_at,
+        original_menu, original_job, final_menu) values ($1, 'pending', now(), now(), now(), $2, $3, $4)
+    `, [date, { menuName: originalMenu }, displaced, { menuName: fixtureRecipe.title }]);
+
+    for (const target of [path, detail, calendar, "/api/puzzles/today"]) {
+      const denied = await request(target);
+      expect(denied.status).toBe(target === path ? 401 : target === "/api/puzzles/today" ? 200 : 307);
+      if (target !== "/api/puzzles/today") expectPrivate(denied);
+      expect(await denied.text()).not.toMatch(/고명은|원래 깐풍기|단서 누락|현재 예비 재고|originalQuality|stock/);
+    }
+    const result = await (await request(path, { headers })).json();
+    expect(result).toMatchObject({
+      puzzleStatus: "published", quality: { grade: "WARNING", reason: warning },
+      fallback: { reason: "pending", originalMenu, finalMenu: fixtureRecipe.title, assignedAt: expect.any(String),
+        originalFailure: "visual_quality_failed", originalQuality: { grade: "REWORK", reassessment: "unresolved",
+          rejections: [{ attempt: 0, reason: "원본 단서 누락" }, { attempt: 1, reason: "보정 후에도 단서 누락" }] } },
+    });
+    expect(JSON.stringify(result)).not.toMatch(/excluded-provider-receipt|snapshot|generationId|combinations|answerRecipe/);
+    for (const target of [calendar, detail]) {
+      const response = await request(target, { headers });
+      expectPrivate(response);
+      expect(response.status).toBe(200);
+      const html = await response.text();
+      expect(html).toContain("공개");
+      expect(html).toContain("예비 대체");
+      expect(html).toContain("경고");
+      expect(html).not.toContain(privateMarker);
+      if (target === detail) {
+        for (const text of [warning, originalMenu, fixtureRecipe.title, "원본 단서 누락", "보정 후에도 단서 누락",
+          "결함 미해소", "재료 간격을 넓히세요.", "예비 부족", "출제가 진행 중이었습니다."]) expect(html).toContain(text);
+      }
+    }
+  } finally {
+    await database!.query("delete from daily_puzzle_fallbacks where puzzle_date = $1", [date]);
+    await database!.query("delete from daily_puzzle_authoring where puzzle_date = $1", [date]);
+    await database!.query("delete from daily_puzzles where puzzle_date = $1", [date]);
+  }
+});
+
+it("counts live stock once and keeps a pending reservation distinct from shortage, assignment and hold", async () => {
+  const date = "2090-05-01";
+  const path = `/api/admin/puzzle-review?date=${date}&view=diagnostics`;
+  const headers = { Cookie: await signedIn() };
+  const read = async () => (await request(path, { headers })).json();
+  const page = async () => (await request(`/admin/puzzles/${date}`, { headers })).text();
+  try {
+    await database!.query(`insert into daily_puzzle_authoring (puzzle_date, openai_model, generation_model,
+      generation_seed, generation_output, deadline_at, image_mode, visual_review)
+      values ($1, 'test', 'test', 1, '{}', now(), 'precomputed-combinations-v1', '{"stage":"preview","attempt":1}')`, [date]);
+    await database!.query(`insert into daily_puzzle_fallbacks (puzzle_date, reason, detected_at, shortage_at)
+      values ($1, 'deadline', now(), now())`, [date]);
+    await database!.query(`update puzzle_reserves set state = 'preparing', submission_date = current_date,
+      failures = 2, failure = 'leesfield_request', retry_at = now() where slot = 1`);
+    expect(await read()).toMatchObject({
+      quality: { grade: "PENDING" }, fallback: { reason: "deadline", reserved: false, shortageAt: expect.any(String) },
+      stock: { available: 0, reserved: 0, preparing: 1, empty: 2, issues: [{ failures: 2, failure: "leesfield_request" }] },
+    });
+    const shortage = await page();
+    for (const text of ["예비 부족", "보정본 검수 대기", "출제 작업 기한이 지났습니다.", "보충 연속 실패"]) {
+      expect(shortage).toContain(text);
+    }
+    await database!.query(`update puzzle_reserves set state = 'ready', submission_date = current_date, ready_at = now(),
+      snapshot = '{"private":"reserve-secret"}', reserved_for = case when slot = 2 then $1::date end where slot in (2,3)`, [date]);
+    await database!.query("update daily_puzzle_fallbacks set reserved_at = now() where puzzle_date = $1", [date]);
+    const pending = await read();
+    expect(pending).toMatchObject({
+      fallback: { reserved: true, assignedAt: null, finalMenu: null },
+      stock: { available: 1, reserved: 1, preparing: 1, empty: 0 },
+    });
+    expect(JSON.stringify(pending)).not.toContain("reserve-secret");
+    expect(await page()).toContain("예비 예약");
+    const hold = await request("/api/admin/puzzle-review", {
+      method: "POST", headers: { ...headers, Origin: origin, "Content-Type": "application/json" },
+      body: JSON.stringify({ date, action: "hold", version: null }),
+    });
+    expect(hold.status).toBe(200);
+    expect(await read()).toMatchObject({
+      held: true, fallback: { reserved: false, reservedAt: expect.any(String), assignedAt: null },
+      stock: { available: 2, reserved: 0 },
+    });
+    const held = await page();
+    expect(held).toContain("검수 보류");
+    expect(held).not.toContain("예비 예약");
+  } finally {
+    await database!.query("delete from daily_puzzle_reviews where puzzle_date = $1", [date]);
+    await database!.query("delete from daily_puzzle_fallbacks where puzzle_date = $1", [date]);
+    await database!.query("delete from daily_puzzle_authoring where puzzle_date = $1", [date]);
+    await database!.query(`update puzzle_reserves set state = 'empty', submission_date = null, snapshot = null,
+      ready_at = null, reserved_for = null, failures = 0, failure = null, retry_at = null`);
+  }
+});
+
 it("confines post-login redirects to safe admin paths", async () => {
   const unsafe = [
     "https://example.invalid/admin/puzzles",

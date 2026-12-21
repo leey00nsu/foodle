@@ -38,10 +38,10 @@ type ReservedMenu = { id: string | null; sourceId?: string | null; menuName: str
 
 export async function readMenuReservations(
   tx: FoodleDatabase, job: Pick<DailyPuzzleAuthoring, "puzzleDate" | "rejectedDrafts">,
-  planning = false,
+  planning = false, includeTargetDate = false,
 ) {
   const date = job.puzzleDate;
-  const window = (column: AnyPgColumn) => sql`${column} <> ${date}::date and
+  const window = (column: AnyPgColumn) => sql`(${includeTargetDate} or ${column} <> ${date}::date) and
     (${inReservationWindow(column, date)}
       or (${planning} and ${inPlanningWindow(column, date)}))`;
   // Read puzzles, active reservations, held originals and current plans in one snapshot.
@@ -70,7 +70,7 @@ export async function readMenuReservations(
     select ${revisions.menuId}, ${revisions.source}->>'id', ${revisions.menuName}, ${revisions.menuNameEn}
     from ${plans} join ${revisions} on ${plans.puzzleDate} = ${revisions.puzzleDate}
       and ${plans.revision} = ${revisions.revision}
-    where ${plans.puzzleDate} <> ${date}::date and
+    where (${includeTargetDate} or ${plans.puzzleDate} <> ${date}::date) and
       (${inReservationWindow(plans.puzzleDate, date)}
         or ${inPlanningWindow(plans.puzzleDate, date)})
   `);

@@ -39,7 +39,8 @@ import { blueprintIngredientEvidenceForCatalog, type DailyBlueprintSource } from
 import {
   blueprintImageReviewInstructions, blueprintVisualQualityInstructions, blueprintVisualRevisionInstructions,
   blueprintVisualReviewSchema, decodeBlueprintVisualReview, prepareBlueprintReviewPhotos,
-  type BlueprintReviewImage, type BlueprintVisualReview,
+  decodeVisualEvidence, storedVisualVerdict, visualComparisonSchema, visualEvidenceSchema,
+  type BlueprintReviewImage, type BlueprintVisualReview, type ReassessedCandidate,
 } from "./blueprint-visual-quality";
 import { createLlmMenuSource, llmMenuMetadataSchema, type LlmMenuRequest, type LlmMenuSource } from "./llm-menu-source";
 import { normalizedMenuName } from "./recipe-source-names";
@@ -449,12 +450,56 @@ Never choose the soft-boiled egg key for a hard-boiled egg.`
       },
       imageUrls: photos.imageUrls,
       name: "daily_food_blueprint_image_review",
-      schema: responseSchema(blueprintVisualReviewSchema(comboKeys)),
+      schema: responseSchema(blueprint.placementPositionsEn
+        ? visualEvidenceSchema(comboKeys) : blueprintVisualReviewSchema(comboKeys)),
     }, signal, invalidReview);
-    const decoded = decodeBlueprintVisualReview(readStructuredResponse(response, true, invalidReview), comboKeys);
+    const payload = readStructuredResponse(response, true, invalidReview);
+    const decoded = blueprint.placementPositionsEn
+      ? decodeVisualEvidence(payload, blueprint) : decodeBlueprintVisualReview(payload, comboKeys);
     if (!decoded) throw invalidReview();
     if (decoded.status === "unreadable") throw new OpenAIBlueprintImageUnavailableError();
     return decoded.review;
+  }
+
+  async compareBlueprintImages(
+    model: string, candidates: readonly {
+      generationId: string; blueprint: DailyPuzzleBlueprint; images: readonly BlueprintReviewImage[];
+      rejection: BlueprintVisualReview;
+    }[], signal: AbortSignal,
+  ): Promise<ReassessedCandidate[]> {
+    const sets = candidates.map(({ generationId, blueprint, images, rejection }) => {
+      const photos = prepareBlueprintReviewPhotos(blueprint, images);
+      if (photos?.combinations.length !== 5) throw invalidStructuredResponse();
+      const { dishNameKo, basePromptEn, scenePromptEn } = blueprint;
+      return {
+        caption: { generationId, dishNameKo, basePromptEn, scenePromptEn, rejection, combinations: photos.combinations },
+        imageUrls: photos.imageUrls,
+      };
+    });
+    const ids = candidates.map(({ generationId }) => generationId);
+    const keys = sets.flatMap(({ caption }) => caption.combinations.map(({ comboKey }) => comboKey));
+    const schema = visualComparisonSchema(ids, [...new Set(keys)]);
+    const invalidReview = () => new OpenAIRecipeError("openai_invalid", true);
+    const response = await this.requestStructuredResponse(this.apiKey(), model, {
+      instructions: blueprintImageReviewInstructions(true) + `
+Reassess each rejected generation independently using the same rubric. Each consecutive block of five images belongs to
+the corresponding generationId, even when comboKeys repeat. Compare the sets when both are present. Check each prior
+defect against the photos, explain your conclusion in Korean in resolution and set defectsResolved only when the
+material defects are demonstrably absent. Never use a stronger score to excuse a missing clue.`,
+      input: { candidates: sets.map(({ caption }) => caption) },
+      imageUrls: sets.flatMap(({ imageUrls }) => imageUrls),
+      name: "daily_food_blueprint_image_comparison", schema: responseSchema(schema),
+    }, signal, invalidReview);
+    const parsed = schema.safeParse(readStructuredResponse(response, true, invalidReview));
+    if (!parsed.success) throw invalidReview();
+    return candidates.map(({ generationId, blueprint }) => {
+      const result = parsed.data.candidates.find((item) => item.generationId === generationId);
+      if (!result) throw invalidReview();
+      const decoded = decodeVisualEvidence(result.evidence, blueprint);
+      if (!decoded) throw invalidReview();
+      if (decoded.status === "unreadable") throw new OpenAIBlueprintImageUnavailableError();
+      return { generationId, defectsResolved: result.defectsResolved, resolution: result.resolution, verdict: decoded.review };
+    });
   }
 
   async reviseBlueprintAfterVisualReview(
@@ -466,10 +511,10 @@ Never choose the soft-boiled egg key for a hard-boiled egg.`
     const priorBlueprint = version && validateDailyPuzzleBlueprint(blueprint, blueprint.puzzleDate, [source], version, options);
     const photos = priorBlueprint && prepareBlueprintReviewPhotos(priorBlueprint, images);
     if (!version || !priorBlueprint || !photos) throw invalidStructuredResponse();
-    const decoded = decodeBlueprintVisualReview(review, photos.combinations.map(({ comboKey }) => comboKey));
-    if (decoded?.status !== "reviewed" || decoded.review.passed) throw invalidStructuredResponse();
+    const verdict = storedVisualVerdict(review, priorBlueprint);
+    if (!verdict || verdict.passed) throw invalidStructuredResponse();
     return this.requestBlueprint(model, priorBlueprint.puzzleDate, [source], signal, version, options,
-      undefined, { priorBlueprint, review: decoded.review, photos });
+      undefined, { priorBlueprint, review: verdict, photos });
   }
 
   private async requestBlueprint(

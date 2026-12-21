@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DailyPuzzleBlueprint } from "@/entities/puzzle/model/blueprint";
 import type { CookSelection } from "@/entities/puzzle/model/contracts";
 import { blueprintRecipeSources } from "@/server/authoring/blueprint-recipe-sources";
-import { selectBlueprintReviewCombinations } from "@/server/authoring/blueprint-visual-quality";
+import { decodeVisualEvidence, selectBlueprintReviewCombinations, selectVisualWinner } from "@/server/authoring/blueprint-visual-quality";
 import {
   buildBlueprintRecipe, diagnoseDailyBlueprintResponse, diagnoseDailyPuzzleBlueprint, resolvePuzzleIngredientCatalogVersion,
   validateDailyPuzzleBlueprint,
@@ -36,6 +36,7 @@ import {
   blueprintResponsePayload,
   canonicalKimchiPayload,
   chineseBlueprint,
+  placementEvidence,
   completedRecipe,
   threeSlotPayload,
   threeSlotSource,
@@ -1035,6 +1036,80 @@ describe("blueprint visual quality", () => {
     expect(review.slice(0, 4)).toEqual(selectBlueprintReviewCombinations(rice));
     expect(review[4]).toMatchObject({ ingredientKeys: ["bacon", "bell_pepper", "corn"], correctCount: 0, sameRoleCheck: true });
     expect(new Set(review.map(({ comboKey }) => comboKey)).size).toBe(5);
+  });
+
+  const layout: DailyPuzzleBlueprint = {
+    ...rice, placementPositionsEn: ["the left edge", "the center", "the right edge"],
+  };
+  const layoutKeys = [...images.map(({ comboKey }) => comboKey), createHash("sha256")
+    .update(JSON.stringify(["daily-blueprint-v1", "bacon+bell_pepper+corn"])).digest("hex")];
+
+  it("keeps recognisable 깐풍기 with faint fixed garlic and scallions, but rejects a misleading garnish", () => {
+    const keys = [
+      "bell_pepper", "carrot", "zucchini", "corn", "lettuce", "mussel",
+      "bacon", "whole_shrimp", "enoki_mushroom", "soft_boiled_egg", "bean_sprouts", "cabbage",
+    ];
+    const dish = {
+      ...layout, dishNameKo: "깐풍기", basePromptEn: "Fried chicken in spicy sauce with garlic and scallions.",
+      correctKeys: keys.slice(0, 3), ingredients: keys.map((canonicalKey) => ({ canonicalKey, dishPromptEn: canonicalKey })),
+    };
+    const selections = [
+      ["bell_pepper", "carrot", "zucchini"], ["carrot", "corn", "zucchini"], ["corn", "lettuce", "zucchini"],
+      ["corn", "lettuce", "mussel"], ["bacon", "bell_pepper", "corn"],
+    ];
+    const evidence = placementEvidence(selections.map((set) => createHash("sha256")
+      .update(JSON.stringify(["daily-blueprint-v1", set.join("+")])).digest("hex")), selections);
+    evidence.reason = "닭고기와 소스, 세 교체와 같은 역할의 단서는 유지되고 고정 마늘과 파만 흐릿합니다.";
+    evidence.images[3].garnish = "incidental";
+    expect(decodeVisualEvidence(evidence, dish)).toMatchObject({
+      review: { passed: true, assessment: { grade: "WARNING", total: 81 } },
+    });
+    evidence.images[3].garnish = "none";
+    evidence.images[4].ingredients[0].visibility = "missing";
+    evidence.replacements[0].distinction = "uncertain";
+    expect(decodeVisualEvidence(evidence, dish)).toMatchObject({ review: { assessment: { grade: "WARNING" } } });
+    evidence.images[3].garnish = "misleading";
+    expect(decodeVisualEvidence(evidence, dish)).toMatchObject({ review: { passed: false, assessment: { grade: "REWORK" } } });
+  });
+
+  it("orders eligible sets by points, visibility and original, excluding even perfect unresolved sets", () => {
+    function candidate(generationId: string, visibility: number, distinction: number, missing = false) {
+      const evidence = placementEvidence(layoutKeys);
+      evidence.scores = { visibility, distinction, consistency: 20, finish: 10 };
+      if (missing) evidence.images[0].ingredients[0].visibility = "substituted";
+      const decoded = decodeVisualEvidence(evidence, layout);
+      if (decoded?.status !== "reviewed") throw new Error("Expected review");
+      return { generationId, defectsResolved: true, resolution: "확인", verdict: decoded.review };
+    }
+    const original = candidate("original", 30, 20);
+    const moreVisible = candidate("revised", 31, 19);
+    const better = candidate("revised", 26, 25);
+    const broken = candidate("revised", 40, 30, true);
+    expect(original.verdict.assessment).toMatchObject({ grade: "PASS", total: 80 });
+    expect(selectVisualWinner([original, better])).toBe(better);
+    expect(selectVisualWinner([original, moreVisible])).toBe(moreVisible);
+    expect(selectVisualWinner([original, candidate("revised", 30, 20)])).toBe(original);
+    expect(selectVisualWinner([original, broken])).toBe(original);
+    expect(selectVisualWinner([{ ...original, defectsResolved: false }, broken])).toBeUndefined();
+    expect(selectVisualWinner([candidate("low", 0, 0)])?.generationId).toBe("low");
+  });
+
+  it("retries malformed five-photo evidence instead of turning it into a warning", async () => {
+    const photos = layoutKeys.map((comboKey, index) => ({ comboKey, imageUrl: `https://assets.example.test/${index}.webp` }));
+    for (const corrupt of [
+      (set: ReturnType<typeof placementEvidence>) => { set.images[4].comboKey = layoutKeys[0]; },
+      (set: ReturnType<typeof placementEvidence>) => { set.images[0].ingredients[0].canonicalKey = "corn"; },
+      (set: ReturnType<typeof placementEvidence>) => { set.images[1].ingredients.pop(); },
+      (set: ReturnType<typeof placementEvidence>) => { set.replacements[1].fromComboKey = layoutKeys[0]; },
+      (set: ReturnType<typeof placementEvidence>) => { set.scores.visibility = 41; },
+      (set: ReturnType<typeof placementEvidence>) => { set.images[3].ingredients[1].observation = " "; },
+    ]) {
+      const evidence = placementEvidence(layoutKeys);
+      corrupt(evidence);
+      const client = new OpenAIRecipeClient(async () => Response.json(completedRecipe(evidence)));
+      await expect(client.reviewBlueprintImages("pinned", layout, photos, AbortSignal.timeout(5000)))
+        .rejects.toMatchObject({ reason: "openai_invalid", retryable: true });
+    }
   });
 
   it("selects and hashes four nested combinations without changing the existing ordering", () => {

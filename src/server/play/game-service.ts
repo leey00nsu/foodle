@@ -11,6 +11,7 @@ import type {
   TodayPuzzleResponse,
 } from "@/entities/puzzle/model/contracts";
 import { MAX_ATTEMPTS, starsForSuccess } from "@/entities/puzzle/model/game-rules";
+import { reconcilePuzzleReserve } from "@/server/authoring/reserve-publication";
 import { findCookbookMenu } from "@/server/cookbook-catalog";
 import type { FoodleDatabase } from "@/server/db/client";
 import {
@@ -336,13 +337,18 @@ async function getPuzzleProgress(
 export async function getTodayPuzzle(
   database: FoodleDatabase,
   sessionToken: string,
-  now = new Date(),
+  now?: Date,
   includeDisplayNames = false,
 ): Promise<TodayPuzzleResponse> {
-  return await getPuzzleProgress(database, sessionToken, and(
-    eq(dailyPuzzles.puzzleDate, toKstDate(now)),
-    eq(dailyPuzzles.status, "published"),
-  ), includeDisplayNames) ?? { status: "unavailable" };
+  const date = toKstDate(now ?? new Date());
+  const published = and(eq(dailyPuzzles.puzzleDate, date), eq(dailyPuzzles.status, "published"));
+  const current = await getPuzzleProgress(database, sessionToken, published, includeDisplayNames);
+  if (current) return current;
+  if (await reconcilePuzzleReserve(database, date, now, "read")) {
+    const assigned = await getPuzzleProgress(database, sessionToken, published, includeDisplayNames);
+    if (assigned) return assigned;
+  }
+  return { status: "unavailable" };
 }
 
 export async function getArchivePuzzle(

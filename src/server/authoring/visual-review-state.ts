@@ -1,12 +1,23 @@
-import type { DailyPuzzleAuthoring } from "@/server/db/schema";
+import type { DailyPuzzleAuthoring, PuzzleReviewBackup } from "@/server/db/schema";
 
-import type { BlueprintReviewImage, BlueprintVisualReview } from "./blueprint-visual-quality";
+import type { BlueprintReviewImage, BlueprintVisualReview, ReassessedCandidate } from "./blueprint-visual-quality";
 
 export type ReviewedImageAsset = BlueprintReviewImage & { providerRequestId: string };
 
 export type ApprovedVisualReview = Extract<BlueprintVisualReview, { passed: true }>;
 
+export type VisualGeneration = Pick<DailyPuzzleAuthoring,
+  "blueprint" | "recipe" | "recipeSource" | "generationId" | "generationSeed" | "generationModel" | "generationOutput" |
+  "imageProjectId" | "imageBatchModelId" | "imageBatchSubmitBody" | "imageBatchSubmitKey" | "imageBatchProviderId"
+>;
+
+export type VisualSnapshot = {
+  generation: VisualGeneration;
+  rows: PuzzleReviewBackup["images"];
+};
+
 export type VisualReviewRejection = {
+  snapshot?: VisualSnapshot;
   attempt: 0 | 1;
   verdict: Extract<BlueprintVisualReview, { passed: false }>;
   images: BlueprintReviewImage[];
@@ -21,13 +32,19 @@ type VisualReviewAttempt = {
   profile?: VisualReviewProfile;
   attempt: 0 | 1;
   rejection?: VisualReviewRejection;
+  recovery?: true;
+  reassessment?: {
+    candidates: ReassessedCandidate[];
+    winner: string | null;
+    reason: "selected" | "unresolved" | "missing_evidence";
+  };
   priorRejections?: (VisualReviewRejection & { generationId: string; preview?: PreviewReceipt })[];
 };
 
 export type PreviewVisualReview = VisualReviewAttempt & { stage: "preview" };
 export type ApprovedVisualReviewState = VisualReviewAttempt & {
   stage: "remainder";
-  preview: PreviewReceipt & { generationId: string; assets: ReviewedImageAsset[] };
+  preview: PreviewReceipt & { submissionDate?: string; generationId: string; assets: ReviewedImageAsset[] };
   verdict: ApprovedVisualReview;
 };
 

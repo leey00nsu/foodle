@@ -30,7 +30,7 @@ import { isConfirmedMissingBatchImage, LEESFIELD_POLL_INTERVAL_MS, Leesfield, Le
 
 import { activeAuthoringLease, dbAfter, type AuthoringLease } from "./authoring-lease";
 import {
-  decodeBlueprintVisualReview, selectBlueprintReviewCombinations,
+  storedVisualVerdict, selectBlueprintReviewCombinations,
 } from "./blueprint-visual-quality";
 import { createCombinationBatchRetryKey, MAX_COMBINATION_BATCH_IMAGE_ATTEMPTS } from "./combination-image-policy";
 import { getPuzzleReview } from "./puzzle-review-state";
@@ -129,12 +129,14 @@ function validVisualSubmitKey(job: DailyPuzzleAuthoring, body: unknown, key: unk
   const state = job.visualReview;
   const generationId = state?.stage === "remainder" ? state.preview?.generationId : job.generationId;
   if (typeof key !== "string" || typeof body !== "string" || !body || !generationId?.trim()) return false;
-  return key === submissionKey(job.puzzleDate, generationId, body);
+  // A consumed reserve retains both original provider receipts across the date change.
+  const date = state?.stage === "remainder" ? state.preview?.submissionDate ?? job.puzzleDate : job.puzzleDate;
+  return key === submissionKey(date, generationId, body);
 }
 
-function approvedVerdict(verdict: unknown, keys: ReadonlySet<string>) {
-  const decoded = decodeBlueprintVisualReview(verdict, [...keys]);
-  return decoded?.status === "reviewed" && decoded.review.passed ? decoded.review : undefined;
+function approvedVerdict(verdict: unknown, blueprint: DailyPuzzleBlueprint) {
+  const decoded = storedVisualVerdict(verdict, blueprint);
+  return decoded?.passed ? decoded : undefined;
 }
 
 function visualActiveBatchKeys(job: DailyPuzzleAuthoring, blueprint: DailyPuzzleBlueprint, prompts: Map<string, string>) {
@@ -147,7 +149,7 @@ function visualActiveBatchKeys(job: DailyPuzzleAuthoring, blueprint: DailyPuzzle
     const saved = review.preview;
     if (!saved || review.rejection?.attempt === review.attempt || !validVisualSubmitKey(job, saved.body, saved.key) ||
         typeof saved.providerId !== "string" || !saved.providerId.trim() || saved.key === key ||
-        saved.providerId === job.imageBatchProviderId || !approvedVerdict(review.verdict, partition.preview) ||
+        saved.providerId === job.imageBatchProviderId || !approvedVerdict(review.verdict, blueprint) ||
         !matchesBatchBody(job, saved.body, prompts, partition.preview)) return undefined;
   } else if (review.stage !== "preview") {
     return undefined;
@@ -276,8 +278,8 @@ export async function promoteApprovedVisualReview(
     const refs = readyVisualReviewImages(owner, blueprint, rows);
     if (!refs || !isDeepStrictEqual(refs, reviewedImages)) return false;
     const previewKeys = new Set(refs.map(({ comboKey }) => comboKey));
-    const approved = approvedVerdict(verdict, previewKeys);
-    if (!approved) return false;
+    const approved = approvedVerdict(verdict, blueprint);
+    if (!approved || (blueprint.placementPositionsEn && !approved.assessment)) return false;
     const inputs = validCombinationInputs(owner, blueprint, rows);
     if (inputs.size !== rows.length) return false;
     const remainderKeys = [...inputs.keys()].filter((key) => !previewKeys.has(key)).sort();
@@ -385,7 +387,14 @@ export async function combinationCacheMatches(
     imageUrl: imageCache.imageUrl,
   }).from(imageCache).where(eq(imageCache.puzzleId, puzzleId));
   const cached = await (lock ? query.for("share") : query);
-  return cached.length === assets.size && cached.every((row) => {
+  return matchesCombinationCache(cached, assets);
+}
+
+export function matchesCombinationCache(
+  cached: Pick<typeof imageCache.$inferSelect, "comboKey" | "status" | "generationId" | "providerRequestId" | "imageUrl">[],
+  assets: Map<string, ReadyImage>,
+) {
+  return cached.length === assets.size && new Set(cached.map((row) => row.comboKey)).size === assets.size && cached.every((row) => {
     const source = assets.get(row.comboKey);
     return source && row.status === "ready" && row.generationId === source.generationId &&
       row.providerRequestId === source.providerRequestId && row.imageUrl === source.imageUrl;

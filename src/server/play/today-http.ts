@@ -16,7 +16,7 @@ import { validArchiveDate } from "@/server/puzzle-archive/publication";
 
 import { getArchivePuzzle, getTodayPuzzle } from "./game-service";
 
-export function handleTodayPuzzleRequest(request: Request, database: FoodleDatabase, now = new Date()) {
+export function handleTodayPuzzleRequest(request: Request, database: FoodleDatabase, now?: Date) {
   return puzzleResponse(request, (token, displayNames) => getTodayPuzzle(database, token, now, displayNames));
 }
 

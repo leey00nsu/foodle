@@ -1,0 +1,14 @@
+{
+  "reviewRound": 1,
+  "decision": "changes_requested",
+  "specHash": "1017f733db38620a4439b74280b2e7c5bf351e4b36b3d19f8bdc79a0d6cbc35c",
+  "planHash": "2e06369164ee2782846baaa07823edec4481be83f7280bb7f30f3833d23daf0c",
+  "reviewer": {
+    "id": "01a29707-9185-7162-9558-205d7e7a5f5e",
+    "role": "plan_reviewer",
+    "agent": "Codex",
+    "requestedReasoningEffort": "high"
+  },
+  "findings": "## Plan Review Round 1/1\n\n**판정 — `changes_requested`**\n\n구현 방향은 타당하지만 HIGH 위험도의 게시·복구 경로를 검증하기에는 Verification Contract가 부족합니다.\n\n| 중요도 | 발견 사항 및 근거 |\n|---|---|\n| P1 | **영속화 실패와 롤백 검증 부족.** `spec.md:86`은 단계별 중단·재개와 외부 중복 요청 검사를 요구합니다. `plan.md:99`의 재시작 후 DB 대조만으로는 부족합니다. 공급자 접수 직후 저장 실패, 후보 복원 및 예비 소비 도중 트랜잭션 실패를 주입하고 요청 키·본문·실제 생성 건수와 롤백 결과를 검증해야 합니다. 기존 사례는 `tests/integration/puzzle-authoring.test.ts:1710`입니다. |\n| P1 | **자정 공개의 관찰 경계 부족.** `spec.md:74–75`의 원본 우선, 예약 해제, 수동 보류 우선과 최초 응답 보장을 `plan.md:99`의 DB 행·재고 대조만으로 판별할 수 없습니다. 워커와 서로 다른 두 세션의 동시 조회에서 최초 응답의 문제 ID·목표 URL·후속 플레이 일치 및 생성 API 호출 0건을 확인해야 합니다. 기존 경합 사례는 `tests/integration/puzzle-authoring.test.ts:4267`입니다. |\n| P1 | **후보 선택과 기존 실패 복구의 독립 판정 기준 부족.** `spec.md:66–68`의 결함 우선 배제, 가중치·동점 순서, 증빙 부족, 반복 재평가 차단을 `plan.md:98`의 원본 ID 대조만으로 검증할 수 없습니다. 사전 계산한 승자와 세대별 증빙을 대조하는 사례가 필요합니다. 기존 `tests/integration/puzzle-authoring.test.ts:3640–3645`의 즉시 실패 기대값도 UPDATE 대상으로 명시해야 합니다. |\n| P2 | **예비 운영 회귀 누락.** `spec.md:72–76`의 한영 메뉴 중복, 월 경계, 예약·생성 중 수량 제외, 재시도 간격과 고갈 후 복구에 대한 관찰값이 없습니다. 기존 중복 정책은 `menu-reservation.ts:24–33,83–93`에서 확인됩니다. |\n\n**그 외 검토 결과** — `plan.md:54–74`의 ADR Required 및 문서 UPDATE 3개·NONE 판단은 타당합니다. 테스트 ADD/UPDATE 방향, 운영 과금 제외 및 전체 검증 범위도 적절합니다. 집중 검증에는 위 사례별 대상 테스트와 실행 범위를 명시해야 합니다.\n\n### 검토 기록\n\n- **Plan Review Round** 1/1\n- **Status** Done\n- **Decision** `changes_requested`\n- **Reviewer** Codex · `plan_reviewer` · read-only · model `inherit` · reasoningEffort `high`\n- **Evidence** `spec.md:39–86`, `plan.md:38–112` 및 위 코드·테스트 대조\n- **Reviewed Spec Hash** `1017f733db38620a4439b74280b2e7c5bf351e4b36b3d19f8bdc79a0d6cbc35c`\n- **Reviewed Plan Hash** `2e06369164ee2782846baaa07823edec4481be83f7280bb7f30f3833d23daf0c`\n\n두 해시는 lee-spec-kit 정규화 기준으로 일치합니다. 문서·코드 수정 및 테스트 실행은 하지 않았습니다.",
+  "remediation": "마지막 검토 지적을 검증 실행에 추가했다. 보강 후 별도 검토를 진행하지 않아 변경된 검증 범위는 구현 결과 검토에서 확인한다."
+}

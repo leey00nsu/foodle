@@ -1,0 +1,24 @@
+{
+  "reviewRound": 1,
+  "decision": "changes_requested",
+  "baseSha": "5ef6a4a6c415b228ad112549b2c0709ae335c074",
+  "targetSha": "0071ed2f99f37b1dde2f4a0901086932232ca997",
+  "targetTree": "8385cf420175bff45a48e90a2b75525a3676044c",
+  "reviewer": {
+    "id": "01a2972b-0229-7951-9485-808c70221ba3",
+    "agent": "Codex",
+    "role": "feature_reviewer",
+    "requestedReasoningEffort": "high"
+  },
+  "findings": "## Decision — `changes_requested`\n\n**Review Round 1/1** · Feature scope · Independent read-only review\n\n| Priority | Finding and reproduction |\n|---|---|\n| **P1** | **Past-date publication across midnight.** `reserve-publication.ts:70–74,94,136` captures `now` before acquiring locks and passes it through publication. Start a request at 23:59:59.900 KST, delay the date lock until 00:00:00.100, and the previous day's reserved draft is published. Reproduced in memory. Recheck the live clock before publication and consumption. |\n| **P1** | **One damaged reserve blocks healthy alternatives.** `reserve-snapshot.ts:38–44` accepts an invalid `cache[0].id` in an otherwise valid 220-image snapshot. `reserve-publication.ts:42,61–62` selects it and attempts insertion into a PostgreSQL UUID column. The transaction rolls back and repeatedly selects the same damaged slot. Validate persisted identifiers and skip invalid inventory. |\n| **P2** | **Holding a recovered job prevents further progress.** `authoring-service.ts:327` returns pending whenever `held && recovery`, before deadline handling. Hold a recovered job after promotion to the 215-image remainder. Subsequent advances remain pending indefinitely, with both confirmation and retry disabled. Reproduced in memory. Preserve held preparation and explicit retry capability. |\n| **P2** | **Manual review procedure can lose its draft.** `docs/prd/runtime-contract.md:352` instructs operators to stop the worker for blind review. `compose.prod.yaml:76–78` continues requesting `/api/puzzles/today` every ten seconds. With available stock and an unfinished current-day manual job, `reserve-publication.ts:32–39` can replace that job. Protect manual review and correct the operating procedure. No tracked deferral was found. |\n\n### Review evidence\n\n- **Reviewer** — Codex, `feature_reviewer`, inherited model\n- **Base** — `5ef6a4a6c415b228ad112549b2c0709ae335c074`\n- **Pre-PR Reviewed Head** — `0071ed2f99f37b1dde2f4a0901086932232ca997`\n- **Pre-PR Reviewed Tree** — `8385cf420175bff45a48e90a2b75525a3676044c`\n\nReviewed all seven required documents and the implementation diff. `git diff --check` passed. Targeted probes used in-memory fixtures and mocked transactions. I did not rerun database integration tests or modify files. The existing `tasks.md` review-status change was excluded from the reviewed target.",
+  "remediation": [
+    "KST 날짜 변경 시 트랜잭션 취소",
+    "저장된 식별자 검사와 손상 후보 건너뛰기",
+    "보류 중에도 복구 작업 준비와 수동 확정 허용",
+    "웹 조회는 예약된 예비만 확정, CLI는 기존 예약 해제"
+  ],
+  "remainingFindings": [],
+  "residualRisks": [
+    "최종 검토 이후 코드 변경은 추가 독립 검토 없이 회귀 검사로 확인했다. 실서비스 공급자 응답과 자정 실시간 공개는 검증하지 않았다."
+  ]
+}

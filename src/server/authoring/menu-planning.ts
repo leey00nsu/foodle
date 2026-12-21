@@ -1,10 +1,11 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 
 import { MENU_PLANNING_DAYS } from "@/entities/puzzle/model/authoring-schedule";
-import type { DishNames, MenuDay } from "@/entities/puzzle/model/menu-calendar";
+import type { DishNames } from "@/entities/puzzle/model/menu-calendar";
 import type { FoodleDatabase } from "@/server/db/client";
 import {
   dailyMenuPlanRevisions as revisions, dailyMenuPlans as plans, dailyPuzzleAuthoring as jobs,
+  dailyPuzzleFallbacks as fallbacks, puzzleReserves as slots,
   dailyPuzzleReadiness as readiness, dailyPuzzleReviews as reviews, dailyPuzzles as puzzles, type DailyPuzzleAuthoring, type MenuSelectionMethod,
 } from "@/server/db/schema";
 import { PRECOMPUTED_IMAGE_MODE } from "@/server/generation/image-profile";
@@ -16,6 +17,7 @@ import { blueprintRecipeSources, type DailyBlueprintSource } from "./blueprint-r
 import { LLM_MENU_POLICY, type LlmMenuRequest, type LlmMenuSource } from "./llm-menu-source";
 import { lockMenuReservations, readMenuReservations } from "./menu-reservation";
 import { getAuthoringOpenAIModel, OpenAIRecipeClient, OpenAIRecipeError } from "./openai-recipe";
+import { getReserveStock, qualityProjection } from "./publication-diagnostics";
 import { getPuzzleReview } from "./puzzle-review-state";
 import { authoringDateSchema } from "./recipe-contract";
 import { isKoreanMenuName, normalizedMenuName, sourceNames } from "./recipe-source-names";
@@ -67,7 +69,7 @@ export async function readMenuPlanRevision(database: FoodleDatabase, date: strin
   return row;
 }
 
-async function appendSelection(
+export async function appendSelection(
   tx: FoodleDatabase, date: string, revision: number, source: DailyBlueprintSource, selectedBy: MenuSelectionMethod,
 ) {
   await tx.insert(plans).values({ puzzleDate: date, revision, failure: null }).onConflictDoUpdate({
@@ -364,7 +366,7 @@ export async function getMenuCalendar(database: FoodleDatabase, month: string, t
   return menuSummaries(database, [...dates].sort());
 }
 
-async function menuSummaries(database: FoodleDatabase, dates: string[]): Promise<MenuDay[]> {
+async function menuSummaries(database: FoodleDatabase, dates: string[], detailed = false) {
   if (!dates.length) return [];
   return database.select({
     date: sql<string>`dates.puzzle_date::text`,
@@ -381,12 +383,25 @@ async function menuSummaries(database: FoodleDatabase, dates: string[]): Promise
     jobMenuEn: jobs.menuNameEn,
     check: readiness,
     held: reviews.held,
+    quality: qualityProjection(sql`${jobs.visualReview}`, detailed),
+    fallbackReason: fallbacks.reason,
+    detectedAt: fallbacks.detectedAt,
+    shortageAt: fallbacks.shortageAt,
+    reservedAt: fallbacks.reservedAt,
+    assignedAt: fallbacks.assignedAt,
+    reservedFor: slots.reservedFor,
+    originalMenu: sql<string | null>`${fallbacks.originalMenu}->>'menuName'`,
+    finalMenu: sql<string | null>`${fallbacks.finalMenu}->>'menuName'`,
+    originalFailure: detailed ? sql<string | null>`${fallbacks.originalJob}->>'failure'` : sql<null>`null`,
+    originalQuality: detailed ? qualityProjection(sql`${fallbacks.originalJob}->'visualReview'`, true) : sql<null>`null`,
   }).from(sql`unnest(array[${sql.join(dates.map((date) => sql`${date}::date`), sql`, `)}]) as dates(puzzle_date)`)
     .leftJoin(plans, sql`${plans.puzzleDate} = dates.puzzle_date`)
     .leftJoin(revisions, and(eq(revisions.puzzleDate, plans.puzzleDate), eq(revisions.revision, plans.revision)))
     .leftJoin(puzzles, sql`${puzzles.puzzleDate} = dates.puzzle_date`)
     .leftJoin(jobs, sql`${jobs.puzzleDate} = dates.puzzle_date`)
     .leftJoin(reviews, sql`${reviews.puzzleDate} = dates.puzzle_date`)
+    .leftJoin(fallbacks, sql`${fallbacks.puzzleDate} = dates.puzzle_date`)
+    .leftJoin(slots, sql`${slots.reservedFor} = dates.puzzle_date`)
     .leftJoin(readiness, sql`${readiness.puzzleDate} = dates.puzzle_date`)
     .orderBy(sql`dates.puzzle_date`).then((rows) => rows.map((row) => ({
       date: row.date,
@@ -399,14 +414,34 @@ async function menuSummaries(database: FoodleDatabase, dates: string[]): Promise
       jobPlanRevision: row.jobPlanRevision,
       readiness: row.check,
       held: row.held ?? false,
+      quality: row.quality,
+      fallback: row.fallbackReason ? {
+        reason: row.fallbackReason, detectedAt: row.detectedAt, shortageAt: row.shortageAt,
+        reservedAt: row.reservedAt, assignedAt: row.assignedAt, reserved: !!row.reservedFor,
+        originalMenu: row.originalMenu, finalMenu: row.finalMenu,
+        originalFailure: row.originalFailure, originalQuality: row.originalQuality,
+      } : null,
     })));
+}
+
+async function readDay(tx: FoodleDatabase, date: string) {
+  const [summary] = await menuSummaries(tx, [date], true);
+  return { summary, stock: await getReserveStock(tx) };
+}
+
+export async function getPublicationDiagnostics(database: FoodleDatabase, date: string) {
+  return database.transaction(async (tx) => {
+    const { summary, stock } = await readDay(tx, date);
+    const { puzzleStatus, jobStatus, held, menuName, failure, quality, fallback } = summary;
+    return { date, puzzleStatus, jobStatus, held, menuName, failure, quality, fallback, stock };
+  }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }
 
 export async function getDateMenuPlanning(database: FoodleDatabase, date: string) {
   return database.transaction(async (tx) => {
-    const [summary] = await menuSummaries(tx, [date]);
+    const day = await readDay(tx, date);
     const history = await tx.select().from(revisions).where(eq(revisions.puzzleDate, date))
       .orderBy(desc(revisions.revision));
-    return { summary, history };
+    return { ...day, history };
   }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }

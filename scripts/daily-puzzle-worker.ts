@@ -9,6 +9,9 @@ import {
 import { fillMenuPlanningHorizon } from "@/server/authoring/menu-planning";
 import { nextCombinationBatchDelay } from "@/server/authoring/daily-combination-images";
 import { heldPuzzleDates, progressPuzzleImageRepair } from "@/server/authoring/puzzle-image-repair";
+import { recoverFailedVisualReview, visualRecoveryDates } from "@/server/authoring/visual-review-recovery";
+import { replenishPuzzleReserves } from "@/server/authoring/reserve-preparation";
+import { reconcilePuzzleReserve } from "@/server/authoring/reserve-publication";
 import { runDailyPuzzleWorker } from "@/server/authoring/daily-puzzle-worker";
 
 import { loadLocalEnvironment } from "./load-env";
@@ -47,11 +50,15 @@ async function main() {
   log({ event: "authoring_worker_started" });
   try {
     await runDailyPuzzleWorker({
+      reconcileReserve: (date) => reconcilePuzzleReserve(db, date),
+      replenish: (now, audit) => replenishPuzzleReserves(db, now, undefined, audit),
       cleanupRequestRateLimits: () => deleteExpiredRequestRateLimits(db),
       inspect: (date) => inspectPuzzleAuthoringStatus(db, date),
       advance: (date) => advancePuzzleAuthoring(db, date, undefined, undefined, true),
       refreshPlanning: (now) => fillMenuPlanningHorizon(db, now, { clock: () => new Date(), signal: shutdown.signal }),
       recordReadiness: (date, result, now) => recordPuzzleReadiness(db, date, result, now),
+      recover: (date) => recoverFailedVisualReview(db, date),
+      recoveryDates: (today) => visualRecoveryDates(db, today),
       heldDates: (today) => heldPuzzleDates(db, today),
       repair: (date) => progressPuzzleImageRepair(db, date),
       publish: (date) => autoPublishPuzzleAuthoring(db, date),

@@ -567,3 +567,46 @@ export const dailyPuzzleReviewEvents = pgTable("daily_puzzle_review_events", {
   generationId: uuid("generation_id"),
   occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [index("daily_puzzle_review_events_date_time").on(table.puzzleDate, table.occurredAt)]);
+
+// Only the active slot uses the worker's private staging schema. Ready slots are immutable snapshots.
+export const puzzleReserves = pgTable("puzzle_reserves", {
+  slot: integer("slot").primaryKey(),
+  state: text("state").$type<"empty" | "preparing" | "ready">().notNull().default("empty"),
+  submissionDate: date("submission_date", { mode: "string" }),
+  source: jsonb("source").$type<LlmMenuSource>(),
+  snapshot: jsonb("snapshot").$type<PuzzleReviewBackup>(),
+  readyAt: timestamp("ready_at", { withTimezone: true }),
+  reservedFor: date("reserved_for", { mode: "string" }),
+  leaseToken: uuid("lease_token"),
+  leaseUntil: timestamp("lease_until", { withTimezone: true }),
+  retryAt: timestamp("retry_at", { withTimezone: true }),
+  failures: integer("failures").notNull().default(0),
+  failure: text("failure"),
+}, (table) => [
+  check("puzzle_reserves_slot_check", sql`${table.slot} between 1 and 3`),
+  check("puzzle_reserves_state_check", sql`${table.state} in ('empty', 'preparing', 'ready')
+    and (${table.submissionDate} is null) = (${table.state} = 'empty')
+    and (${table.snapshot} is not null) = (${table.state} = 'ready')
+    and (${table.readyAt} is not null) = (${table.state} = 'ready')
+    and (${table.reservedFor} is null or ${table.state} = 'ready')
+    and (${table.leaseToken} is null) = (${table.leaseUntil} is null)
+    and (${table.leaseToken} is null or ${table.state} = 'preparing')`),
+  uniqueIndex("puzzle_reserves_one_preparing").on(table.state).where(sql`${table.state} = 'preparing'`),
+  uniqueIndex("puzzle_reserves_one_per_date").on(table.reservedFor),
+]);
+
+export const dailyPuzzleFallbacks = pgTable("daily_puzzle_fallbacks", {
+  puzzleDate: date("puzzle_date", { mode: "string" }).primaryKey(),
+  reason: text("reason").notNull(),
+  detectedAt: timestamp("detected_at", { withTimezone: true }).notNull(),
+  shortageAt: timestamp("shortage_at", { withTimezone: true }),
+  reservedAt: timestamp("reserved_at", { withTimezone: true }),
+  assignedAt: timestamp("assigned_at", { withTimezone: true }),
+  slot: integer("slot"),
+  originalRevision: integer("original_revision"),
+  originalMenu: jsonb("original_menu").$type<DishNames>(),
+  originalJob: jsonb("original_job").$type<PuzzleReviewBackup["job"]>(),
+  finalMenu: jsonb("final_menu").$type<DishNames>(),
+  puzzleId: uuid("puzzle_id"),
+  submissionDate: date("submission_date", { mode: "string" }),
+});

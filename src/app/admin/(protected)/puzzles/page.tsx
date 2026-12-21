@@ -5,10 +5,12 @@ import { ChevronRight } from "reicon-react/icons/ChevronRight";
 import { FillPlanningButton } from "@/features/admin-menu-planning/planning-actions";
 import { KST_READINESS_CHECK_HOUR, MENU_PLANNING_DAYS } from "@/entities/puzzle/model/authoring-schedule";
 import { menuDayStatus, menuReason } from "@/entities/puzzle/ui/menu-status";
+import { publicationLabels, ReserveStock } from "@/features/admin-puzzle-review/publication-diagnostics";
 import { AdminPageHeader } from "@/features/admin-shell/admin-page-header";
 import { adminSectionTitleClassName } from "@/shared/ui/admin-styles";
 import { requireAdminPageSession } from "@/server/admin/page-auth";
 import { getMenuCalendar } from "@/server/authoring/menu-planning";
+import { getReserveStock } from "@/server/authoring/publication-diagnostics";
 import { db } from "@/server/db/client";
 import { adminCalendarPath } from "@/shared/lib/admin-routes";
 import { toKstDate } from "@/shared/lib/kst-date";
@@ -33,7 +35,10 @@ export default async function AdminPuzzlesPage({ searchParams }: {
   const month = validCalendarMonth(requestedMonth) ? requestedMonth : calendarMonth(today);
   const previous = shiftCalendarMonth(month, -1);
   const next = shiftCalendarMonth(month, 1);
-  const byDate = new Map((await getMenuCalendar(db, month, today)).map((day) => [day.date, day]));
+  const [days, stock] = await db.transaction(async (tx) => [
+    await getMenuCalendar(tx, month, today), await getReserveStock(tx),
+  ] as const, { isolationLevel: "repeatable read", accessMode: "read only" });
+  const byDate = new Map(days.map((day) => [day.date, day]));
   const monthStart = `${month}-01`;
   const daysInMonth = calendarMonthEnd(month).getUTCDate();
   const leading = calendarWeekday(monthStart);
@@ -44,6 +49,7 @@ export default async function AdminPuzzlesPage({ searchParams }: {
   return (
     <>
       <AdminPageHeader title="월간 편성" icon={<CalendarDays weight="Filled" aria-hidden="true" />} actions={<FillPlanningButton />} />
+      <ReserveStock stock={stock} />
       <div className="grid grid-cols-2 gap-2 sm:gap-3">
         {[[today, "오늘"], [tomorrow, "내일"]].map(([date, label]) => {
           const day = byDate.get(date)!;
@@ -54,6 +60,9 @@ export default async function AdminPuzzlesPage({ searchParams }: {
                 <span className="text-sm font-semibold text-muted-foreground">{label} <time dateTime={date}>{date.slice(5)}</time></span>
                 <span className="font-brand text-base font-extrabold wrap-anywhere">{day.menuName ?? "메뉴 없음"}</span>
                 <span className="text-sm text-muted-foreground">{menuDayStatus(day, today)}</span>
+                <span className="text-xs font-semibold">{publicationLabels(day, today)}</span>
+                {day.quality?.reason && <span className="line-clamp-2 text-xs wrap-anywhere">{day.quality.reason}</span>}
+                {day.fallback && <span className="text-xs wrap-anywhere">최초 사유 · {menuReason(day.fallback.reason)}</span>}
                 {day.failure && <span className="text-xs wrap-anywhere text-destructive">{menuReason(day.failure)}</span>}
                 {day.readiness && (
                   <span className="text-xs text-muted-foreground">
@@ -95,6 +104,9 @@ export default async function AdminPuzzlesPage({ searchParams }: {
                     const date = inMonth && addCalendarDays(monthStart, dayNumber - 1);
                     const day = date && byDate.get(date);
                     const status = day && menuDayStatus(day, today);
+                    const labels = day && publicationLabels(day, today);
+                    const reasons = day && [day.quality?.reason, day.fallback && menuReason(day.fallback.reason)]
+                      .filter(Boolean).join(" · ");
                     return (
                       <td key={weekday} className="align-top">
                         {day && date && (
@@ -104,7 +116,8 @@ export default async function AdminPuzzlesPage({ searchParams }: {
                             !day.menuName && !day.puzzleStatus && !day.failure && "[--foodle-button-surface:var(--foodle-cream)]",
                           )}>
                             <a href={adminCalendarPath(month, date)} aria-current={date === today ? "date" : undefined}
-                              aria-label={`${date} ${day.menuName ?? "메뉴 없음"} ${status}`}>
+                              title={reasons || undefined}
+                              aria-label={`${date} ${day.menuName ?? "메뉴 없음"} ${status} ${labels}`.trim()}>
                               <span className="flex w-full items-center justify-between text-xs">
                                 <time dateTime={date}>{dayNumber}</time>
                                 {(day.failure || day.menuName || day.puzzleStatus) && (
@@ -114,9 +127,10 @@ export default async function AdminPuzzlesPage({ searchParams }: {
                               <span className="font-sans text-[11px] leading-tight font-semibold sm:text-sm">
                                 {day.menuName ?? (day.date > today && day.date <= planningEnd ? "미편성" : "–")}
                               </span>
-                              <span className={cn("hidden font-sans text-xs font-medium sm:block", day.failure ? "text-destructive" : "text-muted-foreground")}>
+                              <span className={cn("font-sans text-xs font-medium", !labels && "hidden sm:block", day.failure ? "text-destructive" : "text-muted-foreground")}>
                                 {status === "미편성" && !day.failure ? "" : status}
                               </span>
+                              {labels && <span className="font-sans text-[11px] leading-tight">{labels}</span>}
                             </a>
                           </FoodleButton>
                         )}

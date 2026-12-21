@@ -7,6 +7,7 @@ import { KST_READINESS_CHECK_HOUR } from "@/entities/puzzle/model/authoring-sche
 import { INGREDIENT_COMBINATION_COUNT } from "@/entities/puzzle/model/game-rules";
 import { DatePlanningActions } from "@/features/admin-menu-planning/planning-actions";
 import { menuDayStatus, menuReason } from "@/entities/puzzle/ui/menu-status";
+import { PublicationDiagnostics } from "@/features/admin-puzzle-review/publication-diagnostics";
 import { PuzzleReviewPanel } from "@/features/admin-puzzle-review/review-panel";
 import { adminCalendarPath } from "@/shared/lib/admin-routes";
 import { koreanKstTimestamp } from "@/shared/lib/kst-timestamp";
@@ -51,7 +52,7 @@ export default async function DatePlanningPage({ params, searchParams }: {
   const backMonth = validCalendarMonth(month) ? month : calendarMonth(date);
   const now = new Date();
   const today = toKstDate(now);
-  const [{ summary, history }, detail] = await Promise.all([
+  const [{ summary, history, stock }, detail] = await Promise.all([
     getDateMenuPlanning(db, date), getPuzzleReviewDetail(db, date, now),
   ]);
   const current = history[0];
@@ -106,6 +107,7 @@ export default async function DatePlanningPage({ params, searchParams }: {
             </p>
           )}
         </header>
+        <PublicationDiagnostics summary={summary} stock={stock} today={today} />
         <PuzzleReviewPanel key={`review-${date}`} date={date} detail={detail} recipeUrl={recipeUrl} />
         {(canEdit || canRetry) && (
           <DatePlanningActions key={date} date={date} revision={summary.revision}

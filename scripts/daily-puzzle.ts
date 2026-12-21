@@ -1,6 +1,9 @@
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
+import { lockMenuPlanningDate } from "@/server/authoring/menu-planning";
+import { authoringDateSchema, defaultAuthoringDate } from "@/server/authoring/recipe-contract";
+import { releasePuzzleReserve } from "@/server/authoring/reserve-inventory";
 import { MAX_ATTEMPTS } from "@/entities/puzzle/model/game-rules";
 import { createDatabase, type FoodleDatabase } from "@/server/db/client";
 import {
@@ -43,7 +46,15 @@ export async function runDailyPuzzleCommand(database: FoodleDatabase, args: stri
   if (positionals.length > MAX_COMMAND_POSITIONALS || Object.keys(values).some((name) => !optionNames.includes(name))) {
     throw new Error(usage);
   }
-  if (command === "advance") return advancePuzzleAuthoring(database, date, now);
+  // With the worker stopped, release any prior automatic assignment before blind review.
+  const target = date ?? defaultAuthoringDate(now ?? new Date());
+  if ((command === "advance" || (command === "retry" && date)) && authoringDateSchema.safeParse(target).success) {
+    await database.transaction(async (tx) => {
+      await lockMenuPlanningDate(tx, target);
+      await releasePuzzleReserve(tx, target);
+    });
+  }
+  if (command === "advance") return advancePuzzleAuthoring(database, target, now);
   if (!date) throw new Error(usage);
 
   switch (command) {

@@ -1,0 +1,19 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>푸들 · 일일 출제 공백 방지</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:990px;padding:4vw;background:#fffaf1;color:#392518;font:16px/1.65 system-ui;word-break:keep-all}h1{font-size:clamp(26px,4vw,40px);line-height:1.25;margin:12px 0}h2{font-size:21px;margin:0 0 12px}main{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:24px 0}article,section{padding:22px;background:white;border:1px solid #eadcc9;border-radius:20px}b{color:#97420e}ol{list-style:none;padding:0;text-align:center;font-weight:650}li{background:#f8f3eb;padding:12px;border-radius:12px}li+li{margin-top:23px;position:relative}li+li:before{content:'↓';position:absolute;left:49%;top:-25px;color:#88634b}.bad{color:#982f24;background:#ffe9df}.good{color:#185737;background:#def4df}.warn{background:#ffefbe;color:#754901}aside{border:1px solid #dccfbf;border-radius:13px;overflow:hidden}aside div{padding:12px;border-top:1px solid #eee}aside div:first-child{background:#fff6e7;border:0}span{display:inline-block;padding:2px 9px;border-radius:12px;font-size:14px}small,footer{color:#715845;font-size:14px}footer{margin:20px 0;overflow-wrap:anywhere}a{color:#81431e}@media(max-width:670px){main{grid-template-columns:1fr}article,section{padding:16px}}
+</style>
+<b>FOODLE　/　출제 워커　·　검토안</b>
+<h1>고명이 흐릿해도 추리할 수 있다면?</h1>
+<p>깐풍기의 닭고기와 붉은 소스는 유지되고 재료 교체 세 쌍은 모두 구별된다. 고정 고명인 마늘과 파만 뚜렷하지 않다.</p>
+<main><article><h2>현재 · As-Is</h2><ol><li>대표 사진 5장 검수</li><li>정확한 메뉴 재현이 부족하다고 판정</li><li>설계도 한 번 보정 후 재탈락</li><li class="bad">출제 종료 · 215장 미생성</li></ol>
+<small>관리자 화면 재구성</small><aside><div>깐풍기　<span class="bad">실패</span></div><div>자동 보정 후에도 대표 이미지가 품질 검수를 통과하지 못했습니다.</div></aside></article>
+<article><h2>변경 제안 · To-Be</h2><ol><li>대표 사진 5장 검수</li><li>정답 단서와 비교 가능성 확인</li><li class="warn">고명 경고 기록 · 215장 진행</li><li class="good">220장 검증 후 공개 준비</li></ol>
+<small>관리자 화면 목업 · 예상 상태</small><aside><div>깐풍기　<span class="good">게시 준비 완료</span> <span class="warn">품질 경고</span></div><div>220 / 220　·　원래 메뉴 유지<br>마늘과 파가 흐릿하지만 재료 교체를 구분할 수 있어요.</div></aside></article></main>
+<section><h2>정답이 실제로 보이지 않을 때</h2>
+<p><b>현재</b>　보정 후 다시 실패하면 운영자 재시도가 필요하다.</p>
+<p><b>제안</b>　보정 전후 비교 → 플레이 가능한 후보 선택 → 둘 다 부적합하면 예비 예약</p>
+<p>전날 10시 준비 → 22시 미준비 시 예비 확보 → 자정 공개. 공개 전 준비된 원본이 우선이다. 예비는 3세트를 유지하고 소비 후 보충한다.</p>
+<aside><div>예비 문제　<span class="bad">0 / 3</span>　부족 시 목업</div><div>사용 가능한 예비 문제가 없어요. 원래 문제 복구와 예비 보충을 계속해요.</div></aside>
+<p>관리자 보류와 이미 공개된 날짜는 보호한다. 자산이 불완전한 문제는 게시하지 않는다.</p></section>
+<footer>근거 · 사용자 제공 판정문 및 5ef6a4a의 src/server/authoring/blueprint-visual-quality.ts, authoring-service.ts, daily-puzzle-worker.ts와 src/entities/puzzle/ui/menu-status.ts. 양일 운영 기록과 원본 사진은 미확인. 제안 화면은 실제 측정 결과가 아니며 브라우저 렌더링은 미검증. <a href="../spec.md">상세 명세</a></footer></html>

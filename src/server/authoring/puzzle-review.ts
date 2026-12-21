@@ -13,6 +13,8 @@ import {
 import { PRECOMPUTED_IMAGE_MODE } from "@/server/generation/image-profile";
 import { HOUR_MS, toKstDate } from "@/shared/lib/kst-date";
 
+import { restoreSnapshotDates } from "./puzzle-snapshot";
+import { releasePuzzleReserve } from "./reserve-inventory";
 import { randomGenerationSeed } from "./generation-seed";
 import { dbAfter } from "./authoring-lease";
 import { hasPublicationIngredientFiles, hasSealedBatch, newDeadline, retryFailedVisualReview, sealedBlueprint } from "./authoring-service";
@@ -81,6 +83,7 @@ async function prepareBackup(tx: FoodleDatabase, review: Review, job: DailyPuzzl
 
 async function enterHold(tx: FoodleDatabase, review: Review, job: DailyPuzzleAuthoring, puzzle?: DailyPuzzle) {
   const backup = await prepareBackup(tx, review, job, puzzle);
+  await releasePuzzleReserve(tx, job.puzzleDate);
   if (puzzle?.status === "published") {
     await tx.update(puzzles).set({ status: "draft", updatedAt: dbAfter(0) }).where(eq(puzzles.id, puzzle.id));
     await tx.update(jobs).set(unpublished).where(jobsOn(job.puzzleDate));
@@ -124,39 +127,12 @@ async function publishReviewed(
   }).where(reviewDate(job.puzzleDate));
 }
 
-function timestamps(backup: PuzzleReviewBackup) {
-  const date = (value: string | null) => value === null ? null : new Date(value);
-  const job = backup.job;
-  return {
-    job: {
-      ...job, visualReview: job.visualReview ?? null, startedAt: date(job.startedAt), updatedAt: new Date(job.updatedAt),
-      blueprintSavedAt: date(job.blueprintSavedAt), imageBatchReadyAt: date(job.imageBatchReadyAt),
-      imageNextSubmitAt: date(job.imageNextSubmitAt), nextCheckAt: new Date(job.nextCheckAt),
-      deadlineAt: new Date(job.deadlineAt), leaseUntil: date(job.leaseUntil), reviewedAt: date(job.reviewedAt),
-      autoPublishedAt: date(job.autoPublishedAt), adminPublishedAt: date(job.adminPublishedAt),
-    },
-    puzzle: {
-      ...backup.puzzle, ingredientCatalogVersion: backup.puzzle.ingredientCatalogVersion ?? null,
-      createdAt: new Date(backup.puzzle.createdAt), updatedAt: new Date(backup.puzzle.updatedAt),
-    },
-    images: backup.images.map((image) => ({
-      ...image, readyAt: date(image.readyAt), acceptedAt: date(image.acceptedAt),
-      firstSubmittedAt: date(image.firstSubmittedAt), lastSubmittedAt: date(image.lastSubmittedAt),
-      nextCheckAt: new Date(image.nextCheckAt),
-    })),
-    cache: backup.cache.map((image) => ({
-      ...image, deadlineAt: new Date(image.deadlineAt), nextCheckAt: new Date(image.nextCheckAt),
-      leaseUntil: date(image.leaseUntil),
-    })),
-  };
-}
-
 async function restoreBackup(
   tx: FoodleDatabase, review: Review, puzzle: DailyPuzzle | undefined, clock: () => Date,
 ) {
   if (!review.backup) throw new PuzzleReviewError("backup_unavailable");
   const date = review.puzzleDate;
-  const backup = timestamps(review.backup);
+  const backup = restoreSnapshotDates(review.backup);
   await lockMenuReservations(tx);
   const revision = await restorePlannedMenu(tx, date, backup.job, backup.puzzle);
   await tx.update(jobs).set({ ...unpublished, status: "pending", failure: null, puzzleId: null, ...clearJobLease })

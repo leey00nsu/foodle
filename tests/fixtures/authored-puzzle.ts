@@ -125,3 +125,22 @@ export function blueprintResponsePayload({
     distractorIngredients: ingredients.filter(({ canonicalKey }) => !correctKeys.includes(canonicalKey)),
   };
 }
+
+export function placementEvidence(keys: string[], selected = [
+  ["green_onion", "lettuce", "whole_shrimp"], ["carrot", "green_onion", "lettuce"],
+  ["carrot", "corn", "lettuce"], ["carrot", "corn", "mussel"], ["bacon", "bell_pepper", "corn"],
+]) {
+  return {
+    images: keys.map((comboKey, index) => ({
+      comboKey, readable: true, dish: "preserved", garnish: "none", reason: "The fixed base is recognizable.",
+      ingredients: selected[index].map((canonicalKey) => ({
+        canonicalKey, visibility: "visible", observation: `Distinct outline of ${canonicalKey}`,
+      })),
+    })),
+    replacements: keys.slice(1, 4).map((toComboKey, index) => ({
+      fromComboKey: keys[index], toComboKey, distinction: "distinct", reason: "Color changes and the other cues remain.",
+    })),
+    reason: "세 교체 모두 비교할 수 있습니다.", correction: null as string | null,
+    scores: { visibility: 32, distinction: 24, consistency: 18, finish: 7 },
+  };
+}

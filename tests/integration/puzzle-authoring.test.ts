@@ -25,11 +25,13 @@ import {
   activeCombinationImages, loadCombinationImages, nextCombinationBatchDelay, promoteApprovedVisualReview,
   readyVisualReviewImages, sealedCombinationImages,
 } from "@/server/authoring/daily-combination-images";
+import { replenishPuzzleReserves } from "@/server/authoring/reserve-preparation";
+import { reconcilePuzzleReserve } from "@/server/authoring/reserve-publication";
 import { runDailyPuzzleWorker } from "@/server/authoring/daily-puzzle-worker";
 import { loadIngredientCatalog } from "@/server/authoring/ingredient-catalog";
 import type { IngredientIconJob } from "@/server/authoring/ingredient-icon-jobs";
 import { createLlmMenuSource } from "@/server/authoring/llm-menu-source";
-import { catalogMenu, commitMenuSelection, getDateMenuPlanning, proposeMenuEdit } from "@/server/authoring/menu-planning";
+import { catalogMenu, commitMenuSelection, getDateMenuPlanning, getPublicationDiagnostics, proposeMenuEdit } from "@/server/authoring/menu-planning";
 import { progressPuzzleImageRepair } from "@/server/authoring/puzzle-image-repair";
 import { switchStartedPuzzleMenu, updatePuzzleReview, type PuzzleReviewAction } from "@/server/authoring/puzzle-review";
 import { checkPuzzleAssets, getPuzzleReviewDetail, getReviewCombinations } from "@/server/authoring/puzzle-review-detail";
@@ -43,6 +45,7 @@ import {
 } from "@/server/authoring/static-ingredient-catalog";
 import { normalizedMenuName, sourceNames } from "@/server/authoring/recipe-source-names";
 import type { GroundedRecipeSource } from "@/server/authoring/recipe-sources";
+import { recoverFailedVisualReview, visualRecoveryDates } from "@/server/authoring/visual-review-recovery";
 import { initialVisualReview } from "@/server/authoring/visual-review-state";
 import { createDatabase } from "@/server/db/client";
 import { dailyPuzzleAuthoring } from "@/server/db/schema";
@@ -65,6 +68,7 @@ import {
   blueprintResponsePayload,
   canonicalKimchiPayload,
   chineseBlueprint,
+  placementEvidence,
   completedRecipe,
   threeSlotPayload,
   threeSlotSource,
@@ -2996,6 +3000,8 @@ describe("daily puzzle blueprint reservation", () => {
     const stop = new AbortController();
     await runDailyPuzzleWorker({
       now: () => tickAt,
+      recover: (date, at) => recoverFailedVisualReview(testDb.db, date, at),
+      recoveryDates: (today) => visualRecoveryDates(testDb.db, today),
       inspect: (date) => inspectPuzzleAuthoringStatus(testDb.db, date),
       advance: (date, clock) => advancePuzzleAuthoring(testDb.db, date, clock, openai, scheduled),
       publish: (date, clock) => autoPublishPuzzleAuthoring(testDb.db, date, clock),
@@ -3032,6 +3038,412 @@ describe("daily puzzle blueprint reservation", () => {
     await expect(reserve(date)).resolves.toMatchObject({ status: "reserved" });
     await expect(advance(date)).resolves.toEqual({ date, status: "pending" });
   }
+
+  describe("reserve publication", () => {
+    const morning = new Date("2032-06-10T00:00:00Z");
+    const check = new Date("2032-06-10T13:00:00Z");
+    const midnight = new Date("2032-06-10T15:00:00Z");
+    const keyFor = (keys: string[]) => createHash("sha256")
+      .update(JSON.stringify(["daily-blueprint-v1", [...keys].sort().join("+")])).digest("hex");
+    const previewKeys = [
+      ["green_onion", "lettuce", "whole_shrimp"], ["carrot", "green_onion", "lettuce"],
+      ["carrot", "corn", "lettuce"], ["carrot", "corn", "mussel"], ["bacon", "bell_pepper", "corn"],
+    ].map(keyFor);
+    const menus = [
+      { category: "korean", menuName: "새우 볶음밥", menuNameEn: "Shrimp fried rice" },
+      { category: "chinese", menuName: "해물 볶음밥", menuNameEn: "Seafood fried rice" },
+      { category: "western", menuName: "채소 볶음밥", menuNameEn: "Vegetable fried rice" },
+    ];
+    const inventory = async () => (await testDb.pool.query(`select slot, state, source, reserved_for::text,
+      snapshot->'puzzle'->>'id' as id, snapshot->'puzzle'->>'targetImageUrl' as target,
+      failure, failures, retry_at from puzzle_reserves order by slot`)).rows;
+
+    beforeEach(async () => {
+      await seedDailyPuzzle(testDb.db, "2032-06-10");
+    });
+    afterEach(async () => {
+      await testDb.pool.query(`truncate puzzle_reserves, daily_puzzle_fallbacks, foodle_reserve.daily_puzzles,
+        foodle_reserve.daily_puzzle_authoring, foodle_reserve.daily_menu_plan_revisions cascade;
+        insert into puzzle_reserves(slot) values (1),(2),(3)`);
+    });
+
+    async function tick(at: Date, refill = true, db = testDb.db) {
+      const controller = new AbortController();
+      const errors: unknown[] = [];
+      await runDailyPuzzleWorker({
+        now: () => at,
+        inspect: (date) => inspectPuzzleAuthoringStatus(db, date),
+        advance: (date, clock) => advancePuzzleAuthoring(db, date, clock, openai, true),
+        recordReadiness: (date, status, clock) => recordPuzzleReadiness(db, date, status, clock),
+        publish: (date, clock) => autoPublishPuzzleAuthoring(db, date, clock),
+        reconcileReserve: (date, clock) => reconcilePuzzleReserve(db, date, clock),
+        replenish: refill ? (clock, audit) => replenishPuzzleReserves(db, clock, openai, audit) : undefined,
+        log: (entry) => { if (entry.event === "authoring_progress_error") errors.push(entry); },
+        nextBatchDelay: async () => { controller.abort(); return 0; },
+      }, controller.signal);
+      expect(errors).toEqual([]);
+    }
+
+    async function buildReserve(index: number, loseReceipt = false, at = morning, menu = menus[index]) {
+      const source = createLlmMenuSource(menu)!;
+      const date = at >= midnight ? firstDate : "2032-06-10";
+      const count = provider.batches.size;
+      const starts = provider.batchStarts.length;
+      const requestsBefore = requests.length;
+      openaiResponse = completedRecipe({ entries: [{ date, menu }] });
+      await tick(at);
+      expect((await inventory())[index]).toMatchObject({ state: "preparing", source });
+      const proposal = JSON.parse(JSON.parse(requests[requestsBefore].body).input).requests[0];
+      if (index > 0) expect(proposal.excludedNames).toEqual(expect.arrayContaining(sourceNames(menus[index - 1])));
+      blueprintResponse = () => completedBlueprint({
+        ...chineseBlueprint(date), sourceId: source.id, dishNameKo: menu.menuName,
+        placementPositionsEn: ["the left edge", "the center", "the right edge"],
+      });
+      await tick(at);
+      await tick(at);
+      openaiResponse = completedRecipe(placementEvidence(previewKeys));
+      for (const size of [5, 215]) {
+        if (loseReceipt && size === 5) {
+          provider.nextBatchStart("drop");
+          await tick(at);
+          await testDb.pool.query("update foodle_reserve.daily_puzzle_authoring set next_check_at = now()");
+        }
+        await tick(at);
+        const start = provider.batchStarts.at(-1)!;
+        if (loseReceipt && size === 5) expect(start).toEqual(provider.batchStarts[starts]);
+        const batch = provider.batches.get(start.key)!;
+        expect(batch.items).toHaveLength(size);
+        for (const item of batch.items) {
+          const requestId = randomUUID();
+          Object.assign(item, completeBatchItem(item), { requestId, images: [{ url: imageUrlFor({ requestId }) }] });
+        }
+        await testDb.pool.query("update foodle_reserve.daily_puzzle_authoring set next_check_at = now()");
+        await tick(at);
+        await tick(at);
+      }
+      expect(provider.batches.size).toBe(count + 2);
+      if (at >= midnight && !(await inventory())[index].source) {
+        expect(await puzzleRows(firstDate)).toMatchObject([{ status: "published", menu_name: source.menuName }]);
+      } else {
+        expect((await inventory())[index]).toMatchObject({ state: "ready", source });
+      }
+    }
+
+    it("upgrades an existing installation once, retaining its published rows and in-flight receipts", async () => {
+      const name = databaseName + "_upgrade";
+      const url = isolatedDatabaseUrl(name);
+      await admin.query(`create database "${name}"`);
+      const existing = createDatabase(url);
+      try {
+        await applyLegacyMigrations(existing.db, 34);
+        await seedDailyPuzzle(existing.db, "2032-06-10");
+        await existing.pool.query(`insert into daily_puzzle_authoring
+          (puzzle_date, openai_model, generation_model, generation_seed, generation_output, deadline_at,
+          image_batch_submit_key, image_batch_submit_body, image_batch_provider_id, visual_review)
+          values ($1,'model','photo',7,$2,now()+interval '2 hours','original','body',$3,$4)`,
+        [firstDate, DAILY_IMAGE_OUTPUT, randomUUID(), initialVisualReview()]);
+        const before = await jobFor(firstDate, existing.pool);
+        const published = await puzzleRows("2032-06-10", existing.pool);
+        await migrateDatabase(url);
+        await migrateDatabase(url);
+        expect(await jobFor(firstDate, existing.pool)).toEqual(before);
+        expect(await puzzleRows("2032-06-10", existing.pool)).toEqual(published);
+        expect((await existing.pool.query("select state from puzzle_reserves")).rows)
+          .toEqual(Array(3).fill({ state: "empty" }));
+        expect((await existing.pool.query("select * from foodle_reserve.daily_puzzle_authoring")).rows).toEqual([]);
+        await expect(getTodayPuzzle(existing.db, "dev", midnight)).resolves.toEqual({ status: "unavailable" });
+        expect(await jobFor(firstDate, existing.pool)).toEqual(before);
+      } finally {
+        await existing.pool.end();
+        await admin.query(`drop database "${name}"`);
+      }
+    });
+
+    it("keeps a blank database read-only and never serves an unmanaged draft", async () => {
+      await testDb.pool.query("delete from daily_puzzles");
+      expect(await getTodayPuzzle(testDb.db, "dev", midnight)).toEqual({ status: "unavailable" });
+      for (const table of ["daily_puzzle_authoring", "daily_puzzles", "daily_menu_plans", "daily_puzzle_fallbacks"]) {
+        expect((await testDb.pool.query("select 1 from " + table)).rowCount).toBe(0);
+      }
+      await seedDailyPuzzle(testDb.db, "2032-06-10");
+      await buildReserve(0);
+      await reconcilePuzzleReserve(testDb.db, firstDate, check);
+      await seedDailyPuzzle(testDb.db, firstDate);
+      await testDb.pool.query("update daily_puzzles set status='draft' where puzzle_date=$1", [firstDate]);
+      const before = await inventory();
+      expect(await getTodayPuzzle(testDb.db, "dev", midnight)).toEqual({ status: "unavailable" });
+      expect(await inventory()).toEqual(before);
+      expect(await puzzleRows(firstDate)).toMatchObject([{ status: "draft" }]);
+    });
+
+    it("does not publish or spend stock after crossing the day boundary while waiting or writing", async () => {
+      await buildReserve(0);
+      await reconcilePuzzleReserve(testDb.db, firstDate, check);
+      const stock = await inventory();
+      const tomorrow = new Date(midnight.getTime() + 86_400_000);
+      for (const crossing of [2, 3, 4]) {
+        let reads = 0;
+        const clock = () => ++reads >= crossing ? tomorrow : new Date(tomorrow.getTime() - 1);
+        expect(await reconcilePuzzleReserve(testDb.db, firstDate, clock, "read")).toBe(false);
+        expect(await inventory()).toEqual(stock);
+        expect(await puzzleRows(firstDate)).toEqual([]);
+      }
+    });
+
+    it("skips a reserved snapshot with a malformed UUID and spends only the healthy alternative", async () => {
+      await buildReserve(0);
+      await buildReserve(1);
+      await reconcilePuzzleReserve(testDb.db, firstDate, check);
+      const stock = await inventory();
+      await testDb.pool.query(`update puzzle_reserves set snapshot =
+        jsonb_set(snapshot, '{cache,0,id}', '"invalid"') where slot=1`);
+      expect(await getTodayPuzzle(testDb.db, "first", midnight)).toMatchObject({
+        status: "available", puzzle: { id: stock[1].id },
+      });
+      expect(await inventory()).toMatchObject([{ failure: "invalid_snapshot" }, { state: "empty" }, stock[2]]);
+    });
+
+    it("protects an unfinished CLI review from health checks even after a previous automatic reservation", async () => {
+      await buildReserve(0);
+      await seedRecoveryJob();
+      await testDb.pool.query("update daily_puzzle_authoring set next_check_at=now()+interval '1 hour'");
+      await reconcilePuzzleReserve(testDb.db, firstDate, check);
+      expect((await inventory())[0].reserved_for).toBe(firstDate);
+      await runDailyPuzzleCommand(testDb.db, ["advance", firstDate], midnight);
+      const current = await jobFor(firstDate);
+      expect((await inventory())[0].reserved_for).toBeNull();
+      expect(await getTodayPuzzle(testDb.db, "health", midnight)).toEqual({ status: "unavailable" });
+      expect(await jobFor(firstDate)).toEqual(current);
+      expect((await inventory())[0].state).toBe("ready");
+    });
+
+    it("prefers an owned original sealed between reservation and the midnight read and releases stock", async () => {
+      await buildReserve(0);
+      const before = await inventory();
+      await reconcilePuzzleReserve(testDb.db, firstDate, check);
+      expect((await inventory())[0].reserved_for).toBe(firstDate);
+      const draft = await preparedReviewDate(firstDate, false);
+      const calls = requests.length;
+      expect(await getTodayPuzzle(testDb.db, "first", midnight)).toMatchObject({
+        status: "available", puzzle: { id: draft.id, targetImageUrl: draft.target_image_url },
+      });
+      expect((await jobFor(firstDate)).auto_published_at).toBeInstanceOf(Date);
+      expect(await inventory()).toEqual(before);
+      expect(requests).toHaveLength(calls);
+      expect((await testDb.pool.query("select assigned_at from daily_puzzle_fallbacks")).rows).toEqual([{ assigned_at: null }]);
+    });
+
+    it("respects a manual hold after reservation and does not replace a published puzzle", async () => {
+      await buildReserve(0);
+      const before = await inventory();
+      await seedRecoveryJob();
+      await testDb.pool.query("update daily_puzzle_authoring set status='failed', failure='visual_quality_failed'");
+      await tick(now, false);
+      expect((await inventory())[0].reserved_for).toBe(firstDate);
+      await review(firstDate, { action: "hold" });
+      expect(await inventory()).toEqual(before);
+      await tick(midnight, false);
+      expect(await getTodayPuzzle(testDb.db, "held", midnight)).toEqual({ status: "unavailable" });
+      expect(await puzzleRows(firstDate)).toEqual([]);
+      const published = await puzzleRows("2032-06-10");
+      await reconcilePuzzleReserve(testDb.db, "2032-06-10", morning);
+      expect(await puzzleRows("2032-06-10")).toEqual(published);
+      expect(await inventory()).toEqual(before);
+    });
+
+    it("fences a real original blueprint response that arrives after the midnight assignment", async () => {
+      await buildReserve(0);
+      await commitMenuSelection(testDb.db, firstDate, 0, catalogMenu(menuA)!, "direct", () => now);
+      blueprintResponse = () => completedBlueprint(chineseBlueprint(firstDate));
+      const calls = requests.length;
+      let release!: () => void;
+      openaiHold = new Promise<void>((resolve) => { release = resolve; });
+      const late = advancePuzzleAuthoring(testDb.db, firstDate, now, openai, true);
+      try {
+        await vi.waitFor(() => expect(requests).toHaveLength(calls + 1));
+        expect((await jobFor(firstDate)).lease_token).toBeTruthy();
+        await reconcilePuzzleReserve(testDb.db, firstDate, check);
+        const [stock] = await inventory();
+        expect(await getTodayPuzzle(testDb.db, "first", midnight)).toMatchObject({
+          status: "available", puzzle: { id: stock.id, targetImageUrl: stock.target },
+        });
+      } finally {
+        release();
+        await late;
+      }
+      expect(await jobFor(firstDate)).toMatchObject({
+        menu_name: menus[0].menuName, status: "published", lease_token: null, blueprint: { puzzleDate: firstDate },
+      });
+      expect(await batchRows()).toHaveLength(220);
+    });
+
+    it("resumes exhausted regular transport only on the worker and keeps the accepted submission", async () => {
+      const providerId = randomUUID();
+      await testDb.pool.query(`insert into daily_puzzle_authoring
+        (puzzle_date, openai_model, generation_model, generation_seed, generation_output, deadline_at,
+         image_mode, ingredient_catalog_version, image_batch_submit_key, image_batch_submit_body,
+         image_batch_provider_id, status, failure, updated_at)
+        values ($1,'model','photo',7,$2,now()-interval '2 minutes',$3,$4,'original','body',$5,
+         'failed','deadline',now()-interval '2 minutes')`,
+      [firstDate, DAILY_IMAGE_OUTPUT, PRECOMPUTED_IMAGE_MODE, STATIC_INGREDIENT_CATALOG_VERSION, providerId]);
+      expect(await getTodayPuzzle(testDb.db, "first", midnight)).toEqual({ status: "unavailable" });
+      expect((await jobFor(firstDate)).status).toBe("failed");
+      await tick(midnight, false);
+      expect(await jobFor(firstDate)).toMatchObject({
+        status: "pending", failure: null, image_batch_submit_key: "original", image_batch_submit_body: "body",
+        image_batch_provider_id: providerId,
+      });
+    });
+
+    it("rolls back every consumption write and resumes from the original reservation after restart", async () => {
+      await buildReserve(0);
+      await seedRecoveryJob();
+      await reconcilePuzzleReserve(testDb.db, firstDate, check);
+      const before = await inventory();
+      const job = await jobFor(firstDate);
+      await testDb.pool.query(`create function reject_consumption() returns trigger language plpgsql as $$
+        begin
+          if new.state='empty' then raise exception 'injected reserve failure'; end if;
+          return new;
+        end; $$;
+        create trigger reject_consumption before update on puzzle_reserves
+          for each row execute function reject_consumption()`);
+      try {
+        await expect(getTodayPuzzle(testDb.db, "first", midnight)).rejects.toMatchObject({
+          cause: expect.objectContaining({ message: "injected reserve failure" }),
+        });
+        expect(await inventory()).toEqual(before);
+        expect(await jobFor(firstDate)).toEqual(job);
+        expect(await puzzleRows(firstDate)).toEqual([]);
+        expect(await batchRows()).toEqual([]);
+        expect((await testDb.pool.query("select 1 from image_cache")).rowCount).toBe(0);
+        expect((await testDb.pool.query("select 1 from daily_menu_plan_revisions")).rowCount).toBe(0);
+        expect((await testDb.pool.query("select assigned_at from daily_puzzle_fallbacks")).rows).toEqual([{ assigned_at: null }]);
+      } finally {
+        await testDb.pool.query("drop trigger reject_consumption on puzzle_reserves; drop function reject_consumption()");
+      }
+      const resumed = createDatabase(isolatedDatabaseUrl(databaseName));
+      try {
+        await tick(midnight, false, resumed.db);
+        expect(await puzzleRows(firstDate)).toMatchObject([{ id: before[0].id, status: "published" }]);
+        expect(await inventory()).toMatchObject([{ state: "empty" }, before[1], before[2]]);
+      } finally {
+        await resumed.pool.end();
+      }
+    });
+
+    it("excludes normalized Korean and English conflicts across a month and a corrupted third set", async () => {
+      await buildReserve(0);
+      await buildReserve(1);
+      await buildReserve(2);
+      await reconcilePuzzleReserve(testDb.db, firstDate, check);
+      expect((await inventory())[0].reserved_for).toBe(firstDate);
+      for (const [date, menuName, menuNameEn] of [
+        ["2032-05-11", "새우-볶음밥", "Different"], ["2032-06-12", "다른 음식", "SEAFOOD-FRIED RICE"],
+      ]) {
+        await seedDailyPuzzle(testDb.db, date);
+        await testDb.pool.query("update daily_puzzles set menu_name=$2,menu_name_en=$3 where puzzle_date=$1",
+          [date, menuName, menuNameEn]);
+      }
+      await testDb.pool.query("update puzzle_reserves set snapshot=snapshot #- '{cache,1}' where slot=3");
+      expect(await getTodayPuzzle(testDb.db, "first", midnight)).toEqual({ status: "unavailable" });
+      expect(await puzzleRows(firstDate)).toEqual([]);
+      expect(await inventory()).toMatchObject([
+        { state: "empty", failure: "duplicate_menu" }, { state: "empty", failure: "duplicate_menu" },
+        { state: "empty", failure: "invalid_snapshot" },
+      ]);
+      expect((await testDb.pool.query("select reason,shortage_at from daily_puzzle_fallbacks")).rows)
+        .toEqual([{ reason: "missing", shortage_at: midnight }]);
+    });
+
+    it("keeps the first failure during exhaustion, fences concurrent proposals and backs off across restarts", async () => {
+      await seedRecoveryJob();
+      await testDb.pool.query("update daily_puzzle_authoring set status='failed', failure='visual_quality_failed'");
+      openaiResponse = completedRecipe({ entries: [] });
+      const calls = requests.length;
+      await Promise.all([tick(midnight), tick(midnight)]);
+      expect(requests).toHaveLength(calls + 1);
+      expect(await getTodayPuzzle(testDb.db, "empty", midnight)).toEqual({ status: "unavailable" });
+      const retry = new Date(midnight.getTime() + 60_000);
+      expect((await inventory())[0]).toMatchObject({ failure: "menu_unavailable", failures: 1, retry_at: retry });
+      await tick(new Date(retry.getTime() - 1));
+      expect(requests).toHaveLength(calls + 1);
+      await tick(retry);
+      const again = new Date(retry.getTime() + 120_000);
+      expect((await inventory())[0]).toMatchObject({ failures: 2, retry_at: again });
+      expect((await testDb.pool.query("select reason,shortage_at from daily_puzzle_fallbacks")).rows)
+        .toEqual([{ reason: "visual_quality_failed", shortage_at: midnight }]);
+      await buildReserve(0, false, again, { ...menus[0], category: "western" });
+      const game = await getTodayPuzzle(testDb.db, "recovered", again);
+      expect(game).toMatchObject({ status: "available" });
+      expect(JSON.stringify(game)).not.toMatch(/visual_quality_failed|shortageAt|fallback|stock/);
+      expect(await getPublicationDiagnostics(testDb.db, firstDate)).toMatchObject({
+        puzzleStatus: "published", failure: null,
+        fallback: { reason: "visual_quality_failed", originalFailure: "visual_quality_failed",
+          shortageAt: midnight, assignedAt: again, reserved: false, finalMenu: menus[0].menuName },
+        stock: { available: 0, reserved: 0, preparing: 0, empty: 3 },
+      });
+    });
+
+    it("fills three isolated slots, replays lost receipts and consumes once across two first reads and the worker", async () => {
+      await buildReserve(0, true);
+      await buildReserve(1);
+      await buildReserve(2);
+      const full = await inventory();
+      const calls = () => [requests.length, provider.batchStarts.length, provider.batchPolls.length];
+      const before = calls();
+      await tick(morning);
+      expect(await inventory()).toEqual(full);
+      for (const table of ["daily_puzzle_authoring", "daily_puzzle_combination_images", "image_cache",
+        "daily_menu_plans", "foodle_reserve.daily_puzzle_authoring", "foodle_reserve.daily_puzzles"]) {
+        expect((await testDb.pool.query("select 1 from " + table)).rowCount).toBe(0);
+      }
+      await commitMenuSelection(testDb.db, firstDate, 0, catalogMenu(menuA)!, "direct", () => now);
+      await seedRecoveryJob();
+      const late = randomUUID();
+      await testDb.pool.query(`update daily_puzzle_authoring set lease_token=$1, lease_until=now()+interval '1 minute',
+        menu_plan_revision=1`, [late]);
+      await tick(check);
+      expect((await inventory()).filter((row) => row.reserved_for)).toMatchObject([{ reserved_for: firstDate }]);
+      expect(await puzzleRows(firstDate)).toEqual([]);
+      const [one, two] = await Promise.all([
+        getTodayPuzzle(testDb.db, "one", midnight), getTodayPuzzle(testDb.db, "two", midnight), tick(midnight),
+      ]);
+      expect(one).toMatchObject({ status: "available", puzzle: { date: firstDate, id: full[0].id, targetImageUrl: full[0].target } });
+      expect(two).toEqual(one);
+      expect(JSON.stringify(one)).not.toContain(menus[0].menuName);
+      expect(await puzzleRows(firstDate)).toMatchObject([{ id: full[0].id, status: "published", blueprint: { puzzleDate: firstDate } }]);
+      expect((await testDb.pool.query("update daily_puzzle_authoring set menu_name='late' where lease_token=$1", [late])).rowCount).toBe(0);
+      const job = await jobFor(firstDate);
+      expect(job.visual_review.preview.submissionDate).toBe("2032-06-10");
+      expect(job.recipe.answerRecipe.slots).toHaveLength(3);
+      expect(Object.keys(job.recipe.publicData.ingredientIcons)).toHaveLength(12);
+      const keys = chineseBlueprint(firstDate).ingredients.map(({ canonicalKey }) => canonicalKey);
+      const expected: string[] = [];
+      keys.forEach((a, i) => keys.forEach((b, j) => keys.forEach((c, k) => {
+        if (i < j && j < k) expected.push(keyFor([a, b, c]));
+      })));
+      const rows = await batchRows();
+      expect(rows.map((row) => row.combo_key)).toEqual(expected.sort());
+      expect((await testDb.pool.query("select combo_key,image_url from image_cache order by combo_key")).rows)
+        .toEqual(rows.map(({ combo_key, image_url }) => ({ combo_key, image_url })));
+      const selections = Object.entries(job.recipe.ingredientKeys)
+        .filter(([, key]) => job.blueprint.correctKeys.includes(key)).map(([id]) => ({ slotId: id, optionId: id }));
+      expect(await submitCook(testDb.db, "one", { puzzleId: full[0].id, submissionId: randomUUID(), selections }, midnight))
+        .toMatchObject({ success: true, imageUrl: full[0].target });
+      expect(await inventory()).toMatchObject([{ state: "empty" }, full[1], full[2]]);
+      expect((await testDb.pool.query("select * from daily_puzzle_fallbacks")).rows).toMatchObject([{
+        original_revision: 1, original_job: { leaseToken: late }, reason: "pending", assigned_at: midnight,
+        original_menu: { menuName: "양저우 볶음밥" }, final_menu: { menuName: menus[0].menuName },
+      }]);
+      expect((await testDb.pool.query("select status from daily_puzzle_readiness")).rows).toEqual([{ status: "pending" }]);
+      expect(calls()).toEqual(before);
+      openaiResponse = completedRecipe({ entries: [{ date: firstDate, menu: { ...menus[0], menuName: "버섯 볶음밥", menuNameEn: "Mushroom fried rice" } }] });
+      await tick(new Date(midnight.getTime() + 5_000));
+      expect(await inventory()).toMatchObject([{ state: "preparing" }, full[1], full[2]]);
+      expect(await jobFor(firstDate)).toEqual(job);
+    });
+  });
 
   it("resumes four preview images and promotes only the other 216 with the same stored rows", async () => {
     const date = firstDate;
@@ -3566,7 +3978,7 @@ describe("daily puzzle blueprint reservation", () => {
     expect(provider.batches.size).toBe(batchCount + 4);
   });
 
-  it("corrects a material failure on only the fifth photo once without dispatching a remainder", async () => {
+  it.each(["original", "neither", "legacy", "missing"])("compares rejected generations once and recovers %s", async (scenario) => {
     const date = firstDate;
     const midnight = new Date("2032-06-10T15:00:00Z");
     const starts = provider.batchStarts.length;
@@ -3584,7 +3996,10 @@ describe("daily puzzle blueprint reservation", () => {
       await advance(date);
       const batch = provider.batches.get(provider.batchStarts.at(-1)!.key)!;
       expect(batch.items.map(({ comboKey }) => comboKey)).toEqual([...previewKeys].sort());
-      for (const item of batch.items) Object.assign(item, completeBatchItem(item));
+      for (const item of batch.items) {
+        const requestId = `${batch.batchId}-${item.comboKey}`;
+        Object.assign(item, completeBatchItem(item), { requestId, images: [{ url: imageUrlFor({ requestId }) }] });
+      }
       await makeDue(date);
       await advance(date);
     }
@@ -3595,23 +4010,28 @@ describe("daily puzzle blueprint reservation", () => {
     await finishPreview();
     const first = await jobFor(date);
     const originalRows = await batchRows(date);
-    const failed = {
-      passed: false, correction: "Keep charred bacon and diced peppers separately visible.",
-      reason: "같은 역할 사진에서 구운 베이컨이 가려졌습니다.",
-      images: previewKeys.map((comboKey, index) => ({
-        comboKey, passed: index !== 4,
-        reason: index === 4 ? "Bacon is covered by the peppers." : "Every selected cue is visible.",
-      })),
-    };
+    const failed = placementEvidence(previewKeys);
+    failed.images[0].ingredients[2].visibility = "missing";
+    failed.images[0].ingredients[2].observation = "No shrimp is visible.";
+    failed.reason = "정답 사진에 새우가 없습니다.";
+    failed.correction = "Keep shrimp visible.";
     openaiResponse = completedRecipe(failed);
     const reviewStart = requests.length;
     await runWorkerTick(true);
     expect(await jobFor(date)).toMatchObject({
       generation_id: first.generation_id, visual_review: {
-        profile: "placement-v1", stage: "preview", attempt: 0, rejection: { verdict: failed },
+        profile: "placement-v1", stage: "preview", attempt: 0,
+        rejection: { verdict: { assessment: { grade: "REWORK", evidence: failed } } },
       },
     });
     expect(await batchRows(date)).toEqual(originalRows);
+    if (scenario === "neither") {
+      // A first rejection already saved by the previous worker has no snapshot.
+      const pending = (await jobFor(date)).visual_review;
+      delete pending.rejection.snapshot;
+      pending.rejection.verdict = previewVerdict(previewKeys, failed.reason);
+      await testDb.pool.query("update daily_puzzle_authoring set visual_review = $2 where puzzle_date = $1", [date, pending]);
+    }
 
     const revised: DailyPuzzleBlueprint = {
       ...blueprint, placementPositionsEn: ["the near edge", "the center", "the far edge"],
@@ -3622,7 +4042,8 @@ describe("daily puzzle blueprint reservation", () => {
     expect(correction.text.format.schema.required).toContain("placementPositionsEn");
     expect(correction.instructions).toContain("catalog ingredient in the same role with a visibly distinct silhouette");
     const [caption, ...photos] = correction.input[0].content;
-    expect(JSON.parse(caption.text)).toMatchObject({ visualReview: failed });
+    expect(JSON.parse(caption.text)).toMatchObject({ visualReview: { reason: failed.reason } });
+    if (scenario !== "neither") expect(JSON.parse(caption.text).visualReview.assessment.evidence).toEqual(failed);
     expect(photos.map(({ image_url }: { image_url: string }) => image_url))
       .toEqual(previewKeys.map((key) => originalRows.find(({ combo_key }) => combo_key === key)!.image_url));
     const next = await jobFor(date);
@@ -3637,8 +4058,123 @@ describe("daily puzzle blueprint reservation", () => {
       originalRows.every((row) => row.generation_id !== generation_id))).toBe(true);
     openaiResponse = completedRecipe(failed);
     await runWorkerTick(true);
-    expect(await jobFor(date)).toMatchObject({ status: "failed", failure: "visual_quality_failed" });
-    expect(requests).toHaveLength(reviewStart + 3);
+    const rejected = await jobFor(date);
+    expect(rejected).toMatchObject({ status: "pending", visual_review: { attempt: 1, rejection: { attempt: 1 } } });
+    const revisedRows = await batchRows(date);
+    const original = { generationId: first.generation_id, defectsResolved: true, resolution: "새우 윤곽 확인",
+      evidence: placementEvidence(previewKeys) };
+    const corrected = { generationId: next.generation_id, defectsResolved: true, resolution: "단서 재확인",
+      evidence: placementEvidence(previewKeys) };
+    if (scenario === "legacy" || scenario === "missing") {
+      const legacy = rejected.visual_review;
+      for (const entry of [...legacy.priorRejections, legacy.rejection]) {
+        delete entry.snapshot;
+        entry.verdict = previewVerdict(previewKeys, "고정 고명이 흐릿합니다.");
+      }
+      if (scenario === "missing") legacy.rejection.images[0].providerRequestId = "wrong-photo";
+      await testDb.pool.query(`update daily_puzzle_authoring set status = 'failed', failure = 'visual_quality_failed',
+        visual_review = $2, deadline_at = now() - interval '1 hour' where puzzle_date = $1`, [date, legacy]);
+      await expect(recoverFailedVisualReview(testDb.db, date, new Date("2032-06-11T15:00:00Z"))).resolves.toBe(false);
+      await testDb.pool.query("insert into daily_puzzle_reviews (puzzle_date, held) values ($1, true)", [date]);
+      await runWorkerTick(true);
+      expect((await jobFor(date)).visual_review).toEqual(legacy);
+      await testDb.pool.query("update daily_puzzle_reviews set held = false where puzzle_date = $1", [date]);
+      openaiResponse = completedRecipe({ candidates: [corrected] });
+      // A recovery is discoverable even before regular preparation for tomorrow starts.
+      const early = new Date("2032-06-10T00:59:00Z");
+      await runWorkerTick(true, early);
+      await runWorkerTick(true, early);
+      const recovered = await jobFor(date);
+      expect(await recoverFailedVisualReview(testDb.db, date, now)).toBe(false);
+      expect(await batchRows(date)).toEqual(revisedRows);
+      if (scenario === "missing") {
+        expect(requests).toHaveLength(reviewStart + 3);
+        expect(recovered).toMatchObject({ status: "failed", visual_review: { reassessment: { reason: "missing_evidence" } } });
+      } else {
+        expect(requests).toHaveLength(reviewStart + 4);
+        expect(JSON.parse(requests.at(-1)!.body).input[0].content).toHaveLength(6);
+        expect(recovered.visual_review).toMatchObject({ stage: "remainder", reassessment: { winner: next.generation_id } });
+        expect(JSON.parse(recovered.image_batch_submit_body).items).toHaveLength(215);
+        await review(date, { action: "hold" });
+        await advance(date);
+        const heldBatch = provider.batches.get(provider.batchStarts.at(-1)!.key)!;
+        expect(heldBatch.items).toHaveLength(215);
+        for (const item of heldBatch.items) Object.assign(item, completeBatchItem(item));
+        await makeDue(date);
+        await advance(date);
+        await expect(advance(date)).resolves.toMatchObject({ status: "draft" });
+        await expect(autoPublishPuzzleAuthoring(testDb.db, date, now)).resolves.toMatchObject({ status: "draft" });
+        await review(date, { action: "confirm" });
+        expect((await jobFor(date)).status).toBe("published");
+      }
+      return;
+    }
+    corrected.evidence.images[2].dish = "changed";
+    corrected.evidence.scores = { visibility: 40, distinction: 30, consistency: 20, finish: 10 };
+    if (scenario === "neither") {
+      openaiResponse = completedRecipe({ candidates: [original, original] });
+      await runWorkerTick(true);
+      expect(await jobFor(date)).toMatchObject({ status: "pending", visual_review: rejected.visual_review });
+      expect((await jobFor(date)).visual_review.reassessment).toBeUndefined();
+      await makeDue(date);
+      original.defectsResolved = false;
+    }
+    const comparisonStart = requests.length;
+    openaiResponse = completedRecipe({ candidates: [corrected, original] });
+    await runWorkerTick(true);
+    const comparison = JSON.parse(requests[comparisonStart].body);
+    expect(comparison.text.format.name).toBe("daily_food_blueprint_image_comparison");
+    expect(comparison.input[0].content.slice(1).map((item: { image_url: string }) => item.image_url)).toEqual(
+      [originalRows, revisedRows].flatMap((rows) => previewKeys.map((key) => rows.find((row) => row.combo_key === key).image_url)));
+    expect(requests).toHaveLength(comparisonStart + 1);
+    if (scenario === "original") {
+      expect((await jobFor(date)).visual_review.reassessment).toMatchObject({ winner: first.generation_id });
+      // Force the final promotion write to fail after replacement rows have been inserted.
+      await testDb.pool.query(`alter table daily_puzzle_authoring add constraint fail_promotion
+        check (visual_review->>'stage' <> 'remainder')`);
+      try {
+        await expect(advance(date)).rejects.toThrow();
+        expect(await batchRows(date)).toEqual(revisedRows);
+        expect((await jobFor(date)).generation_id).toBe(next.generation_id);
+      } finally {
+        await testDb.pool.query("alter table daily_puzzle_authoring drop constraint fail_promotion");
+      }
+      await makeDue(date, true);
+      await runWorkerTick(true);
+      const winner = await jobFor(date);
+      expect(winner).toMatchObject({
+        generation_id: first.generation_id, generation_seed: first.generation_seed, recipe: first.recipe,
+        blueprint: first.blueprint, visual_review: { stage: "remainder", attempt: 0, preview: {
+          key: first.image_batch_submit_key, body: first.image_batch_submit_body, providerId: first.image_batch_provider_id,
+        } },
+      });
+      const diagnostics = await getPublicationDiagnostics(testDb.db, date);
+      expect(diagnostics.quality).toMatchObject({
+        attempt: 0, reassessment: "selected", rejections: [{ attempt: 0 }, { attempt: 1 }],
+        candidates: [{ selected: true, resolution: "새우 윤곽 확인" }, { selected: false, total: 100 }],
+      });
+      expect(JSON.stringify(diagnostics)).not.toContain(first.generation_id);
+      expect(await batchRows(date)).toEqual(originalRows);
+      await runWorkerTick(true);
+      expect(provider.batchStarts.slice(starts).map(({ body }) => body.items.length)).toEqual([5, 5, 215]);
+      const remainder = provider.batches.get(provider.batchStarts.at(-1)!.key)!;
+      expect(remainder.items.map(({ comboKey }) => comboKey)).toEqual(
+        originalRows.filter((row) => !row.image_url).map((row) => row.combo_key));
+      for (const item of remainder.items) Object.assign(item, completeBatchItem(item));
+      await makeDue(date);
+      await advance(date);
+      await expect(advance(date)).resolves.toMatchObject({ status: "draft" });
+      const cache = (await testDb.pool.query("select combo_key, provider_request_id from image_cache order by combo_key")).rows;
+      expect(cache).toHaveLength(220);
+      expect(cache.filter((row) => previewKeys.includes(row.combo_key))).toEqual(
+        originalRows.filter((row) => row.image_url).map(({ combo_key, provider_request_id }) => ({ combo_key, provider_request_id })));
+      expect(requests).toHaveLength(reviewStart + 4);
+      return;
+    }
+    await runWorkerTick(true);
+    expect(await jobFor(date)).toMatchObject({ status: "failed", failure: "visual_quality_failed",
+      visual_review: { reassessment: { reason: "unresolved", winner: null } } });
+    expect(requests).toHaveLength(comparisonStart + 1);
     expect(provider.batchStarts.slice(starts).map(({ body }) => body.items.length)).toEqual([5, 5]);
     expect(await getTodayPuzzle(testDb.db, "layout-rejected", midnight)).toEqual({ status: "unavailable" });
     expect((await handleGetArchiveDetail(new Request("http://foodle.test"), testDb.db, date, midnight)).status).toBe(404);
@@ -3813,12 +4349,16 @@ describe("daily puzzle blueprint reservation", () => {
     expect(provider.batchStarts).toHaveLength(before.batchStarts + 1);
     await expect(puzzleRows(date)).resolves.toEqual([]);
 
-    const verdict = previewVerdict(previewKeys);
+    const verdict = placementEvidence(previewKeys, [
+      ["whole_shrimp", "green_onion", "mung_bean_sprouts"], ["lettuce", "green_onion", "mung_bean_sprouts"],
+      ["lettuce", "corn", "mung_bean_sprouts"], ["lettuce", "corn", "mussel"], ["bacon", "bell_pepper", "corn"],
+    ]);
+    verdict.images[4].garnish = "incidental";
     verdict.images[4].reason = "Corn is a little sparse, but all three clues remain distinguishable.";
     verdict.reason = verdict.images[4].reason;
     const unreadable = {
       ...verdict, images: verdict.images.map((image, index) => index === 4
-        ? { ...image, passed: null, reason: "The fifth image could not be read." } : image),
+        ? { ...image, readable: false, reason: "The fifth image could not be read." } : image),
     };
     const reviewStart = requests.length;
     openaiResponse = completedRecipe(unreadable);
@@ -3849,7 +4389,8 @@ describe("daily puzzle blueprint reservation", () => {
     expect(photos).toEqual(previewKeys.map((key) => ({
       type: "input_image", detail: "high", image_url: previewRows.find(({ combo_key }) => combo_key === key)!.image_url,
     })));
-    expect((await jobFor(date)).visual_review).toMatchObject({ profile: "placement-v1", stage: "remainder", verdict });
+    expect((await jobFor(date)).visual_review).toMatchObject({ profile: "placement-v1", stage: "remainder",
+      verdict: { passed: true, assessment: { grade: "WARNING", evidence: verdict } } });
     await expect(getPuzzleReviewDetail(testDb.db, date, now)).resolves.toMatchObject({
       visualReviewReason: verdict.reason,
     });
@@ -3963,6 +4504,10 @@ describe("daily puzzle blueprint reservation", () => {
     expect(game).toMatchObject({ status: "available", puzzle: { targetImageUrl: answer.image_url } });
     expect(JSON.stringify(game)).not.toContain(blueprint.dishNameKo);
     expect(JSON.stringify(game)).not.toContain(completed.find(({ combo_key }) => combo_key !== answer.combo_key)!.image_url);
+    expect(JSON.stringify(game)).not.toContain(verdict.reason);
+    expect(await getPublicationDiagnostics(testDb.db, date)).toMatchObject({
+      puzzleStatus: "published", quality: { grade: "WARNING", reason: verdict.reason }, fallback: null,
+    });
 
     const byKey = new Map(Object.entries(reserved.recipe.ingredientKeys).map(([id, key]) => [key, id as string]));
     const choose = (keys: string[]) => keys.map((key) => ({ slotId: byKey.get(key)!, optionId: byKey.get(key)! }));
